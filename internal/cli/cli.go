@@ -1053,84 +1053,66 @@ func optionalHTTPEndpointCheck(name, endpoint, failureAction string) project.Hea
 }
 
 func executeWatch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
-	if len(args) == 0 || opts.Project == "" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge watch <add|run>")
+	const usage = "usage: rforge --project <dir> watch add <name> --source <direct-source> --query <query> | watch run <name>"
+	if len(args) < 2 || opts.Project == "" || (args[0] != "add" && args[0] != "run") || (args[0] == "run" && len(args) != 2) {
+		return writeError(stdout, stderr, opts, 2, "usage", usage)
 	}
-	watchPath := filepath.Join(opts.Project, "data", "watched-searches.json")
-	inboxPath := filepath.Join(opts.Project, "data", "inbox.json")
-	switch args[0] {
-	case "add":
-		name, source, query, ok := parseWatchAdd(args[1:])
-		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge watch add <name> --source <source> --query <query>")
+	name := strings.TrimSpace(args[1])
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
+		return writeError(stdout, stderr, opts, 2, "watch_invalid", "invalid watch name")
+	}
+	lease, err := lockWatch(opts.Project)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_busy", err.Error())
+	}
+	defer lease.Close()
+	path := filepath.Join(opts.Project, "data", "watched-searches.json")
+	watches, err := readWatchArray[rwatch.WatchedSearch](path)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_store_read_failed", err.Error())
+	}
+	var selected rwatch.WatchedSearch
+	for _, w := range watches {
+		if strings.TrimSpace(w.Name) == "" || strings.TrimSpace(w.Query) == "" || strings.TrimSpace(w.Source) == "" {
+			return writeError(stdout, stderr, opts, 1, "watch_invalid", "incomplete saved watch")
 		}
-		w, err := rwatch.NewWatchedSearch(rwatch.Input{Name: name, Source: source, Query: query, Interval: "manual"})
+		if strings.TrimSpace(w.Name) == name {
+			if selected.Name != "" || args[0] == "add" {
+				return writeError(stdout, stderr, opts, 1, "watch_ambiguous", "duplicate watch name: "+name)
+			}
+			selected = w
+		}
+	}
+	if args[0] == "add" {
+		_, source, query, ok := parseWatchAdd(args[1:])
+		if !ok {
+			return writeError(stdout, stderr, opts, 2, "usage", usage)
+		}
+		selected, err = rwatch.NewWatchedSearch(rwatch.Input{Name: name, Source: source, Query: query, Interval: "manual"})
 		if err != nil {
 			return writeError(stdout, stderr, opts, 2, "watch_invalid", err.Error())
 		}
-		var watches []rwatch.WatchedSearch
-		if err := readJSONFile(watchPath, &watches); err != nil && !os.IsNotExist(err) {
-			return writeError(stdout, stderr, opts, 1, "watch_store_read_failed", err.Error())
-		}
-		watches = append(watches, w)
-		if err := writeJSONFile(watchPath, watches); err != nil {
+	} else if selected.Name == "" {
+		return writeError(stdout, stderr, opts, 1, "watch_not_found", "watched search not found")
+	}
+	connector, ok := searchConnector(selected.Source)
+	if !ok {
+		return writeError(stdout, stderr, opts, 1, "watch_source_unavailable", "unavailable direct source: "+selected.Source)
+	}
+	if args[0] == "add" {
+		if err := writeJSONFile(path, append(watches, selected)); err != nil {
 			return writeError(stdout, stderr, opts, 1, "watch_store_failed", err.Error())
 		}
 		if opts.JSON {
-			return writeJSON(stdout, 0, map[string]any{"watch": w})
+			return writeJSON(stdout, 0, map[string]any{"watch": selected})
 		}
 		fmt.Fprintln(stdout, "added watched search")
 		return 0
-	case "run":
-		if len(args) != 2 {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge watch run <name>")
-		}
-		var watches []rwatch.WatchedSearch
-		if err := readJSONFile(watchPath, &watches); err != nil {
-			return writeError(stdout, stderr, opts, 1, "watch_read_failed", err.Error())
-		}
-		var selected rwatch.WatchedSearch
-		for _, w := range watches {
-			if w.Name == args[1] {
-				selected = w
-			}
-		}
-		if selected.Name == "" {
-			return writeError(stdout, stderr, opts, 1, "watch_not_found", "watched search not found")
-		}
-		previousInbox, readErr := os.ReadFile(inboxPath)
-		inboxExisted := readErr == nil
-		if readErr != nil && !os.IsNotExist(readErr) {
-			return writeError(stdout, stderr, opts, 1, "inbox_read_failed", readErr.Error())
-		}
-		inbox := rwatch.NewInbox()
-		run := rwatch.Refresh(selected, []rwatch.Paper{{ID: selected.Name + "-paper-1", Title: selected.Query}}, inbox)
-		if err := writeJSONFile(inboxPath, inbox.List()); err != nil {
-			return writeError(stdout, stderr, opts, 1, "inbox_store_failed", err.Error())
-		}
-		if err := provenance.Append(opts.Project, run.ProvenanceEvent()); err != nil {
-			var restoreErr error
-			if inboxExisted {
-				restoreErr = os.WriteFile(inboxPath, previousInbox, 0o644)
-			} else {
-				restoreErr = os.Remove(inboxPath)
-				if os.IsNotExist(restoreErr) {
-					restoreErr = nil
-				}
-			}
-			if restoreErr != nil {
-				return writeError(stdout, stderr, opts, 1, "watch_provenance_rollback_failed", fmt.Sprintf("append provenance: %v; restore inbox: %v", err, restoreErr))
-			}
-			return writeError(stdout, stderr, opts, 1, "watch_provenance_failed", err.Error())
-		}
-		if opts.JSON {
-			return writeJSON(stdout, 0, map[string]any{"run": run})
-		}
-		fmt.Fprintln(stdout, "ran watched search")
-		return 0
-	default:
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge watch <add|run>")
 	}
+	if message := searchBatchSourceConfigurationError(selected.Source); message != "" {
+		return writeError(stdout, stderr, opts, 1, "watch_source_unavailable", message)
+	}
+	return runWatch(selected, connector, stdout, stderr, opts)
 }
 
 func parseWatchAdd(args []string) (string, string, string, bool) {
@@ -1147,10 +1129,16 @@ func executeInbox(args []string, stdout, stderr io.Writer, opts globalOptions) i
 	if len(args) != 0 || opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge inbox")
 	}
-	items := []rwatch.InboxItem{}
-	if err := readJSONFile(filepath.Join(opts.Project, "data", "inbox.json"), &items); err != nil && !os.IsNotExist(err) {
+	lease, err := lockWatch(opts.Project)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_busy", err.Error())
+	}
+	defer lease.Close()
+	inbox, err := readInbox(opts.Project)
+	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "inbox_read_failed", err.Error())
 	}
+	items := inbox.List()
 	if opts.JSON {
 		return writeJSON(stdout, 0, map[string]any{"items": items})
 	}
