@@ -228,6 +228,9 @@ func executeAutomation(args []string, stdout, stderr io.Writer, opts globalOptio
 }
 
 func executeBenchmark(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	if len(args) > 0 && args[0] == "discovery" {
+		return executeBenchmarkDiscovery(args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "run" {
 		return executeBenchmarkEngine(args[1:], stdout, stderr)
 	}
@@ -4241,6 +4244,10 @@ func helpSections() []helpSection {
 				{
 					Usage:       "rforge benchmark run --set <dir> [--replay|--record] [--split dev|held_out] [--out <report.json>]",
 					Description: "Score checksum-locked HTTP snapshots through real connectors and dedupe; --record explicitly opts into live capture of an approved set.",
+				},
+				{
+					Usage:       discoveryUsage,
+					Description: "Compare paired discovery outputs offline with a private scorer.",
 				},
 				{
 					Usage:       "rforge benchmark cross-tool --out <report.json>",

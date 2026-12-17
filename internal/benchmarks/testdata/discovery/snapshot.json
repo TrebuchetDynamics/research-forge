@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "split": "dev",
+  "policy": {
+    "protocol": "discovery-v1",
+    "sources": [
+      "alpha",
+      "beta"
+    ],
+    "request_limit": 3
+  },
+  "questions": [
+    {
+      "question_id": "one",
+      "family": "trees",
+      "input": "Oak",
+      "captures": {
+        "a": {
+          "source": "alpha",
+          "ids": [
+            "oak",
+            "acorn",
+            "unknown"
+          ]
+        },
+        "b": {
+          "source": "beta",
+          "ids": [
+            "elm",
+            "elm2",
+            "ash"
+          ]
+        }
+      }
+    },
+    {
+      "question_id": "two",
+      "family": "flowers",
+      "input": "Rose",
+      "captures": {
+        "c": {
+          "source": "alpha",
+          "ids": [
+            "rose"
+          ]
+        }
+      }
+    }
+  ]
+}
