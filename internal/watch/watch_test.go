@@ -53,3 +53,37 @@ func TestWatchSnapshotIdentityAndMetadata(t *testing.T) {
 		t.Fatal("different unidentified records collapsed")
 	}
 }
+
+func TestWatchStablePayload(t *testing.T) {
+	r := core.SourceRecord{Source: "doaj", Title: "Solar", Metadata: map[string]string{"api_provenance": "doaj:/api/search/articles/solar"}}
+	a := Snapshot(r, "first")
+	r.Metadata = map[string]string{"api_provenance": "doaj:/api/search/articles/cells"}
+	b := Snapshot(r, "second")
+	if a.ID != b.ID || a.metadataDigest() != b.metadataDigest() {
+		t.Error("query-specific provenance split one unidentified paper")
+	}
+	r = core.SourceRecord{Source: "crossref", SourceID: "10.0000/a", Metadata: map[string]string{"relations": "is-version-of:b; has-version:c"}}
+	a = Snapshot(r, "first")
+	r.Metadata = map[string]string{"relations": "has-version:c; is-version-of:b"}
+	if a.metadataDigest() != Snapshot(r, "first").metadataDigest() {
+		t.Error("map iteration order changed metadata digest")
+	}
+}
+
+func TestWatchMalformedIdentity(t *testing.T) {
+	p := Snapshot(core.SourceRecord{Source: "openalex", SourceID: "W1"}, "page")
+	item := InboxItem{Paper: p, PDFApproved: true}
+	if _, err := LoadInbox([]InboxItem{item, item}); err == nil {
+		t.Error("accepted duplicate identity")
+	}
+	item.SourceID = "W2"
+	if _, err := LoadInbox([]InboxItem{item}); err == nil {
+		t.Error("approved W2 could be replaced by W1")
+	}
+	saved := WatchedSearch{Name: "solar", Source: "openalex", Query: "cells"}
+	run := Refresh(saved, []Paper{p}, NewInbox())
+	run.Records[0].State = "unchanged"
+	if _, err := (History{run}).LastSeen(saved); err == nil {
+		t.Error("accepted invalid initial observation")
+	}
+}
