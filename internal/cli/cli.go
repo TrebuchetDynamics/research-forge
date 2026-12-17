@@ -4022,6 +4022,10 @@ func helpSections() []helpSection {
 					Description: "Batch search: one or more queries across one or more sources. Writes results.jsonl, raw/, manifest.json, batch-state.json checkpoint, and optionally search-stats.txt. Use --sources wigolo,openalex explicitly; no --fetch-pdfs with wigolo.",
 				},
 				{
+					Usage:       usageDiscover,
+					Description: "Preview or run an approved plan and one-hop citation searches under a shared request cap.",
+				},
+				{
 					Usage:       "rforge search rank-results --dir <batch>",
 					Description: "Rank a completed batch offline and explain each source vote in ranked-results.json.",
 				},

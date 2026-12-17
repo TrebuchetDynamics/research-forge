@@ -1135,7 +1135,14 @@ func acquisitionQueuePath(project string) string {
 	return filepath.Join(project, "data", "legal-acquisition-queue.json")
 }
 
+const usageDiscover = "rforge search discover --plan <file> --out <dir> [--seeds <id,...>] [--texts <file>] [--depth quick|standard|comprehensive] [--limit N] [--max-requests N] (--preview | --approve-plan <digest> --approve-run <digest> [--resume])"
+
 func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	if len(args) > 0 && args[0] == "discover" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return executeDiscovery(ctx, args[1:], stdout, stderr, opts)
+	}
 	if len(args) > 0 && args[0] == "patents" {
 		return executePatentSearch(args[1:], stdout, stderr, opts)
 	}

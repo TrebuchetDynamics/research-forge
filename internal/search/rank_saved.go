@@ -92,6 +92,31 @@ func RankSavedDiscovery(dir string) (RankedDiscovery, error) {
 		pair.BatchPair.Records = *pair.Records
 		result.Pairs = append(result.Pairs, pair.BatchPair)
 	}
+	return rankSnapshot(dir, result, papers)
+}
+
+// ValidateDiscoveryPrefix checks the saved traces before resume can spend more requests.
+func ValidateDiscoveryPrefix(dir string, pairs []BatchPair, papers []library.PaperRecord) error {
+	result := RankedDiscovery{Pairs: pairs, Sources: map[string]SourceYield{}, Checksums: map[string]string{}}
+	_, err := result.assignPositions(dir, papers)
+	return err
+}
+
+// RankDiscoveryPrefix ranks committed pairs even when the discovery round stopped early.
+func RankDiscoveryPrefix(dir string, state BatchState) (RankedDiscovery, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "results.jsonl"))
+	if err != nil {
+		return RankedDiscovery{}, err
+	}
+	papers, prefix, err := checkpointPrefix("results.jsonl", data, state.ResultCount)
+	if err != nil {
+		return RankedDiscovery{}, err
+	}
+	result := RankedDiscovery{SchemaVersion: "1", Pairs: state.Completed, Failures: state.Failures, Sources: map[string]SourceYield{}, Groups: []RankedGroup{}, Checksums: map[string]string{"results.jsonl": digest(prefix)}}
+	return rankSnapshot(dir, result, papers)
+}
+
+func rankSnapshot(dir string, result RankedDiscovery, papers []library.PaperRecord) (RankedDiscovery, error) {
 	positions, err := result.assignPositions(dir, papers)
 	if err != nil {
 		return result, err

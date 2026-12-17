@@ -11,6 +11,7 @@ Core commands:
 - `rforge forge init --project <path> --question <text> [--sources openalex,semantic-scholar --tools grobid,qdrant]`, `rforge forge status --project <path>`, `rforge forge next --project <path>`, `rforge forge approve --project <path> --gate <gate> [--note <text>]`, `rforge forge reopen --project <path> --state <state> --reason <text>`, and `rforge forge run-dag --project <path> --question <text> [--max-steps N]` run the guided Meta-analysis spine workflow and resumable discovery→report DAG, persisting `data/forge-state.json`, source/tool choices, privacy/legal previews, `data/forge-workflow/*` checkpoints, transition provenance, next safe actions, and reviewer gates for irreversible scientific/data-sharing decisions
 - `rforge search web --query <text> [--limit N]` or `rforge search --query <text> [--limit N]` for [opt-in web search](#web-search-with-wigolo)
 - `rforge search --source openalex|arxiv|crossref|semantic-scholar|europepmc|pubmed --query <query> [--category arxiv-category] [--filter source-filter] [--preset systematic-review|open-access-review|recent-domain-map] [--from-year YYYY] [--to-year YYYY] [--type article] [--open-access true|false] [--concept C41008148] [--entity authors|institutions|concepts]`; OpenAlex entity searches include disambiguation review queues when people, institutions, or concepts are ambiguous
+- `rforge search discover --plan <file> --out <dir>` previews or runs [approved discovery rounds](#approved-discovery-rounds) with optional one-hop citations and an offline review draft.
 - `rforge search batch --queries <queries.txt> --sources all|scholarly-fast|biomedical|preprints|datasets|open|oa|openalex,crossref,... --out <dir> [--query <query>] [--limit N] [--depth quick|standard|comprehensive] [--max-requests N] [--dedupe doi,title] [--continue-on-error] [--stats] [--resume]` runs bounded multi-query/multi-source sweeps (see [search budgets](#search-budgets-and-stop-reasons)), writes raw per-source files plus `results.jsonl`, DOI/title `results-deduped.jsonl`, `results.md`, `manifest.json`, optional `search-stats.txt`, `failures.jsonl`, and an incremental `batch-state.json` checkpoint so agents do not need shell loops for resumable literature scouting. The checkpoint records every completed (query, source) pair after each network call; an interrupted sweep (SIGINT/SIGTERM/timeout — exit 130/143) keeps its partial results in the topic dir, and re-running the same command with `--resume` skips completed pairs, retries failed ones, and completes never-run ones. `rforge search stats --dir <dir>` reports checkpoint progress (`completed/failed/pending`) and prints the exact resume command when work remains
 - `rforge search import --source openalex --query <query> --pages N [--limit N] [--filter source-filter] [--preset systematic-review|open-access-review|recent-domain-map] [--from-year YYYY] [--to-year YYYY] [--type article] [--open-access true|false] [--concept C41008148] [--resume-state state.json]`
 - `rforge search related --source openalex --paper <work-id> [--limit N]`
@@ -329,6 +330,22 @@ Omitting `--scope`, or specifying `--scope downloaded`, preserves the existing
 PDF-backed selection, Crossref/arXiv enrichment and metadata warnings. Downloaded
 scope does not itself establish screening approval either. A missing or invalid
 scope value returns usage error (exit 2) before reading inputs or changing outputs.
+
+## Approved discovery rounds
+
+Save just `data.discoveryPlan` from `rforge --json protocol plan-sources --question "Rain in cities?" --concepts concepts.json` as `plan.json`. Use a fresh output directory. Preview makes no requests and writes nothing. Review every row and source, the depth, request cap, limit (default 25), seed IDs and both directions before approving. For a full seven-source compiler plan, configure the local Wigolo provider and use comprehensive depth.
+
+```sh
+rforge --json search discover --plan plan.json --out round --depth comprehensive --max-requests 20 --seeds S1,S2 --texts texts.json --preview
+# Only after human review: supply data.planDigest and data.runDigest respectively.
+rforge search discover --plan plan.json --out round --depth comprehensive --max-requests 20 --seeds S1,S2 --texts texts.json --approve-plan "$PLAN_DIGEST" --approve-run "$RUN_DIGEST"
+```
+
+`--texts` is optional: pass only approved local JSON passages, e.g. `[{"id":"a","text":"storm runoff"},{"id":"b","text":"storm water"}]`. Repeated terms and their passages stay in `next-draft.json`; nothing executes that draft. Omit `--seeds` to search only. Otherwise each named Semantic Scholar paper gets one references call and one citations call, never recursive expansion. The run digest binds the full ordered plan, sources, seed order, directions, local text digest and effective limits. A mismatch requires a new preview and review, not a budget reset.
+
+Only listed pairs run, grouped by first-seen query in row order within each query. [Depth limits](#search-budgets-and-stop-reasons) apply (including Semantic Scholar as a source); `--max-requests` may lower the cap. Each connector dispatch reserves one request before starting, even on failure or interruption. Observable HTTP retries are separate. On `error_threshold` repair the failing source; after interruption or failure add `--resume` to the same approved command. It skips completed pairs, retaining cumulative usage. A saturated or exhausted plan needs human review before another round.
+
+`manifest.json` is the v1 checkpoint and gap report. Round pair indices are zero-based into `completed` in `results.jsonl` append order. Citation pairs use `references:<id>` or `citations:<id>`; edges point from citing to cited paper and retain the parent and direction. `ranked-results.json` uses the same identity groups and source votes as `search rank-results`, including partial results. Novel records count groups first seen in each round; duplicate rate is the fraction of hits beyond the first per group. Empty concepts require all their rows to have completed without hits; missing work is not evidence of a gap.
 
 ## Search budgets and stop reasons
 

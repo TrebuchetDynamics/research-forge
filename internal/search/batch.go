@@ -56,6 +56,8 @@ type BatchProgress struct {
 // BatchHooks keep output transactions and rendering in callers, while the
 // service owns dispatch, resume, deduplication, coverage and stopping policy.
 type BatchHooks struct {
+	// PlannedSources restricts a sparse discovery sweep to the listed sources per query.
+	PlannedSources map[string][]string
 	// Job attaches durable progress to the same lease used by CLI and MCP hosts.
 	Job        *jobs.Run
 	Search     func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error)
@@ -91,7 +93,7 @@ func RunBatch(ctx context.Context, state *BatchState, prior []library.PaperRecor
 	state.Coverage.UniqueRecords = len(DedupePapers(papers))
 	count := len(papers)
 	state.ResultCount = &count
-	state.refreshCoverage(configurationErrors)
+	state.refreshCoverage(configurationErrors, h.PlannedSources)
 	state.StopReason = sources.StopCompleted
 	state.Interrupted = false
 	finish := func(reason sources.StopReason) (int, error) {
@@ -107,7 +109,7 @@ func RunBatch(ctx context.Context, state *BatchState, prior []library.PaperRecor
 			return finish(sources.StopBudgetExhausted)
 		}
 		attempted := false
-		for si, source := range state.Sources {
+		for si, source := range state.querySources(query, h.PlannedSources) {
 			if si >= b.MaxSources {
 				break
 			}
@@ -181,7 +183,7 @@ func RunBatch(ctx context.Context, state *BatchState, prior []library.PaperRecor
 				return resumedPairs, err
 			}
 		}
-		state.refreshCoverage(configurationErrors)
+		state.refreshCoverage(configurationErrors, h.PlannedSources)
 		if attempted {
 			if err := h.Checkpoint(); err != nil {
 				return resumedPairs, err
@@ -230,7 +232,14 @@ func RetryBatch(ctx context.Context, s *BatchState, prior []library.PaperRecord,
 
 // Only fully successful queries signal saturation. Reconcile against
 // the active worklist so changed queries or added sources cannot inherit it.
-func (s *BatchState) refreshCoverage(configurationErrors map[string]string) {
+func (s *BatchState) querySources(query string, planned map[string][]string) []string {
+	if planned != nil {
+		return planned[query]
+	}
+	return s.Sources
+}
+
+func (s *BatchState) refreshCoverage(configurationErrors map[string]string, planned map[string][]string) {
 	active := []QueryCoverage{}
 	for _, q := range s.Queries {
 		for _, c := range s.Coverage.Queries {
@@ -238,7 +247,7 @@ func (s *BatchState) refreshCoverage(configurationErrors map[string]string) {
 				continue
 			}
 			complete := false
-			for si, source := range s.Sources {
+			for si, source := range s.querySources(q, planned) {
 				if si >= s.Budget.MaxSources {
 					break
 				}
