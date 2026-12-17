@@ -15,6 +15,10 @@ For the requested corpus and output directory, make this engine call:
 rforge lit --research-dir <research-dir> --out <output-dir>
 ```
 
+Read Recurring Terms (`keyword_themes` in JSON) as vocabulary, not scientific
+agreement. Preserve the paper or record label. Report Coverage gaps separately
+from scientific questions.
+
 Resolve missing inputs with the user and preserve their scope and restrictions.
 Use the engine's results; this adapter supplies no research logic. If rforge is
 missing or incompatible, follow `research-forge` installation guidance and stop.
