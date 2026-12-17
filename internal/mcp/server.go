@@ -67,9 +67,11 @@ type claimCheckInput struct {
 }
 
 type retrieveInput struct {
-	Query   string `json:"query"`
-	Backend string `json:"backend,omitempty"`
-	Project string `json:"project,omitempty"`
+	MaxBytes *int    `json:"max_bytes,omitempty" jsonschema:"compact JSON data bytes (1024 to 65536); omit for legacy results"`
+	Cursor   *string `json:"cursor,omitempty" jsonschema:"next_cursor from the same project/backend/query; repeat max_bytes"`
+	Query    string  `json:"query"`
+	Backend  string  `json:"backend,omitempty"`
+	Project  string  `json:"project,omitempty"`
 }
 
 // Serve owns a single session and its in-process jobs. Disconnect cancels and
@@ -179,7 +181,7 @@ func Serve(ctx context.Context, transport sdk.Transport, cfg Config) error {
 	addTool(server, "compare", "Compare search directories, equivalent to compare --json.", func(_ context.Context, in compareInput) (any, error) {
 		return service.Compare(research.CompareOptions{Dirs: in.Dirs, Labels: in.Labels, Out: in.Out})
 	})
-	addTool(server, "evidence_retrieve", "Retrieve bounded evidence passages from an existing index, equivalent to retrieve --json.", func(_ context.Context, in retrieveInput) (any, error) {
+	addTool(server, "evidence_retrieve", "Retrieve evidence previews from an existing index, equivalent to retrieve --json. Each continuation repeats the backend query.", func(_ context.Context, in retrieveInput) (any, error) {
 		if strings.TrimSpace(in.Query) == "" {
 			return nil, errors.New("query is required")
 		}
@@ -197,6 +199,10 @@ func Serve(ctx context.Context, transport sdk.Transport, cfg Config) error {
 		default:
 			return nil, fmt.Errorf("unknown retrieval backend %q", in.Backend)
 		}
+		paging := retrieval.PageOptions{MaxBytes: in.MaxBytes, Cursor: in.Cursor}
+		if err := paging.Validate(); err != nil {
+			return nil, err
+		}
 		if cfg.OpenRetrieval == nil {
 			return nil, errors.New("retrieval host is not configured")
 		}
@@ -206,6 +212,9 @@ func Serve(ctx context.Context, transport sdk.Transport, cfg Config) error {
 		}
 		defer index.Close()
 		results, err := index.Retrieve(in.Query)
+		if err == nil && in.MaxBytes != nil {
+			return paging.Paginate(in.Project, in.Backend, in.Query, results)
+		}
 		return map[string]any{"results": results, "backend": in.Backend}, err
 	})
 	addTool(server, "claim_check", "Check source identity, content integrity and passage match against stored offline evidence, equivalent to claim check --json. Optional semantic_support is agent_reported. Preserves but cannot set human approval; no facet asserts truth.", func(_ context.Context, in claimCheckInput) (any, error) {

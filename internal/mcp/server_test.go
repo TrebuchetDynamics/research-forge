@@ -550,3 +550,54 @@ func TestWigoloBatchDisconnect(t *testing.T) {
 		t.Fatal(state, err)
 	}
 }
+
+func TestEvidencePageParity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	project := t.TempDir()
+	text := "atlas " + strings.Repeat("潮<&", 200)
+	index, err := retrieval.OpenSQLiteIndex(filepath.Join(project, "data", "retrieval.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := index.Rebuild([]parsing.ParsedDocument{research.ParsedTextDocument("paper", "Atlas", text, 4000)}); err != nil {
+		t.Fatal(err)
+	}
+	index.Close()
+	hit := retrieval.PassageResult{PaperID: "paper", PassageID: "remote", Text: text}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rows := []any{map[string]any{"_source": hit, "payload": hit}}
+		json.NewEncoder(w).Encode(map[string]any{"hits": map[string]any{"hits": rows}, "result": rows})
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENSEARCH_URL", server.URL)
+	t.Setenv("RFORGE_QDRANT_URL", server.URL)
+	t.Setenv("RFORGE_EMBEDDING_URL", "")
+	session, _ := startServer(t, ctx, project)
+	for _, backend := range []string{"sqlite", "opensearch", "qdrant", "hybrid"} {
+		t.Run(backend, func(t *testing.T) {
+			args := map[string]any{"query": "atlas", "backend": backend}
+			command := []string{"--project", project, "retrieve", "--query", "atlas", "--backend", backend}
+			equalJSON(t, call(t, ctx, session, "evidence_retrieve", args), runCLI(t, command...))
+			args["max_bytes"] = 1024
+			command = append(command, "--max-bytes", "1024")
+			first := call(t, ctx, session, "evidence_retrieve", args)
+			equalJSON(t, first, runCLI(t, command...))
+			var env struct {
+				Data struct {
+					Next string `json:"next_cursor"`
+				}
+			}
+			if json.Unmarshal(first, &env) != nil || env.Data.Next == "" {
+				t.Fatal(string(first))
+			}
+			args["cursor"] = env.Data.Next
+			equalJSON(t, call(t, ctx, session, "evidence_retrieve", args), runCLI(t, append(command, "--cursor", env.Data.Next)...))
+			args["query"] = "changed"
+			res, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "evidence_retrieve", Arguments: args})
+			if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, "cursor") {
+				t.Fatalf("expected stale cursor error: %+v %v", res, err)
+			}
+		})
+	}
+}

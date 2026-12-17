@@ -5,7 +5,7 @@ Core commands:
 - `rforge capabilities --json [--min-rforge-version <version>] [--require <family>=<contract-version>]...` reports build metadata and command contracts, and optionally checks engine compatibility for skills, plugins, and adapters (see [compatibility checks](#capability-report-and-compatibility-checks))
 
 - `rforge automation policy [--action <action>]` prints the hybrid agent/human decision policy: LLM agents may decide reversible assists such as batch retrieval/dedupe, screening queues, extraction suggestions, analysis preparation, and claim-trace audits, while humans must approve inclusion/exclusion, full-text acquisition, extraction acceptance, analysis method selection, final claims, and package export
-- `rforge [--project <path>] mcp serve` serves the six read/run tools over stdio using the official Go MCP SDK (see [MCP stdio server](#mcp-stdio-server)); stdout is exclusively JSON-RPC
+- `rforge [--project <path>] mcp serve` serves the eight read/run tools over stdio using the official Go MCP SDK (see [MCP stdio server](#mcp-stdio-server)); stdout is exclusively JSON-RPC
 - `rforge project create [path] --title <title>`
 - `rforge project inspect <path>`
 - `rforge forge init --project <path> --question <text> [--sources openalex,semantic-scholar --tools grobid,qdrant]`, `rforge forge status --project <path>`, `rforge forge next --project <path>`, `rforge forge approve --project <path> --gate <gate> [--note <text>]`, `rforge forge reopen --project <path> --state <state> --reason <text>`, and `rforge forge run-dag --project <path> --question <text> [--max-steps N]` run the guided Meta-analysis spine workflow and resumable discovery→report DAG, persisting `data/forge-state.json`, source/tool choices, privacy/legal previews, `data/forge-workflow/*` checkpoints, transition provenance, next safe actions, and reviewer gates for irreversible scientific/data-sharing decisions
@@ -84,7 +84,7 @@ Core commands:
 - `rforge benchmark discovery --snapshot <json> --scorer <private.json> --baseline <json> --candidate <json> [--lock <sha256>]` compares two ordered discovery runs offline. See [paired discovery v1](benchmark/discovery.md) for the synthetic example, private scoring boundary, partial stops and qualification lock.
 - `rforge benchmark cross-tool --out <report.json>` writes explicitly labeled **demo** constants and fixture descriptors; these illustrative numbers are not measured research-quality results and never feed `benchmark run`.
 - `rforge index embedding-providers` lists embedding-provider registry entries for local and remote/provider-service models with model IDs, dimensions, license notes, text-egress/consent/redaction policy, vector-index invalidation, and retrieval benchmark compatibility; HTTP embedding/Qdrant runs require `RFORGE_EMBEDDING_CONSENT=1` and `RFORGE_EMBEDDING_MODEL`
-- `rforge index rebuild [--backend sqlite|opensearch|qdrant|hybrid]` (writes `data/retrieval.lock.json`; OpenSearch also writes `data/opensearch.mapping.lock.json` and `data/opensearch.bulk-report.json`; Qdrant also writes `data/qdrant.vector.lock.json` and `data/qdrant.index-report.json`, honors `RFORGE_EMBEDDING_DIMENSIONS` or opt-in `RFORGE_EMBEDDING_URL`/`RFORGE_EMBEDDING_MODEL`, `RFORGE_QDRANT_PAYLOAD_PRIVACY=redacted-checksum`, and `RFORGE_QDRANT_INVALIDATE=1`), `rforge retrieve --query <query> [--backend sqlite|opensearch|qdrant|hybrid]` (OpenSearch results include highlighted passage snippets when returned by the backend)
+- `rforge index rebuild [--backend sqlite|opensearch|qdrant|hybrid]` (writes `data/retrieval.lock.json`; OpenSearch also writes `data/opensearch.mapping.lock.json` and `data/opensearch.bulk-report.json`; Qdrant also writes `data/qdrant.vector.lock.json` and `data/qdrant.index-report.json`, honors `RFORGE_EMBEDDING_DIMENSIONS` or opt-in `RFORGE_EMBEDDING_URL`/`RFORGE_EMBEDDING_MODEL`, `RFORGE_QDRANT_PAYLOAD_PRIVACY=redacted-checksum`, and `RFORGE_QDRANT_INVALIDATE=1`), `rforge retrieve --query <query> [--backend sqlite|opensearch|qdrant|hybrid] [--max-bytes N [--cursor <next_cursor>]]` (unpaged OpenSearch results include highlights when available; see [Evidence pages](#evidence-pages))
 - `rforge retrieve benchmark --out <report.json> [--k N]` compares SQLite FTS, OpenSearch, Qdrant vector search, and hybrid ranking on deterministic passage-query fixtures with query-set checksums plus reproducibility/privacy notes
 - `rforge retrieve tune-hybrid --queries <queries.json> --lexical <results.json> --vector <results.json> --out <tuning.json> [--k N]` writes calibrated hybrid retrieval tuning files with lexical/vector/backend weights, deterministic RRF calibration method, evaluation scores, selected configuration, reproducibility notes, and query-set checksums
 - `rforge research acquire-pdftotext --doi <doi> --pdf-url <url> --license <license> --oa-status <status> --out <parsed.json>` downloads a legal OA PDF and parses it with local `pdftotext`; `rforge research parse-pdftotext --paper <id> --pdf <file> --out <parsed.json> [--title <title>] [--chunk-size N]`, `rforge research screen-queue --out <queue.csv> [--markdown <queue.md>] [--library <library.json>] [--search-results <dir>]`, `rforge research leakage-audit (--parsed <parsed-dir> | --text <text-dir>) --out <audit.json> [--markdown <audit.md>] [--chunk-size N]`
@@ -414,6 +414,35 @@ Implementation: [job service](../internal/jobs/persistent.go),
 [CLI adapter](../internal/cli/jobs_command.go). Update this section when job
 lifecycle, request persistence, or command flags change.
 
+## Evidence pages
+
+```sh
+rforge --json --project ./study retrieve --query atlas --max-bytes 1024
+rforge --json --project ./study retrieve --query atlas --max-bytes 1024 --cursor "$next_cursor"
+```
+
+Copy `data.next_cursor` from each response into the next request. Stop when
+it is absent. MCP `evidence_retrieve` takes `{"project":"./study","query":"atlas","max_bytes":1024}`;
+add `cursor` to continue. Repeat the project, backend, query and byte limit.
+Omit both paging arguments for the original response. Paging selects JSON
+output. The 1024–65536 byte limit covers compact UTF-8 JSON for `data`,
+including escapes, IDs, hashes and cursor, not the CLI envelope or MCP
+transport. Bytes are not tokens; host token savings are unmeasured.
+
+Append `results[].Text` in order. `Start` (inclusive) and `End` (exclusive)
+are byte offsets within the backend passage, not document offsets. Fragments
+retain `PaperID`, `SectionID`, `PassageID` and `ContentHash` (`sha256:` plus
+hex for the entire returned passage text), without duplicate highlights.
+These are retrieval previews, not verified quotations. Check the full passage
+against stored evidence before quoting. Paging cannot recover redacted text.
+
+Each continuation reruns retrieval, including any configured embedding and
+remote requests. It pages only the backend's returned list, not beyond its
+limit. A changed ordered result digest, different request context or edited
+cursor requires restarting without the cursor. Unrelated index changes are
+not detected. If metadata and the next character cannot fit, increase the
+byte limit; no passage is silently skipped.
+
 ## MCP stdio server
 
 ### Standalone client setup
@@ -499,7 +528,8 @@ separate MCP research workflow.
 | `source_get` | `id` (identifier, URL, or title) | `paper <id> --json`, using `sources.ResolvePaper` |
 | `research_status` | `dir`; optional `out` | `brief <dir> [--out <file>] --json` |
 | `compare` | `dirs` array; optional `labels` array, `out` | `compare <dirs...> [--labels <csv>] [--out <file>] --json` |
-| `evidence_retrieve` | `query`; optional `project`, `backend` (sqlite) | `--project <path> retrieve --query <query> [--backend sqlite\|opensearch\|qdrant\|hybrid] --json` |
+| `claim_check` | `id`; optional `project`, `semantic_support` (agent-reported assessment, not approval) | `--project <path> claim check --id <id> --json` for offline checks without the optional assessment |
+| `evidence_retrieve` | `query`; optional `project`, `backend` (sqlite), `max_bytes`, `cursor` | `--project <path> retrieve --query <query> [--backend sqlite\|opensearch\|qdrant\|hybrid] [--max-bytes N [--cursor <next_cursor>]] --json` |
 
 Successful results preserve the CLI `{"ok":true,"data":...}` envelope in MCP
 `structuredContent` and JSON text content. Results contain compact summaries,
