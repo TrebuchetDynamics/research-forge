@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -107,4 +108,29 @@ func executeBenchmarkEngine(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return code
+}
+
+const discoveryUsage = "rforge benchmark discovery --snapshot <json> --scorer <private.json> --baseline <json> --candidate <json> [--lock <sha256>]"
+
+func executeBenchmarkDiscovery(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("discovery", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	snapshot := flags.String("snapshot", "", "")
+	scorer := flags.String("scorer", "", "")
+	baseline := flags.String("baseline", "", "")
+	candidate := flags.String("candidate", "", "")
+	lock := flags.String("lock", "", "")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *snapshot == "" || *scorer == "" || *baseline == "" || *candidate == "" {
+		fmt.Fprintln(stderr, "usage:", discoveryUsage)
+		return 2
+	}
+	report, err := benchmarks.CompareDiscovery(*snapshot, *scorer, *baseline, *candidate, *lock)
+	if err != nil {
+		fmt.Fprintln(stderr, "benchmark discovery:", err)
+		return 1
+	}
+	if _, err = stdout.Write(report); err != nil {
+		return 1
+	}
+	return 0
 }

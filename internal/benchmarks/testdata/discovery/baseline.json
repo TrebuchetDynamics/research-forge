@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "split": "dev",
+  "snapshot_sha256": "e3bf3dea976b5ccebe07db50c090dee5f700af0edc5033a84f99432afb14d45f",
+  "policy_sha256": "aea3edc434132abdc482958dcddf983cda40879cdad5e091d5bb191f021f8058",
+  "questions": [
+    {
+      "question_id": "one",
+      "family": "trees",
+      "status": "complete",
+      "calls": [
+        {
+          "capture": "a",
+          "round": 1,
+          "status": "ok",
+          "http_retries": 0
+        },
+        {
+          "capture": "a",
+          "round": 2,
+          "status": "failed",
+          "http_retries": 1
+        },
+        {
+          "capture": "a",
+          "round": 2,
+          "status": "ok",
+          "http_retries": 0
+        }
+      ],
+      "groups": [
+        [
+          {
+            "call": 1,
+            "id": "oak"
+          },
+          {
+            "call": 1,
+            "id": "acorn"
+          },
+          {
+            "call": 1,
+            "id": "unknown"
+          }
+        ],
+        [
+          {
+            "call": 1,
+            "id": "oak"
+          }
+        ]
+      ],
+      "usage": {
+        "cost_usd": 0.5,
+        "tokens": 10
+      }
+    },
+    {
+      "question_id": "two",
+      "family": "flowers",
+      "status": "failed",
+      "calls": [
+        {
+          "capture": "c",
+          "round": 1,
+          "status": "interrupted",
+          "http_retries": 0
+        }
+      ],
+      "groups": [],
+      "usage": {
+        "cost_usd": 0.25,
+        "tokens": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "snapshot_sha256": "e3bf3dea976b5ccebe07db50c090dee5f700af0edc5033a84f99432afb14d45f",
+  "questions": {
+    "one": {
+      "relevant": [
+        "p1",
+        "p2"
+      ],
+      "labels": {
+        "oak": "p1",
+        "acorn": "p1",
+        "elm": "p2",
+        "elm2": "p2",
+        "ash": "p3"
+      },
+      "review_aliases": [
+        "review"
+      ]
+    },
+    "two": {
+      "relevant": [
+        "p4"
+      ],
+      "labels": {
+        "rose": "p4"
+      },
+      "review_aliases": [
+        "review2"
+      ]
+    }
+  }
+}
