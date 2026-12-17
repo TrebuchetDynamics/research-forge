@@ -3,6 +3,7 @@ package protocol
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 type SuggestionAssistant string
@@ -26,6 +27,7 @@ type QueryExpansionInput struct {
 }
 
 type QueryExpansionSuggestion struct {
+	DocumentCount            int                 `json:"documentCount,omitempty"`
 	ID                       string              `json:"id"`
 	Assistant                SuggestionAssistant `json:"assistant"`
 	SuggestedTerm            string              `json:"suggestedTerm"`
@@ -40,10 +42,12 @@ type QueryExpansionSuggestion struct {
 }
 
 type QueryExpansionProvenance struct {
+	ConceptID     string `json:"conceptId,omitempty"`
+	PassageRef    string `json:"passageRef,omitempty"`
 	SuggestionID  string `json:"suggestionId"`
 	Term          string `json:"term"`
-	BeforeQuery   string `json:"beforeQuery"`
-	AfterQuery    string `json:"afterQuery"`
+	BeforeQuery   string `json:"beforeQuery,omitempty"`
+	AfterQuery    string `json:"afterQuery,omitempty"`
 	SourceTextID  string `json:"sourceTextId"`
 	ProvenanceTag string `json:"provenanceTag"`
 }
@@ -57,23 +61,24 @@ func DraftQueryExpansionSuggestions(input QueryExpansionInput) ([]QueryExpansion
 	if len(links) == 0 {
 		return nil, fmt.Errorf("at least one source text link is required")
 	}
-	terms := candidateExpansionTerms(question, links[0].Text)
-	if len(terms) < 3 {
-		terms = append(terms, "related concept", "scientific entity", "reviewer synonym")
+	if len(input.SourceTexts) > 1 {
+		return RepeatedSeedTerms(links), nil
 	}
+	terms := candidateExpansionTerms(links[0].Text)
+	// Preserve the legacy assistant slots, not claims of model execution.
 	assistants := []SuggestionAssistant{AssistantKeyBERT, AssistantSciSpaCy, AssistantLLM}
 	records := make([]QueryExpansionSuggestion, 0, len(assistants))
-	for i, assistant := range assistants {
-		term := terms[i%len(terms)]
+	for i, term := range terms[:min(len(terms), len(assistants))] {
 		records = append(records, QueryExpansionSuggestion{
 			ID:                       fmt.Sprintf("qe-%02d", i+1),
-			Assistant:                assistant,
+			Assistant:                assistants[i],
+			DocumentCount:            1,
 			SuggestedTerm:            term,
-			Rationale:                rationaleForAssistant(assistant),
+			Rationale:                "Local keyword heuristic on linked text; no model was called.",
 			SourceTextLinks:          []SourceTextLink{links[0]},
 			Score:                    keywordScore(term, links[0].Text),
 			DiversityScore:           diversityScore(term, records),
-			ExtractionMethod:         extractionMethodForAssistant(assistant),
+			ExtractionMethod:         "keyword-frequency",
 			ProvenanceTag:            "protocol.query_expansion.suggested",
 			ReviewerApprovalRequired: true,
 			ReviewerApproved:         false,
@@ -83,42 +88,88 @@ func DraftQueryExpansionSuggestions(input QueryExpansionInput) ([]QueryExpansion
 }
 
 func ApplyApprovedQueryExpansions(plan SourcePlan, suggestions []QueryExpansionSuggestion) (SourcePlan, error) {
-	terms := []string{}
-	for _, suggestion := range suggestions {
-		term := strings.TrimSpace(suggestion.SuggestedTerm)
-		if term == "" {
-			continue
-		}
-		if len(validSourceTextLinks(suggestion.SourceTextLinks)) == 0 {
-			return SourcePlan{}, fmt.Errorf("query expansion %s missing source text link", suggestion.ID)
-		}
-		if suggestion.ReviewerApprovalRequired && !suggestion.ReviewerApproved {
-			return SourcePlan{}, fmt.Errorf("query expansion %s requires reviewer approval before source plan changes", suggestion.ID)
-		}
-		terms = append(terms, term)
-	}
-	if len(terms) == 0 {
-		return plan, nil
-	}
 	updated := plan
-	updated.Warnings = append(append([]string{}, plan.Warnings...), "Source plan includes reviewer-approved query expansion terms; preserve suggestion provenance.")
 	updated.Sources = append([]SourcePlanEntry{}, plan.Sources...)
+	updated.QueryExpansionProvenance = append([]QueryExpansionProvenance{}, plan.QueryExpansionProvenance...)
 	for i := range updated.Sources {
-		if updated.Sources[i].Query == "" {
+		entry := &updated.Sources[i]
+		if entry.SourceKind != "scholarly-source" && entry.SourceKind != "open-access-discovery" {
 			continue
 		}
-		before := updated.Sources[i].Query
-		for _, term := range dedupeStrings(terms) {
-			quoted := quoteTerm(term)
-			if !strings.Contains(updated.Sources[i].Query, quoted) && !strings.Contains(updated.Sources[i].Query, term) {
-				updated.Sources[i].Query += " AND " + quoted
+		for _, s := range suggestions {
+			term := strings.TrimSpace(s.SuggestedTerm)
+			if term == "" {
+				continue
 			}
+			links := validSourceTextLinks(s.SourceTextLinks)
+			if len(links) == 0 {
+				return SourcePlan{}, fmt.Errorf("query expansion %s missing source text link", s.ID)
+			}
+			if !s.ReviewerApproved {
+				return SourcePlan{}, fmt.Errorf("query expansion %s requires reviewer approval before source plan changes", s.ID)
+			}
+			if entry.Query == "" || strings.Contains(entry.Query, term) {
+				continue
+			}
+			before := entry.Query
+			entry.Query += " AND " + quoteTerm(term)
+			entry.CLICommand = "rforge search --source " + entry.Source + " --query " + shellQuote(entry.Query)
+			updated.QueryExpansionProvenance = append(updated.QueryExpansionProvenance, QueryExpansionProvenance{
+				SuggestionID: s.ID, Term: term, BeforeQuery: before, AfterQuery: entry.Query,
+				SourceTextID: links[0].ID, PassageRef: links[0].PassageRef, ProvenanceTag: "protocol.query_expansion.applied",
+			})
 		}
-		if before != updated.Sources[i].Query && len(suggestions) > 0 {
-			updated.QueryExpansionProvenance = append(updated.QueryExpansionProvenance, QueryExpansionProvenance{SuggestionID: suggestions[0].ID, Term: suggestions[0].SuggestedTerm, BeforeQuery: before, AfterQuery: updated.Sources[i].Query, SourceTextID: suggestions[0].SourceTextLinks[0].ID, ProvenanceTag: "protocol.query_expansion.applied"})
-		}
+	}
+	if len(updated.QueryExpansionProvenance) > len(plan.QueryExpansionProvenance) {
+		updated.Warnings = append(append([]string{}, plan.Warnings...), "Source plan includes reviewer-approved query expansion terms; preserve suggestion provenance.")
 	}
 	return updated, nil
+}
+
+// RepeatedSeedTerms counts distinct papers, retaining the passages that
+// supplied each candidate. Input order breaks ties deterministically.
+func RepeatedSeedTerms(seeds []SourceTextLink) []QueryExpansionSuggestion {
+	type candidate struct {
+		docs  map[string]bool
+		links []SourceTextLink
+	}
+	byTerm := map[string]*candidate{}
+	var order []string
+	for _, link := range validSourceTextLinks(seeds) {
+		doc := strings.TrimSpace(link.PaperID)
+		if doc == "" {
+			doc = link.ID
+		}
+		seen := map[string]bool{}
+		for _, term := range strings.FieldsFunc(strings.ToLower(link.Text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }) {
+			if len(term) < 3 || seen[term] {
+				continue
+			}
+			seen[term] = true
+			c := byTerm[term]
+			if c == nil {
+				c = &candidate{docs: map[string]bool{}}
+				byTerm[term] = c
+				order = append(order, term)
+			}
+			c.docs[doc] = true
+			c.links = append(c.links, link)
+		}
+	}
+	out := []QueryExpansionSuggestion{}
+	for _, term := range order {
+		c := byTerm[term]
+		if len(c.docs) < 2 {
+			continue
+		}
+		out = append(out, QueryExpansionSuggestion{
+			ID: "seed-" + term, Assistant: "heuristic", ExtractionMethod: "document-frequency",
+			SuggestedTerm: term, DocumentCount: len(c.docs), SourceTextLinks: c.links,
+			ReviewerApprovalRequired: true, ProvenanceTag: "protocol.query_expansion.suggested",
+			Rationale: "Repeated across distinct seed documents",
+		})
+	}
+	return out
 }
 
 func validSourceTextLinks(links []SourceTextLink) []SourceTextLink {
@@ -131,18 +182,16 @@ func validSourceTextLinks(links []SourceTextLink) []SourceTextLink {
 	return valid
 }
 
-func candidateExpansionTerms(question, text string) []string {
+func candidateExpansionTerms(text string) []string {
 	terms := []string{}
 	seen := map[string]bool{}
-	for _, value := range []string{text, question} {
-		for _, token := range splitQuestionTerms(value) {
-			token = strings.Trim(strings.ToLower(token), `.,;:()[]{}"'`)
-			if len(token) < 5 || seen[token] {
-				continue
-			}
-			seen[token] = true
-			terms = append(terms, token)
+	for _, token := range splitQuestionTerms(text) {
+		token = strings.Trim(strings.ToLower(token), `.,;:()[]{}"'`)
+		if len(token) < 5 || seen[token] {
+			continue
 		}
+		seen[token] = true
+		terms = append(terms, token)
 	}
 	return terms
 }
@@ -165,26 +214,4 @@ func diversityScore(term string, existing []QueryExpansionSuggestion) float64 {
 		}
 	}
 	return 1
-}
-
-func extractionMethodForAssistant(assistant SuggestionAssistant) string {
-	switch assistant {
-	case AssistantKeyBERT:
-		return "keybert-style-keyphrase-ranking"
-	case AssistantSciSpaCy:
-		return "scispacy-style-entity-term"
-	default:
-		return "citation-locked-assistant-suggestion"
-	}
-}
-
-func rationaleForAssistant(assistant SuggestionAssistant) string {
-	switch assistant {
-	case AssistantKeyBERT:
-		return "keyword candidate extracted from linked source text"
-	case AssistantSciSpaCy:
-		return "scientific entity candidate extracted from linked source text"
-	default:
-		return "assistant-suggested synonym grounded in linked source text"
-	}
 }

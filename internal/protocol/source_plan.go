@@ -1,6 +1,11 @@
 package protocol
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
 
 type SourcePlan struct {
 	SchemaVersion            string                     `json:"schemaVersion"`
@@ -115,4 +120,76 @@ func (p SourcePlan) MustSource(source string) SourcePlanEntry {
 func shellQuote(value string) string {
 	value = strings.ReplaceAll(value, `'`, `'"'"'`)
 	return `'` + value + `'`
+}
+
+type DiscoveryPlan struct {
+	SchemaVersion            string                     `json:"schemaVersion"`
+	Question                 string                     `json:"question"`
+	Rows                     []DiscoveryRow             `json:"rows"`
+	QueryExpansionProvenance []QueryExpansionProvenance `json:"queryExpansionProvenance,omitempty"`
+	ReviewerApprovalRequired bool                       `json:"reviewerApprovalRequired"`
+	Digest                   string                     `json:"digest,omitempty"`
+}
+
+type DiscoveryRow struct {
+	Source        string   `json:"source"`
+	Query         string   `json:"query"`
+	ConceptIDs    []string `json:"conceptIDs"`
+	SuggestionIDs []string `json:"suggestionIDs"`
+	Warnings      []string `json:"warnings"`
+}
+
+func CompileDiscoveryPlan(question string, concepts []SearchConcept) (DiscoveryPlan, error) {
+	if len(concepts) == 0 {
+		return DiscoveryPlan{}, fmt.Errorf("at least one concept is required")
+	}
+	plan := DiscoveryPlan{SchemaVersion: "1", Question: question, ReviewerApprovalRequired: true}
+	base := DiscoveryRow{SuggestionIDs: []string{}, Warnings: []string{}}
+	groups := make([][]alternative, len(concepts))
+	seenConcept, seenSuggestion := map[string]bool{}, map[string]bool{}
+	for i, c := range concepts {
+		id, term := strings.TrimSpace(c.ID), strings.TrimSpace(c.Term)
+		if id == "" || seenConcept[id] || term == "" || strings.ContainsAny(term, "\"\\\r\n") {
+			return DiscoveryPlan{}, fmt.Errorf("concept %d requires a unique id and a single-line term without double quotes or backslashes", i+1)
+		}
+		seenConcept[id] = true
+		base.ConceptIDs = append(base.ConceptIDs, id)
+		if c.Field != "" && c.Field != "all" {
+			base.Warnings = append(base.Warnings, fmt.Sprintf("%s: unsupported field %q; using default search.", id, c.Field))
+		}
+		groups[i] = []alternative{{term: term}}
+		for _, s := range c.Expansions {
+			links := validSourceTextLinks(s.SourceTextLinks)
+			if !s.ReviewerApproved || len(links) == 0 {
+				continue
+			}
+			sid, synonym := strings.TrimSpace(s.ID), strings.TrimSpace(s.SuggestedTerm)
+			if sid == "" || seenSuggestion[sid] || synonym == "" || strings.ContainsAny(synonym, "\"\\\r\n") {
+				return DiscoveryPlan{}, fmt.Errorf("%s: approved expansion requires a unique id and a single-line term without double quotes or backslashes", id)
+			}
+			seenSuggestion[sid] = true
+			base.SuggestionIDs = append(base.SuggestionIDs, sid)
+			groups[i] = append(groups[i], alternative{synonym, sid})
+			plan.QueryExpansionProvenance = append(plan.QueryExpansionProvenance, QueryExpansionProvenance{
+				ConceptID: id, SuggestionID: sid, Term: synonym,
+				SourceTextID: links[0].ID, PassageRef: links[0].PassageRef, ProvenanceTag: "protocol.query_expansion.applied",
+			})
+		}
+	}
+	for _, source := range []string{"openalex", "crossref", "pubmed", "europepmc", "arxiv", "semantic-scholar", "wigolo"} {
+		base.Source = source
+		switch source {
+		case "crossref", "semantic-scholar", "wigolo":
+			plan.Rows = append(plan.Rows, plainVariants(base, groups)...)
+		default:
+			base.Query = groupedQuery(groups, source)
+			plan.Rows = append(plan.Rows, base)
+		}
+	}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		return DiscoveryPlan{}, err
+	}
+	plan.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(encoded))
+	return plan, nil
 }

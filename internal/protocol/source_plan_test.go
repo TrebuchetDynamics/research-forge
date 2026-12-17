@@ -1,6 +1,9 @@
 package protocol
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCompileSourcePlanIncludesMetaAnalysisSpineSources(t *testing.T) {
 	plan, err := CompileQuestion(QuestionInput{Framework: "pico", Question: "Do catalysts improve hydrogen evolution?", Population: "hydrogen evolution", Intervention: "catalysts", Outcome: "efficiency"})
@@ -38,5 +41,30 @@ func TestCompileSourcePlanIncludesMetaAnalysisSpineSources(t *testing.T) {
 func TestCompileSourcePlanRejectsEmptyPlan(t *testing.T) {
 	if _, err := CompileSourcePlanFromQuestion(QuestionInput{}); err == nil {
 		t.Fatalf("expected missing question error")
+	}
+}
+
+func TestDiscoveryVariantsTruncate(t *testing.T) {
+	concepts := []SearchConcept{}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		concepts = append(concepts, SearchConcept{ID: id, Term: id, Expansions: []QueryExpansionSuggestion{{ID: id, SuggestedTerm: id + "1", ReviewerApproved: true, SourceTextLinks: []SourceTextLink{{ID: id, Text: id + "1"}}}}})
+	}
+	plan, err := CompileDiscoveryPlan("question", concepts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"crossref", "semantic-scholar", "wigolo"} {
+		count := 0
+		for _, r := range plan.Rows {
+			if r.Source == source {
+				count++
+				if !strings.Contains(strings.Join(r.Warnings, " "), "truncated") {
+					t.Fatal(r)
+				}
+			}
+		}
+		if count != 8 {
+			t.Fatal(source, count)
+		}
 	}
 }

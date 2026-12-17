@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/protocol"
 )
 
@@ -23,9 +24,9 @@ func executeProtocol(args []string, stdout, stderr io.Writer, opts globalOptions
 		return executeSuggestExpansions(args[1:], stdout, stderr, opts)
 	}
 	if len(args) == 0 || (args[0] != "compile" && args[0] != "plan-sources") {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge protocol compile|plan-sources|capabilities --question <text> [--type pico|peco|spider|freeform] [framework flags]")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge protocol compile|plan-sources|capabilities --question <text> [--type pico|peco|spider|freeform] [framework flags]; rforge --json protocol plan-sources --question <text> --concepts <file.json> [--known-ids <kind:id,...> --results <search.json>]")
 	}
-	values, err := parseProtocolCompileFlags(args[1:])
+	values, err := parseProtocolCompileFlags(args[1:], args[0] == "plan-sources")
 	if err != nil {
 		return writeError(stdout, stderr, opts, 2, "usage", err.Error())
 	}
@@ -47,6 +48,18 @@ func executeProtocol(args []string, stdout, stderr io.Writer, opts globalOptions
 		return writeError(stdout, stderr, opts, 1, "protocol_compile_failed", err.Error())
 	}
 	if args[0] == "plan-sources" {
+		_, concepts := values["--concepts"]
+		_, known := values["--known-ids"]
+		_, results := values["--results"]
+		if concepts || known || results {
+			if !opts.JSON || !concepts {
+				return writeError(stdout, stderr, opts, 2, "usage", "discovery preview requires --json and --concepts <file.json>")
+			}
+			if known != results || known && len(splitCSV(values["--known-ids"])) == 0 {
+				return writeError(stdout, stderr, opts, 2, "usage", "--known-ids and --results are required together")
+			}
+			return previewDiscovery(plan.Question, values, stdout, stderr, opts)
+		}
 		return writeSourcePlan(protocol.CompileSourcePlan(plan), stdout, opts)
 	}
 	if opts.JSON {
@@ -257,11 +270,16 @@ func parseKeyValueFlags(args []string, allowed map[string]bool) (map[string]stri
 	return values, nil
 }
 
-func parseProtocolCompileFlags(args []string) (map[string]string, error) {
+func parseProtocolCompileFlags(args []string, planning bool) (map[string]string, error) {
 	allowed := map[string]bool{
 		"--type": true, "--question": true, "--population": true, "--intervention": true,
 		"--comparator": true, "--outcome": true, "--exposure": true, "--sample": true,
 		"--phenomenon": true, "--design": true, "--evaluation": true, "--research-type": true,
+	}
+	if planning {
+		allowed["--concepts"] = true
+		allowed["--known-ids"] = true
+		allowed["--results"] = true
 	}
 	values, err := parseKeyValueFlags(args, allowed)
 	if err != nil {
@@ -271,4 +289,71 @@ func parseProtocolCompileFlags(args []string) (map[string]string, error) {
 		values["--type"] = "freeform"
 	}
 	return values, nil
+}
+
+func previewDiscovery(question string, values map[string]string, stdout, stderr io.Writer, opts globalOptions) int {
+	var draft struct {
+		Concepts    []protocol.SearchConcept  `json:"concepts"`
+		SourceTexts []protocol.SourceTextLink `json:"sourceTexts"`
+	}
+	if err := readJSONFile(values["--concepts"], &draft); err != nil {
+		return writeError(stdout, stderr, opts, 1, "concepts_read_failed", err.Error())
+	}
+	plan, err := protocol.CompileDiscoveryPlan(question, draft.Concepts)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "protocol_compile_failed", err.Error())
+	}
+	data := map[string]any{"discoveryPlan": plan, "suggestions": protocol.RepeatedSeedTerms(draft.SourceTexts)}
+	if ids := splitCSV(values["--known-ids"]); len(ids) > 0 {
+		coverage, err := knownItemCoverage(ids, values["--results"])
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "known_item_check_failed", err.Error())
+		}
+		data["knownItemCoverage"] = coverage
+	}
+	return writeJSON(stdout, 0, data)
+}
+
+func knownItemCoverage(known []string, path string) (map[string]any, error) {
+	var saved struct {
+		OK   bool
+		Data struct{ Papers []library.PaperRecord }
+	}
+	if err := readJSONFile(path, &saved); err != nil {
+		return nil, err
+	}
+	if !saved.OK || saved.Data.Papers == nil {
+		return nil, fmt.Errorf("--results must contain successful rforge --json search output with data.papers")
+	}
+	// Keep identifier namespaces separate: a numeric PMID is not a DOI or a title match.
+	found := map[string]map[string]bool{
+		"doi": {}, "crossref": {}, "arxiv": {}, "pmid": {}, "pmcid": {}, "openalex": {}, "semantic_scholar": {},
+	}
+	for _, paper := range saved.Data.Papers {
+		ids := paper.Identifiers
+		found["doi"][strings.ToLower(ids.DOI)] = true
+		found["crossref"][strings.ToLower(ids.CrossrefID)] = true
+		found["arxiv"][strings.ToLower(ids.ArXivID)] = true
+		found["pmid"][ids.PMID] = true
+		found["pmcid"][strings.ToLower(ids.PMCID)] = true
+		found["openalex"][strings.ToLower(ids.OpenAlexID)] = true
+		found["semantic_scholar"][strings.ToLower(ids.SemanticScholarID)] = true
+	}
+	seen := map[string]bool{}
+	missing := []string{}
+	for _, id := range known {
+		key := strings.ToLower(id)
+		kind, value, _ := strings.Cut(key, ":")
+		if found[kind] == nil || strings.TrimSpace(value) == "" {
+			return nil, fmt.Errorf("invalid known ID %q: use kind:id, for example pmid:123", id)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if !found[kind][value] {
+			missing = append(missing, id)
+		}
+	}
+	return map[string]any{"matched": len(seen) - len(missing), "total": len(seen), "missingIDs": missing, "note": "Known-item coverage of saved results, not corpus recall."}, nil
 }
