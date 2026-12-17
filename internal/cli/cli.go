@@ -3980,7 +3980,7 @@ func helpSections() []helpSection {
 		},
 		{
 			Name:        "search",
-			Description: "Search academic sources and manage results.",
+			Description: "Search academic sources or the web and manage results.",
 			Commands: []helpCommand{
 				{
 					Usage:       "rforge search batch --out <dir> --query <q> --sources <preset|list> [--queries <file>] [--limit N] [--continue-on-error] [--stats] [--resume]",
@@ -3993,6 +3993,10 @@ func helpSections() []helpSection {
 				{
 					Usage:       "rforge search resume --failures <dir>/failures.jsonl --out <dir> [--dry-run]",
 					Description: "Retry failed queries recorded in failures.jsonl. For interrupted sweeps (killed or timed-out batches), prefer search batch --resume, which also completes never-run queries.",
+				},
+				{
+					Usage:       "rforge search web --query <text> [--limit N]",
+					Description: "Search the web via RFORGE_WIGOLO_URL (default 5, maximum 20). When configured, rforge search --query <text> [--limit N] is equivalent.",
 				},
 				{
 					Usage:       "rforge search --source <source> --query <q> [--from-year YYYY] [--to-year YYYY] [--open-access true|false]",

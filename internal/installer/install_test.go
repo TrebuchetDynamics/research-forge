@@ -33,13 +33,13 @@ record() { printf '%s\n' "$1" >> "$state"; }
 case "$host" in
   claude)
     case "${1:-} ${2:-}" in
-      "plugin list") if has research-forge; then printf '[{"id":"research-forge@research-forge","name":"research-forge"}]\n'; else printf '[]\n'; fi ;;
+      "plugin list") if has research-forge; then printf '[{"id":"research-forge@research-forge","scope":"user","enabled":true,"version":"1.2.3"}]\n'; else printf '[]\n'; fi ;;
       "plugin install"|"plugin update") record research-forge ;;
       "plugin marketplace") if [ "${3:-}" = list ] && has research-forge; then printf 'research-forge\n'; fi ;;
     esac ;;
   codex)
     case "${1:-} ${2:-}" in
-      "plugin list") if has research-forge; then printf '{"plugins":[{"name":"research-forge"}]}\n'; else printf '{"plugins":[]}\n'; fi ;;
+      "plugin list") if has research-forge; then printf '{"installed":[{"pluginId":"research-forge@research-forge","installed":true,"enabled":true,"version":"2.3.4"}]}\n'; else printf '{"installed":[],"available":[{"pluginId":"research-forge@research-forge","installed":false}]}\n'; fi ;;
       "plugin add") record research-forge ;;
       "plugin marketplace") if [ "${3:-}" = list ] && has research-forge; then printf 'research-forge\n'; fi ;;
     esac ;;
@@ -140,6 +140,13 @@ type sandbox struct {
 	env      []string
 }
 
+// Resolve the interpreter once. Version manager shims can try to bootstrap
+// another runtime when invoked inside the sandbox's empty HOME.
+var nodeBinary = func() string {
+	path, _ := exec.Command("node", "-p", "process.execPath").Output()
+	return strings.TrimSpace(string(path))
+}()
+
 var allHosts = []string{"claude", "codex", "pi", "hermes", "pi-bolt"}
 
 // newSandbox builds an isolated HOME, a fake host-CLI bin directory and a
@@ -167,11 +174,18 @@ func newSandbox(t *testing.T, hosts ...string) *sandbox {
 	for _, host := range hosts {
 		s.addHost(host)
 	}
+	if nodeBinary != "" {
+		if err := os.Symlink(nodeBinary, filepath.Join(s.bin, "node")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.writeScript(filepath.Join(s.bin, "curl"), fakeCurlScript)
 	s.addReleaseFixtures()
 	s.env = []string{
 		"HOME=" + s.home,
 		"PI_CODING_AGENT_DIR=" + s.path(".pi", "agent"),
+		"CODEX_HOME=" + s.path(".codex"),
+		"CLAUDE_CONFIG_DIR=" + s.path(".claude"),
 		"FAKE_SHARED_PI=",
 		"HERMES_PROFILE=",
 		"HERMES_HOME=",
@@ -543,14 +557,36 @@ func TestRepeatedInstallIsIdempotent(t *testing.T) {
 		t.Fatalf("first install failed (%d):\n%s", code, out)
 	}
 	before := snapshot(t, s.home)
-	out, code, _ := s.run()
+	state := snapshot(t, s.state)
+	binary := s.mustExist(".local", "bin", "rforge")
+	original, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(s.log, 0); err != nil {
+		t.Fatal(err)
+	}
+	out, code, log := s.run()
 	if code != 0 {
 		t.Fatalf("second install failed (%d):\n%s", code, out)
 	}
 	if changed := diffSnapshots(before, snapshot(t, s.home)); len(changed) > 0 {
 		t.Errorf("reinstall changed %d path(s): %v", len(changed), changed)
 	}
-	wantContains(t, out, "current", "idempotent skills")
+	after, err := os.Stat(binary)
+	if err != nil || !os.SameFile(original, after) || !original.ModTime().Equal(after.ModTime()) {
+		t.Error("second install rewrote the engine")
+	}
+	if changed := diffSnapshots(state, snapshot(t, s.state)); len(changed) != 0 {
+		t.Errorf("second install mutated host state: %v", changed)
+	}
+	for _, action := range []string{"curl ", " marketplace ", " install ", " plugin add ", " update ", " enable "} {
+		wantNotContains(t, log, action, "repeated install")
+	}
+	wantContains(t, out, "0 installed", "no changes")
+	wantContains(t, out, "current", "verified installations")
+	wantNotContains(t, out, "Next steps", "no onboarding on rerun")
+	wantNotContains(t, out, "Open a new host session", "no restart on rerun")
 }
 
 func TestUpdateOnlyTouchesInstalledComponents(t *testing.T) {
@@ -842,17 +878,17 @@ func TestMenuQuitInstallsNothing(t *testing.T) {
 
 func TestQuietHidesCommandsAndVerboseShowsThem(t *testing.T) {
 	s := newSandbox(t, "pi")
-	quiet, code, _ := s.run("--only", "skills", "--quiet")
-	if code != 0 {
-		t.Fatalf("quiet exit code = %d:\n%s", code, quiet)
-	}
-	wantNotContains(t, quiet, "$ cp", "quiet output")
-
 	verbose, code, _ := s.run("--only", "skills", "--verbose", "--dry-run")
 	if code != 0 {
 		t.Fatalf("verbose exit code = %d:\n%s", code, verbose)
 	}
 	wantContains(t, verbose, "$ cp", "verbose output")
+
+	quiet, code, _ := s.run("--only", "skills", "--quiet")
+	if code != 0 {
+		t.Fatalf("quiet exit code = %d:\n%s", code, quiet)
+	}
+	wantNotContains(t, quiet, "$ cp", "quiet output")
 }
 
 // --- install profiles ---------------------------------------------------------------
