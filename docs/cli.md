@@ -9,6 +9,7 @@ Core commands:
 - `rforge project create [path] --title <title>`
 - `rforge project inspect <path>`
 - `rforge forge init --project <path> --question <text> [--sources openalex,semantic-scholar --tools grobid,qdrant]`, `rforge forge status --project <path>`, `rforge forge next --project <path>`, `rforge forge approve --project <path> --gate <gate> [--note <text>]`, `rforge forge reopen --project <path> --state <state> --reason <text>`, and `rforge forge run-dag --project <path> --question <text> [--max-steps N]` run the guided Meta-analysis spine workflow and resumable discovery→report DAG, persisting `data/forge-state.json`, source/tool choices, privacy/legal previews, `data/forge-workflow/*` checkpoints, transition provenance, next safe actions, and reviewer gates for irreversible scientific/data-sharing decisions
+- `rforge search web --query <text> [--limit N]` or `rforge search --query <text> [--limit N]` for [opt-in web search](#web-search-with-wigolo)
 - `rforge search --source openalex|arxiv|crossref|semantic-scholar|europepmc|pubmed --query <query> [--category arxiv-category] [--filter source-filter] [--preset systematic-review|open-access-review|recent-domain-map] [--from-year YYYY] [--to-year YYYY] [--type article] [--open-access true|false] [--concept C41008148] [--entity authors|institutions|concepts]`; OpenAlex entity searches include disambiguation review queues when people, institutions, or concepts are ambiguous
 - `rforge search batch --queries <queries.txt> --sources all|scholarly-fast|biomedical|preprints|datasets|open|oa|openalex,crossref,... --out <dir> [--query <query>] [--limit N] [--depth quick|standard|comprehensive] [--max-requests N] [--dedupe doi,title] [--continue-on-error] [--stats] [--resume]` runs bounded multi-query/multi-source sweeps (see [search budgets](#search-budgets-and-stop-reasons)), writes raw per-source files plus `results.jsonl`, DOI/title `results-deduped.jsonl`, `results.md`, `manifest.json`, optional `search-stats.txt`, `failures.jsonl`, and an incremental `batch-state.json` checkpoint so agents do not need shell loops for resumable literature scouting. The checkpoint records every completed (query, source) pair after each network call; an interrupted sweep (SIGINT/SIGTERM/timeout — exit 130/143) keeps its partial results in the topic dir, and re-running the same command with `--resume` skips completed pairs, retries failed ones, and completes never-run ones. `rforge search stats --dir <dir>` reports checkpoint progress (`completed/failed/pending`) and prints the exact resume command when work remains
 - `rforge search import --source openalex --query <query> --pages N [--limit N] [--filter source-filter] [--preset systematic-review|open-access-review|recent-domain-map] [--from-year YYYY] [--to-year YYYY] [--type article] [--open-access true|false] [--concept C41008148] [--resume-state state.json]`
@@ -113,6 +114,32 @@ Workflow configuration and provenance:
 - Successful `paper`, `rank`, `brief`, `compare`, `lit`, `note`, `history search`, `replicate`, and `draft` runs with the global prefix `rforge --project <path> ...` append a `cli.command` event to `provenance/events.jsonl`; append failures return nonzero instead of reporting success ([dispatch](../internal/cli/workflow_command.go)).
 - `lit` and `replicate` outputs include generation timestamps; remote metadata may also change between runs, so their outputs are not promised to be byte-reproducible.
 - Validate rank sidecars with `rforge provenance validate <file>.provenance.json` ([rank output](../internal/cli/rank_command.go), [validator](../internal/cli/provenance_command.go)).
+
+## Web search with Wigolo
+
+Install [Wigolo](https://github.com/KnockOutEZ/wigolo) separately and run
+`wigolo serve` in another terminal. ResearchForge does not start the daemon.
+**Setting `RFORGE_WIGOLO_URL` opts in to web search:** Wigolo may send your
+query to third-party search engines and keep results in its local cache.
+Get consent before sending someone else's queries. Use a trusted HTTP loopback
+IP and port (see [connection and token settings](external-services.md#wigolo-web-search)).
+
+```sh
+export RFORGE_WIGOLO_URL=http://127.0.0.1:3333
+rforge search --query "solar cells"
+rforge --json search web --query "solar cells" --limit 10
+```
+
+Both forms return ranked general web hits. Only `--query` and optional `--limit`
+are accepted (default 5, range 1–20). Text shows titles and URLs; partial
+results include a warning on stderr. JSON includes `data.status`, `reason`,
+`engines_used` and `results`. An empty search succeeds; a failed search exits
+nonzero without falling back to another provider. Check that the daemon is
+running and the URL matches its listener. No hits are written to a project.
+
+Unset `RFORGE_WIGOLO_URL` to disable web search. Then `search --query` requires
+`--source` again, and `search web` reports how to configure the URL. Named
+scholarly searches and batches never use Wigolo.
 
 ## Patent search without an API key
 

@@ -73,7 +73,7 @@ scientific conclusions or redistribution.
 ## Wigolo web search
 
 Each valid, configured adapter call sends one `POST /v1/search` to the
-[local daemon](external-services.md#wigolo-web-search-adapter-only). The JSON
+[local daemon](external-services.md#wigolo-web-search). The JSON
 contains only the query string, `max_results` (1–20, default 5), `category`
 (`general` by default or `papers`), `read: 0` and `search_depth: balanced`.
 The optional token goes only in the Authorization header as a bearer token.

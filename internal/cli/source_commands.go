@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1154,6 +1155,12 @@ func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) 
 	}
 	if len(args) > 0 && args[0] == "refresh" {
 		return executeSearchRefresh(args[1:], stdout, stderr, opts)
+	}
+	if len(args) > 0 && args[0] == "web" {
+		return executeWebSearch(args[1:], stdout, stderr, opts)
+	}
+	if os.Getenv("RFORGE_WIGOLO_URL") != "" && !slices.Contains(args, "--source") {
+		return executeWebSearch(args, stdout, stderr, opts)
 	}
 	source, query, limit, filters, ok := parseSearch(args)
 	if !ok {
