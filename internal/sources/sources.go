@@ -220,6 +220,7 @@ type WebQuery = core.WebQuery
 type WebHit = core.WebHit
 type WebResponse = core.WebResponse
 
+var NewReplayWigoloPaperConnector = adapters.NewReplayWigoloPaperConnector
 var NewWigoloFromEnv = adapters.NewWigoloFromEnv
 var ErrMalformedWebResponse = core.ErrMalformedWebResponse
 

@@ -50,23 +50,26 @@ type discoveryRun struct {
 	Questions []discoveryRow `json:"questions"`
 }
 type discoveryRow struct {
-	ID     string `json:"question_id"`
-	Family string `json:"family"`
-	Status string `json:"status"`
-	Calls  []struct {
-		Capture string `json:"capture"`
-		Round   int    `json:"round"`
-		Status  string `json:"status"`
-		Retries *int   `json:"http_retries,omitempty"`
-	} `json:"calls"`
-	Groups [][]struct {
-		Call int    `json:"call"`
-		ID   string `json:"id"`
-	} `json:"groups"`
-	Usage *struct {
+	ID     string              `json:"question_id"`
+	Family string              `json:"family"`
+	Status string              `json:"status"`
+	Calls  []DiscoveryCall     `json:"calls"`
+	Groups [][]DiscoveryMember `json:"groups"`
+	Usage  *struct {
 		Tokens *int     `json:"tokens,omitempty"`
 		Cost   *float64 `json:"cost_usd,omitempty"`
 	} `json:"usage,omitempty"`
+}
+
+type DiscoveryCall struct {
+	Capture string `json:"capture"`
+	Round   int    `json:"round"`
+	Status  string `json:"status"`
+	Retries *int   `json:"http_retries,omitempty"`
+}
+type DiscoveryMember struct {
+	Call int    `json:"call"`
+	ID   string `json:"id"`
 }
 
 func readDiscovery(path, kind string, dst any) (string, error) {

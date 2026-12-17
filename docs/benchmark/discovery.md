@@ -1,8 +1,8 @@
 # Paired discovery v1
 
 Compare ordered outputs on the same captured inputs, separately from
-[`benchmark run`](spec.md). This command neither runs connectors nor changes
-engine ranks, locks or baselines. From the repository root:
+[`benchmark run`](spec.md). The file comparison below scores existing outputs without running connectors.
+Neither mode changes engine ranks, locks or baselines. From the repository root:
 
 ```bash
 d=internal/benchmarks/testdata/discovery
@@ -17,6 +17,72 @@ retain a failed second question. Identical inputs produce byte-identical reports
 Invalid comparisons exit 1 with no stdout. For example, on `candidate: snapshot
 mismatch`, regenerate the candidate against the exact public snapshot; do not
 patch the hash. Usage errors exit 2.
+
+## Replay the synthetic discovery workflow
+
+Use `--replay` instead of `--baseline` and `--candidate` to export a development
+check from [original synthetic recordings](../../internal/benchmarks/testdata/discovery-replay/):
+
+```bash
+d=internal/benchmarks/testdata/discovery-replay
+rforge benchmark discovery --snapshot "$d/snapshot.json" --scorer "$d/scorer.json" \
+  --replay "$d/http.json" > discovery-pairs.json
+```
+
+Each arm compiles a plan, selects the arm's source rows, previews and approves
+that **synthetic plan only**, and runs `search discover` in a fresh temporary
+project. The regular connectors and saved-result ranker run against injected
+HTTP recordings, without service configuration or live fallback. The compiler
+gets a public term and, where enabled, an approved synthetic synonym. Private
+judgments are never copied into projects or passed to planning.
+
+`arms` records plan, run and ranking digests, chronological calls, stop reason
+and edge count. `pairs[i]` is the canonical v1 comparison of `arms[i]` against
+`arms[i+1]`, including snapshot and policy hashes. `replay_sha256` pins the
+HTTP file. Expected results for the one dev family (four relevant studies):
+
+| Arm | Change from previous arm | Dispatches | Recall | Recall@10 |
+| --- | --- | ---: | ---: | ---: |
+| direct | Crossref then Semantic Scholar, first occurrence of each group | 2 | 0.25 | 0 |
+| fused | Same records and groups, fusion order | 2 | 0.25 | 0.25 |
+| variants | Add `drizzle` to `rain` on both sources | 4 | 0.50 | 0.50 |
+| wigolo | Add Wigolo paper search for both terms | 6 | 0.75 | 0.75 |
+| citations | Add references and citations for the fixed seed | 8 | 1 | 1 |
+
+Fusion moves an overlapping paper from rank 11 into the top ten; it retrieves
+nothing new. Each later step finds one additional relevant study. These are
+**conditional** differences, not independent effects or real quality estimates.
+All arms share the eight-dispatch ceiling, not equal usage. A repeated, failed
+or interrupted connector dispatch costs one request. Each arm also observes one
+HTTP retry on the first dispatch; that retry does not spend a second request.
+
+Replay accepts one `dev` question, no `--lock`. Use a slug for the base term,
+variant and seed. `http.json` maps snapshot capture keys under `responses` to
+exact `request` strings (method, request URI and, for Wigolo, JSON body),
+`statuses` in HTTP attempt order (0 simulates interruption), and a JSON response
+`body`. The snapshot binds the source and ordered raw IDs (Semantic Scholar
+paper ID or synthetic `10.9999/` DOI suffix). Missing requests or mismatched
+results invalidate replay: on `replay snapshot mismatch` (exit 1, empty stdout),
+restore the matching recordings and snapshot. A budget stop instead retains
+observed results with `budget_exhausted` and a partial pair.
+
+### Qualification and agent handoff
+
+Do not qualify on this example or tune on the locked v1 benchmark. Before real
+measurement obtain a previously unseen, independently approved evaluation set
+with families disjoint from development. Freeze arm definitions, versions,
+query and seed policy, response universe, budgets and analysis **before**
+execution. Keep labels and all review aliases private. Use the held-out paired
+input and trusted lock below; a scorer lock alone does not lock the arms. If
+results inform tuning, mark the set exposed and obtain a fresh approval and set.
+
+For the separate [agent tier](agent-tier.md), follow its registered paired
+protocol with fresh isolated sessions, identical caps and an explicitly ordered
+bibliography in both conditions. Score the agent's final or partial bibliography
+in submitted order using the [existing metrics](spec.md), not the search ranks.
+Keep call logs, arm identities, partner outputs and these development scores out
+of blind artifacts. Blind, score and freeze before joining the condition mapping.
+Replay measures neither agent performance nor live cost, latency or coverage.
 
 ## Preparing inputs
 
