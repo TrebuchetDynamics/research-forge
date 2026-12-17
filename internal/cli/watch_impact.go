@@ -60,6 +60,10 @@ func watchReport(project string, histories []watch.History) (watch.Report, error
 	if err != nil {
 		return watch.Report{}, err
 	}
+	return projectImpacts(project, histories, rows)
+}
+
+func projectImpacts(project string, histories []watch.History, rows []claims.CoverageRow) (watch.Report, error) {
 	notices, err := checkNotices(project, nil)
 	if err != nil {
 		return watch.Report{}, err
@@ -75,6 +79,14 @@ type watchDiagnostic struct {
 }
 
 func inboxReport(project string) (watch.Report, []watchDiagnostic, error) {
+	rows, err := claims.ProjectCoverage(project)
+	if err != nil {
+		return watch.Report{}, nil, err
+	}
+	return inboxCoverage(project, rows)
+}
+
+func inboxCoverage(project string, rows []claims.CoverageRow) (watch.Report, []watchDiagnostic, error) {
 	saved, err := readWatchArray[watch.WatchedSearch](filepath.Join(project, "data", "watched-searches.json"))
 	if err != nil {
 		return watch.Report{}, nil, err
@@ -95,7 +107,7 @@ func inboxReport(project string) (watch.Report, []watchDiagnostic, error) {
 			diagnostics = append(diagnostics, watchDiagnostic{w.Name, r.Wigolo, r.NoticeCoverage, r.NoticeReview})
 		}
 	}
-	report, err := watchReport(project, histories)
+	report, err := projectImpacts(project, histories, rows)
 	return report, diagnostics, err
 }
 

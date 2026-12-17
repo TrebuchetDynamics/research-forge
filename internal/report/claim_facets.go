@@ -27,6 +27,7 @@ func BuildProjectCitationEvidenceTraceView(project string, input CitationEvidenc
 				return CitationEvidenceTraceView{}, fmt.Errorf("claim %s ledger facets refer to different text or evidence; reassessment required", record.ID)
 			}
 			view.Claims[i].Facets = record.Facets
+			view.Claims[i].ClaimDigest = record.Digest()
 		}
 	}
 	return view, nil

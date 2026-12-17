@@ -13,7 +13,7 @@ append-only claim ledger and CLI live in `internal/claims` and
 `internal/cli/claim_command.go`. V-D1 supplies stable passage hashes; V-D3 adds
 [offline mechanical checks](../internal/claims/check.go), quoted-text results in
 citation trace views, and [citation scoring](../internal/benchmarks/citation_correctness.go).
-No LLM calls or export guards are implemented here.
+The opt-in [strict export guard](#strict-report-export) lives in `internal/report` and makes no LLM calls.
 
 ## Record and evidence
 
@@ -24,6 +24,7 @@ No LLM calls or export guards are implemented here.
 | `text` | `string` | Assertion, not a truth label. |
 | `workflowStatus` | `string`, optional | Legacy suggested/accepted/rejected/corrected workflow state; never a facet outcome. |
 | `evidence` | `[]EvidenceReference` | Supporting, contradicting or contextual references; an empty array is valid for an unassessed draft. |
+| `review` | `ReviewBinding`, optional | Claim and event binding for strict human approval. |
 | `facets` | `VerificationFacets` | Five independent, nullable assessments. |
 
 Each `EvidenceReference` contains:
@@ -251,6 +252,60 @@ Resolve `ambiguous_identifier` in the library, restore the matching parsed
 version for `missing_document` or `hash_mismatch`, and check the passage ID
 and quote for `missing_passage` or `quote_not_found`. Rerun after repair.
 A top-level `gapReason` of `no_passage` means no excerpt was available.
+
+## Strict report export
+
+Declare one span per claim. For a file containing `Ice melts.` followed by a
+newline, a reviewer could supply this `spans.json`:
+
+```json
+[{"claimId":"ice","start":0,"end":10}]
+```
+
+`[start,end)` counts UTF-8 bytes from zero in the original Markdown, not the
+parser stream. The selected bytes must equal the latest ledger text. The
+manifest contains `reportDigest` (SHA-256 of **all** input bytes, including
+line endings, in `sha256:<lowercase hex>` form) and a nonempty `claims` array
+of those spans, each extended with the ledger `claimDigest` defined above.
+It includes neither report text nor source passages. There is no assertion
+about unmarked prose or unrelated ledger entries.
+
+With a matching accepted queue, evidence and analysis in the local project:
+
+```sh
+rforge --project review report claim-manifest --in report.md --spans spans.json --out manifest.json
+rforge --project review report trace --claims queue.json --analysis run.json --out trace.json
+rforge --project review report claim-panel --trace trace.json --out panel.json
+rforge --project review inbox
+rforge --project review claim show --id ice
+# Only after human reassessment of the evidence and current events:
+rforge --project review claim approve --id ice --reviewer Lee
+rforge --project review report final-export --strict --manifest manifest.json --in report.md --panel panel.json --out final.md
+```
+
+Approval appends a snapshot. `review` binds the human facet's `reviewer` and
+`timestamp` to `claimId`, `claimDigest` and the sorted unique `events` pairs
+(`eventId`, `evidenceDigest` from each current impact's `currentEvidenceDigest`).
+A standalone approval or accepted workflow status does not suffice. Export
+recomputes full-ledger coverage and local watch/notice impacts offline, without
+an answer limit. A new relevant notice invalidates each affected binding;
+inspect `inbox` and reassess each affected claim separately. Approval does not
+change semantic support or excuse missing, failed or inconclusive evidence.
+
+Strict export requires exactly one panel row per declared ID and no extras.
+The panel’s accepted evidence must still match the project’s accepted items
+for each cited paper. Regenerate traces lacking `claimDigest` and rebuild the panel. Each citation
+must resolve against current library and parsed data, including hashes, quote
+and offsets. The single-paper trace cannot represent mixed papers, context
+or contradictions for one claim. Keep all references; such claims block
+strict export. Keep trace and panel files private: they can contain passages.
+
+Success reports ready/declared (for example `2/2`) and atomically copies the
+input bytes. `report_final_export_blocked` leaves the old output in place.
+For `hash_mismatch`, restore the cited version or revise the evidence and
+reassess. Review spans again and regenerate the manifest after edits; rebuild
+stale traces and panels. Without `--strict` the existing panel guard applies;
+legacy reports and package checks require no migration.
 
 ## Research-quality benchmark contract
 

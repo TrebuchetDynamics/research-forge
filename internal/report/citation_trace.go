@@ -25,6 +25,7 @@ type CitationEvidenceTraceView struct {
 }
 
 type ClaimTraceView struct {
+	ClaimDigest           string                       `json:"claimDigest,omitempty"`
 	ClaimID               string                       `json:"claimId"`
 	PaperID               string                       `json:"paperId"`
 	ClaimText             string                       `json:"claimText"`
@@ -58,11 +59,7 @@ func BuildCitationEvidenceTraceView(input CitationEvidenceTraceInput) CitationEv
 				row.EffectSizeRows = append(row.EffectSizeRows, effect)
 			}
 		}
-		for _, item := range input.EvidenceItems {
-			if item.PaperID == claim.PaperID && item.Status == evidence.StatusAccepted {
-				row.AcceptedEvidence = append(row.AcceptedEvidence, item)
-			}
-		}
+		row.AcceptedEvidence = acceptedForPaper(input.EvidenceItems, claim.PaperID)
 		refs := claimRefs(claim, row.AcceptedEvidence)
 		for _, doc := range input.ParsedDocuments {
 			if doc.PaperID != claim.PaperID {
@@ -108,6 +105,16 @@ func BuildCitationEvidenceTraceView(input CitationEvidenceTraceInput) CitationEv
 		view.Claims = append(view.Claims, row)
 	}
 	return view
+}
+
+func acceptedForPaper(items []evidence.EvidenceItem, paperID string) []evidence.EvidenceItem {
+	var accepted []evidence.EvidenceItem
+	for _, item := range items {
+		if item.PaperID == paperID && item.Status == evidence.StatusAccepted {
+			accepted = append(accepted, item)
+		}
+	}
+	return accepted
 }
 
 func claimRefs(claim evidence.CitationLockedSuggestion, items []evidence.EvidenceItem) map[string]bool {
