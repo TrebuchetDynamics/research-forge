@@ -132,6 +132,7 @@ func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
 		}
 	}
 	var found *parsing.Passage
+	var matchingDocs int
 	var parserName, parserVersion string
 	out.gap = "missing_document"
 	for i := range input.ParsedDocuments {
@@ -139,8 +140,14 @@ func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
 		if !paperMatches(*source, doc.PaperID) {
 			continue
 		}
+		matchingDocs++
 		if found == nil {
 			out.gap = "missing_passage"
+			// Retain a unique document even when its cited passage is absent.
+			out.doc = nil
+			if matchingDocs == 1 {
+				out.doc = doc
+			}
 		}
 		compareTitle(doc.Title)
 		for _, section := range doc.Sections {
@@ -165,6 +172,16 @@ func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
 	}
 	if found == nil {
 		return out
+	}
+	// The reference may resolve uniquely by local ID while the parser
+	// used an alias shared by multiple records. Do not attribute that text.
+	for i := range input.LibraryRecords {
+		other := &input.LibraryRecords[i]
+		if other != source && (paperMatches(*other, out.doc.PaperID) || paperMatches(*other, found.PaperID)) {
+			out.SourceIdentity = combineState(out.SourceIdentity, StateInconclusive)
+			out.gap = "ambiguous_identifier"
+			return out
+		}
 	}
 	out.gap = ""
 	out.passage = found

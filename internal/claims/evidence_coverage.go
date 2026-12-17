@@ -105,6 +105,8 @@ func coverage(records []Claim, input CheckInput, gaps map[*parsing.Passage]strin
 			row.GapReason = checked.gap
 			if checked.doc != nil {
 				row.PaperID, row.DocumentHash = checked.doc.PaperID, checked.doc.ContentHash
+			}
+			if checked.passage != nil {
 				m := checked.PassageMatch
 				row.ExactMatch = m.Method == "exact" && m.State == StatePassed
 				switch {

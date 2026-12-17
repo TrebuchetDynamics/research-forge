@@ -46,6 +46,11 @@ func TestLocalEvidenceAnswer(t *testing.T) {
 			}
 			if tc == "boundary" {
 				papers = append(papers, papers[0], library.PaperRecord{Title: "missing", Identifiers: library.Identifiers{DOI: "10.1/missing"}})
+				// A unique ledger ID cannot disambiguate a shared parsed DOI.
+				papers[0].RecordID = "local-a"
+				alias := record.Evidence[0]
+				alias.Identifier = claims.Identifier{Scheme: "local", Value: "local-a"}
+				record.Evidence = append(record.Evidence, alias)
 				record.Evidence[1].ContentHash = "sha256:" + strings.Repeat("0", 64)
 				record.Evidence[2].ExactText = "Invented quote"
 				for _, id := range []string{"10.1/missing", "10.1/b"} {
@@ -117,13 +122,16 @@ func TestLocalEvidenceAnswer(t *testing.T) {
 					t.Fatal(raw)
 				}
 			case "boundary":
-				if len(a.Supports)+len(a.Contradicts)+len(a.Context) != 0 || len(a.Coverage) != 5 {
+				if len(a.Supports)+len(a.Contradicts)+len(a.Context) != 0 || len(a.Coverage) != 6 {
 					t.Fatal(raw)
 				}
-				for i, want := range []string{"ambiguous_identifier", "hash_mismatch", "quote_not_found", "missing_document", "missing_passage"} {
+				for i, want := range []string{"ambiguous_identifier", "hash_mismatch", "quote_not_found", "ambiguous_identifier", "missing_document", "missing_passage"} {
 					if a.Coverage[i].GapReason != want {
 						t.Fatal(raw)
 					}
+				}
+				if row := a.Coverage[5]; row.PaperID != "10.1/b" || row.DocumentHash != docs["10.1/b"].ContentHash {
+					t.Fatalf("missing passage lost document attribution: %+v", row)
 				}
 			case "recovery":
 				_, again := run()
