@@ -1163,13 +1163,13 @@ func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		return executeWebSearch(args, stdout, stderr, opts)
 	}
 	source, query, limit, filters, ok := parseSearch(args)
-	if !ok {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge search --source openalex --query <query> [--limit N] [--category arxiv-category] [--filter source-filter] [--entity authors|institutions]")
+	if !ok || (source == "wigolo" && len(filters) != 0) {
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge search --source openalex|wigolo --query <query> [--limit N] [--category arxiv-category] [--filter source-filter] [--entity authors|institutions]")
 	}
 	if source == "openalex" && filters["entity"] != "" {
 		return executeOpenAlexEntitySearch(query, limit, filters["entity"], stdout, stderr, opts)
 	}
-	connector, ok := searchConnector(source)
+	connector, ok := paperSearchConnector(source)
 	if !ok {
 		return writeError(stdout, stderr, opts, 2, "unknown_source", fmt.Sprintf("unknown source %q", source))
 	}
@@ -1182,10 +1182,24 @@ func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		return writeError(stdout, stderr, opts, 1, "search_normalize_failed", fmt.Sprintf("normalize search results: %v", err))
 	}
 	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{"papers": papers, "source": source})
+		payload := map[string]any{"papers": papers, "source": source}
+		if response.Wigolo != nil {
+			payload["wigolo"] = response.Wigolo
+		}
+		return writeJSON(stdout, 0, payload)
+	}
+	if response.Wigolo != nil {
+		reportWigolo(stderr, query, response.Wigolo)
 	}
 	for _, paper := range papers {
-		fmt.Fprintf(stdout, "%s\t%s\n", paper.Identifiers.DOI, paper.Title)
+		id, title := paper.Identifiers.DOI, paper.Title
+		if response.Wigolo != nil {
+			if id == "" {
+				id = paper.Identifiers.ArXivID
+			}
+			title = cleanWebText(title)
+		}
+		fmt.Fprintf(stdout, "%s\t%s\n", id, title)
 	}
 	return 0
 }
@@ -1208,7 +1222,38 @@ type searchBatchFailure = search.BatchFailure
 
 var appendSearchBatchFailure = writeJSONLine
 
+func reportWigolo(w io.Writer, query string, d *sources.WigoloDiagnostics) {
+	prefix := ""
+	if d.Status == "partial" || d.Discarded > 0 {
+		prefix = "warning: "
+	}
+	fmt.Fprintf(w, "%swigolo %q: %s %s; effective limit %d; discarded %d\n", prefix, query, d.Status, d.Reason, d.EffectiveLimit, d.Discarded)
+}
+
+func batchDiagnostics(completed []search.BatchPair) []search.BatchPair {
+	var pairs []search.BatchPair
+	for _, pair := range completed {
+		if pair.Wigolo != nil {
+			pairs = append(pairs, pair)
+		}
+	}
+	return pairs
+}
+
+func publishDiagnostics(payload map[string]any, pairs []search.BatchPair, stderr io.Writer, jsonOutput bool) {
+	if len(pairs) == 0 {
+		return
+	}
+	payload["diagnostics"] = pairs
+	if !jsonOutput {
+		for _, pair := range pairs {
+			reportWigolo(stderr, pair.Query, pair.Wigolo)
+		}
+	}
+}
+
 type searchBatchManifest struct {
+	Diagnostics []search.BatchPair `json:"diagnostics,omitempty"`
 	search.BatchProgress
 	SchemaVersion string   `json:"schemaVersion"`
 	CreatedAt     string   `json:"createdAt"`
@@ -1225,7 +1270,7 @@ type searchBatchManifest struct {
 	Pending       int      `json:"pending,omitempty"`
 }
 
-const usageSearchBatch = "usage: rforge search batch --queries <file> --sources all|scholarly-fast|biomedical|preprints|datasets|open|oa|openalex,crossref --out <dir> [--query <query>] [--limit N] [--depth quick|standard|comprehensive] [--max-requests N] [--continue-on-error] [--stats] [--fetch-pdfs] [--resume]"
+const usageSearchBatch = "usage: rforge search batch --queries <file> --sources all|scholarly-fast|biomedical|preprints|datasets|open|oa|openalex,crossref|wigolo,openalex --out <dir> [--query <query>] [--limit N] [--depth quick|standard|comprehensive] [--max-requests N] [--continue-on-error] [--stats] [--fetch-pdfs] [--resume]"
 
 func executeSearchBatch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	batch, ok := parseSearchBatch(args)
@@ -1259,12 +1304,15 @@ func validateSearchBatch(batch searchBatchOptions, queries []string, opts global
 	if len(queries) == 0 || len(batch.Sources) == 0 || strings.TrimSpace(batch.OutDir) == "" {
 		return invalid("usage", usageSearchBatch)
 	}
+	if batch.FetchPDFs && slices.Contains(batch.Sources, "wigolo") {
+		return invalid("usage", "--fetch-pdfs is not supported for wigolo batches")
+	}
 	if batch.FetchPDFs && opts.Project == "" {
 		return invalid("missing_project", "--project is required for search batch --fetch-pdfs")
 	}
 	configurationErrors := map[string]string{}
 	for _, source := range batch.Sources {
-		if _, ok := searchConnector(source); !ok {
+		if _, ok := paperSearchConnector(source); !ok {
 			return invalid("unknown_source", fmt.Sprintf("unknown source %q", source))
 		}
 		if message := searchBatchSourceConfigurationError(source); message != "" {
@@ -1300,6 +1348,10 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		return writeFailure("search_batch_state_read_failed", stateErr.Error())
 	}
 	resuming := batch.Resume && stateExists
+	// Changing the active sources does not remove prior records from deduped.
+	if resuming && batch.FetchPDFs && len(batchDiagnostics(priorState.Completed)) != 0 {
+		return writeFailure("usage", "--fetch-pdfs is not supported for wigolo batches")
+	}
 	budget, _ := search.DepthBudget(batch.Depth)
 	if resuming && priorState.Budget.Depth != "" && batch.Depth == "" {
 		budget = priorState.Budget
@@ -1335,7 +1387,9 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 	state.Budget = budget
 	resultCount := len(allPapers)
 	state.ResultCount = &resultCount
-	raw, err := planSearchRaw(batch.OutDir, state, resuming, nil)
+	rawState := state
+	rawState.Completed = priorState.Completed
+	raw, err := planSearchRaw(batch.OutDir, rawState, resuming, nil)
 	if err != nil {
 		return writeFailure("search_batch_output_snapshot_failed", err.Error())
 	}
@@ -1441,15 +1495,8 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		return nil
 	}
 	resumedPairs, runErr := search.RunBatch(ctx, &state, allPapers, configurationErrors, batch.ContinueOnError, search.BatchHooks{
-		Job: job,
-		Search: func(ctx context.Context, source, query string) ([]library.PaperRecord, error) {
-			connector, _ := searchConnector(source)
-			response, err := connector.Search(ctx, sources.SourceQuery{Terms: query, Limit: batch.Limit, Filters: map[string]string{}})
-			if err != nil {
-				return nil, err
-			}
-			return sources.PaperRecords(response)
-		},
+		Job:    job,
+		Search: batchPaperSearch(batch.Limit),
 		Checkpoint: func() error {
 			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			return writeSearchBatchState(batch.OutDir, state)
@@ -1506,7 +1553,7 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		return failBatch("search_batch_write_failed", err.Error())
 	}
 	pending := searchBatchPendingPairs(&state, queries, batch.Sources, configurationErrors)
-	manifest := searchBatchManifest{BatchProgress: state.BatchProgress, SchemaVersion: "1", CreatedAt: time.Now().UTC().Format(time.RFC3339), Queries: queries, Sources: batch.Sources, Limit: batch.Limit, Results: len(allPapers), Deduped: len(deduped), Failures: failureCount, Skipped: skippedCount, Resumed: resuming, ResumedPairs: resumedPairs, Interrupted: interrupted, Pending: pending}
+	manifest := searchBatchManifest{Diagnostics: batchDiagnostics(state.Completed), BatchProgress: state.BatchProgress, SchemaVersion: "1", CreatedAt: time.Now().UTC().Format(time.RFC3339), Queries: queries, Sources: batch.Sources, Limit: batch.Limit, Results: len(allPapers), Deduped: len(deduped), Failures: failureCount, Skipped: skippedCount, Resumed: resuming, ResumedPairs: resumedPairs, Interrupted: interrupted, Pending: pending}
 	if err := writeJSONFile(filepath.Join(workOutDir, "manifest.json"), manifest); err != nil {
 		return failBatch("search_batch_write_failed", err.Error())
 	}
@@ -1566,6 +1613,7 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		}
 	}
 	payload := map[string]any{"job_id": job.Job().ID, "run_id": run.RunID, "provenance_level": run.Level, "out": batch.OutDir, "results": len(allPapers), "deduped": len(deduped), "failures": failureCount, "skippedSources": skippedCount, "manifest": filepath.Join(batch.OutDir, "manifest.json"), "imported": imported, "skippedDuplicate": skippedDuplicate, "skippedNoIdentifier": skippedNoIdentifier, "fetched": len(fetchResult.assets), "fetchFailed": len(fetchResult.failures), "fetchSkipped": fetchResult.skipped, "resumed": resuming, "resumedPairs": resumedPairs, "interrupted": interrupted, "pending": pending, "stop_reason": state.StopReason, "requests_used": state.RequestsUsed, "coverage": state.Coverage, "budget": state.Budget}
+	publishDiagnostics(payload, manifest.Diagnostics, stderr, opts.JSON)
 	if interrupted {
 		payload["resumeCommand"] = searchBatchResumeHint(batch.OutDir, batch)
 	}
@@ -2025,6 +2073,16 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_resume_results_read_failed", err.Error())
 	}
+	var manifest searchBatchManifest
+	manifestExists := readJSONFile(filepath.Join(outDir, "manifest.json"), &manifest) == nil && manifest.SchemaVersion == "1"
+	// Refresh removes the checkpoint. Its completed Wigolo pairs still own
+	// their raw files, but refresh calls do not count toward retry usage.
+	if !stateExists && manifestExists && (len(manifest.Diagnostics) > 0 || slices.Contains(manifest.Sources, "wigolo")) {
+		state.Completed = manifest.Diagnostics
+		state.BatchProgress = manifest.BatchProgress
+		count := len(priorPapers)
+		state.ResultCount = &count
+	}
 	limit := searchResumeLimit(outDir)
 	raw, err := planSearchRaw(outDir, state, true, pending)
 	if err != nil {
@@ -2034,8 +2092,6 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if stateExists {
 		relativePaths = append(relativePaths, searchBatchStateFile)
 	}
-	var manifest searchBatchManifest
-	manifestExists := readJSONFile(filepath.Join(outDir, "manifest.json"), &manifest) == nil && manifest.SchemaVersion == "1"
 	if manifestExists {
 		relativePaths = append(relativePaths, "manifest.json")
 	}
@@ -2068,22 +2124,20 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 
 	results, newFailures := 0, 0
 	originalState := state
-	for _, f := range pending {
+	for i, f := range pending {
+		if f.Source == "wigolo" && f.Query != "" {
+			message := searchBatchSourceConfigurationError(f.Source)
+			f.Skipped = message != ""
+			if f.Skipped {
+				f.Error = message
+			}
+			pending[i] = f
+		}
 		state.RecordFailure(f)
 	}
 	state.Limit = limit
 	_, runErr := search.RetryBatch(context.Background(), &state, priorPapers, pending, search.BatchHooks{
-		Search: func(ctx context.Context, source, query string) ([]library.PaperRecord, error) {
-			connector, ok := searchConnector(source)
-			if !ok {
-				return nil, fmt.Errorf("unknown source")
-			}
-			response, err := connector.Search(ctx, sources.SourceQuery{Terms: query, Limit: limit, Filters: map[string]string{}})
-			if err != nil {
-				return nil, err
-			}
-			return sources.PaperRecords(response)
-		},
+		Search: batchPaperSearch(limit),
 		Checkpoint: func() error {
 			if !stateExists {
 				return nil
@@ -2136,6 +2190,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if err := newFailuresFile.Close(); err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_resume_write_failed", err.Error())
 	}
+	manifest.Diagnostics = batchDiagnostics(state.Completed)
 	if manifestExists {
 		manifest.BatchProgress = state.BatchProgress
 		manifest.Results = len(priorPapers) + results
@@ -2156,8 +2211,10 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 		}
 		return writeError(stdout, stderr, opts, 1, "search_resume_output_commit_failed", err.Error())
 	}
+	payload := map[string]any{"resumed": len(pending), "results": results, "newFailures": newFailures, "totalResults": len(priorPapers) + results, "stop_reason": state.StopReason, "requests_used": state.RequestsUsed, "budget": state.Budget, "coverage": state.Coverage}
+	publishDiagnostics(payload, manifest.Diagnostics, stderr, opts.JSON)
 	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{"resumed": len(pending), "results": results, "newFailures": newFailures, "totalResults": len(priorPapers) + results, "stop_reason": state.StopReason, "requests_used": state.RequestsUsed, "budget": state.Budget, "coverage": state.Coverage})
+		return writeJSON(stdout, 0, payload)
 	}
 	fmt.Fprintf(stdout, "resumed %d failed quer(ies): %d records, %d still failed\n", len(pending), results, newFailures)
 	fmt.Fprintln(stdout, "tip: for interrupted sweeps, `rforge search batch --resume --out <dir>` also completes never-run queries from the checkpoint")
@@ -2254,7 +2311,7 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 		fmt.Fprintf(stdout, "  limit: %d\n", manifest.Limit)
 		return 0
 	}
-	raw, err := planSearchRaw(topicDir, searchBatchState{Queries: manifest.Queries, Sources: manifest.Sources}, false, nil)
+	raw, err := planSearchRaw(topicDir, searchBatchState{Queries: manifest.Queries, Sources: manifest.Sources, Completed: manifest.Diagnostics}, false, nil)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_refresh_output_snapshot_failed", err.Error())
 	}
@@ -2285,18 +2342,11 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 	defer failuresFile.Close()
 	allPapers := []library.PaperRecord{}
 	failures := []searchBatchFailure{}
+	var diagnostics []search.BatchPair
+	dispatch := batchPaperSearch(manifest.Limit)
 	for _, query := range manifest.Queries {
 		for _, source := range manifest.Sources {
-			connector, ok := searchConnector(source)
-			if !ok {
-				f := searchBatchFailure{Source: source, Query: query, Error: "unknown source"}
-				failures = append(failures, f)
-				if err := appendSearchRefreshRecord(failuresFile, f); err != nil {
-					return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
-				}
-				continue
-			}
-			response, searchErr := connector.Search(context.Background(), sources.SourceQuery{Terms: query, Limit: manifest.Limit, Filters: map[string]string{}})
+			papers, diag, searchErr := dispatch(context.Background(), source, query)
 			if searchErr != nil {
 				f := searchBatchFailure{Source: source, Query: query, Error: searchErr.Error()}
 				failures = append(failures, f)
@@ -2305,16 +2355,10 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 				}
 				continue
 			}
-			papers, normErr := sources.PaperRecords(response)
-			if normErr != nil {
-				f := searchBatchFailure{Source: source, Query: query, Error: normErr.Error()}
-				failures = append(failures, f)
-				if err := appendSearchRefreshRecord(failuresFile, f); err != nil {
-					return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
-				}
-				continue
-			}
 			rawPath := raw.byPair[search.PairKey(source, query)]
+			if diag != nil {
+				diagnostics = append(diagnostics, search.BatchPair{Source: source, Query: query, RawFile: rawPath, Records: len(papers), Wigolo: diag})
+			}
 			if err := writeSearchBatchRaw(filepath.Join(workOutDir, rawPath), papers); err != nil {
 				return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
 			}
@@ -2336,7 +2380,7 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 	if err := writeSearchBatchJSONL(dedupedPath, deduped); err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
 	}
-	newManifest := searchBatchManifest{SchemaVersion: manifest.SchemaVersion, CreatedAt: time.Now().UTC().Format(time.RFC3339), Queries: manifest.Queries, Sources: manifest.Sources, Limit: manifest.Limit, Results: len(allPapers), Deduped: len(deduped), Failures: len(failures)}
+	newManifest := searchBatchManifest{Diagnostics: diagnostics, SchemaVersion: manifest.SchemaVersion, CreatedAt: time.Now().UTC().Format(time.RFC3339), Queries: manifest.Queries, Sources: manifest.Sources, Limit: manifest.Limit, Results: len(allPapers), Deduped: len(deduped), Failures: len(failures)}
 	if err := writeJSONFile(filepath.Join(workOutDir, "manifest.json"), newManifest); err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
 	}
@@ -2349,8 +2393,10 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 		return writeError(stdout, stderr, opts, 1, "search_refresh_output_commit_failed", err.Error())
 	}
 	unchanged := len(newDOIs) - len(new)
+	payload := map[string]any{"new": new, "gone": gone, "unchanged": unchanged, "results": len(allPapers), "deduped": len(deduped), "failures": len(failures)}
+	publishDiagnostics(payload, newManifest.Diagnostics, stderr, opts.JSON)
 	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{"new": new, "gone": gone, "unchanged": unchanged, "results": len(allPapers), "deduped": len(deduped), "failures": len(failures)})
+		return writeJSON(stdout, 0, payload)
 	}
 	fmt.Fprintf(stdout, "refreshed %s: %d new, %d unchanged, %d gone (%d records, %d deduped, %d failures)\n", topicDir, len(new), unchanged, len(gone), len(allPapers), len(deduped), len(failures))
 	return 0
@@ -2601,6 +2647,30 @@ func openAlexImportStateOutput(path string, state openAlexImportState) (filetxn.
 type sourceConnector interface {
 	Name() string
 	Search(context.Context, sources.SourceQuery) (sources.SourceResponse, error)
+}
+
+// Keep the opt-in web projection out of other connector consumers such as ranking.
+func paperSearchConnector(source string) (sourceConnector, bool) {
+	if source == "wigolo" {
+		return sources.NewWigoloPaperConnector(sources.NewWigoloFromEnv()), true
+	}
+	return searchConnector(source)
+}
+
+func batchPaperSearch(limit int) func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+	return func(ctx context.Context, source, query string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+		connector, ok := paperSearchConnector(source)
+		if !ok {
+			return nil, nil, fmt.Errorf("unknown source")
+		}
+		response, err := connector.Search(ctx, sources.SourceQuery{Terms: query, Limit: limit, Filters: map[string]string{}})
+		if err != nil {
+			return nil, nil, err
+		}
+		diag := response.Wigolo
+		papers, err := sources.PaperRecords(response)
+		return papers, diag, err
+	}
 }
 
 func searchConnector(source string) (sourceConnector, bool) {
@@ -2901,6 +2971,10 @@ func searchConnector(source string) (sourceConnector, bool) {
 func searchBatchSourceConfigurationError(source string) string {
 	requiredEnv := ""
 	switch source {
+	case "wigolo":
+		if sources.NewWigoloFromEnv() == nil {
+			return "wigolo requires RFORGE_WIGOLO_URL set to an HTTP loopback IP and port"
+		}
 	case "lens":
 		requiredEnv = "RFORGE_LENS_TOKEN"
 	case "ads", "nasa-ads":

@@ -3984,7 +3984,7 @@ func helpSections() []helpSection {
 			Commands: []helpCommand{
 				{
 					Usage:       "rforge search batch --out <dir> --query <q> --sources <preset|list> [--queries <file>] [--limit N] [--continue-on-error] [--stats] [--resume]",
-					Description: "Batch search: one or more queries across one or more sources. Writes results.jsonl, raw/, manifest.json, batch-state.json checkpoint, and optionally search-stats.txt.",
+					Description: "Batch search: one or more queries across one or more sources. Writes results.jsonl, raw/, manifest.json, batch-state.json checkpoint, and optionally search-stats.txt. Use --sources wigolo,openalex explicitly; no --fetch-pdfs with wigolo.",
 				},
 				{
 					Usage:       "rforge search stats --dir <dir>",
@@ -4000,7 +4000,7 @@ func helpSections() []helpSection {
 				},
 				{
 					Usage:       "rforge search --source <source> --query <q> [--from-year YYYY] [--to-year YYYY] [--open-access true|false]",
-					Description: "Single-source search (openalex, arxiv, crossref, semantic-scholar, europepmc, pubmed, and 38 more).",
+					Description: "Single-source search (openalex, arxiv, crossref, semantic-scholar, europepmc, pubmed and others). Use --source wigolo for DOI/arXiv leads via RFORGE_WIGOLO_URL (maximum 20, no filters).",
 				},
 				{
 					Usage:       "rforge search patents --query <query> [--open]",

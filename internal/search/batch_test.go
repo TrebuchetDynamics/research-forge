@@ -91,8 +91,8 @@ func TestRunBatchDepthSourceCaps(t *testing.T) {
 				state.Sources = append(state.Sources, fmt.Sprint(i))
 			}
 			_, err = RunBatch(context.Background(), &state, nil, nil, true, BatchHooks{
-				Search: func(_ context.Context, s, q string) ([]library.PaperRecord, error) {
-					return []library.PaperRecord{{Title: s + q}}, nil
+				Search: func(_ context.Context, s, q string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+					return []library.PaperRecord{{Title: s + q}}, nil, nil
 				},
 				Checkpoint: func() error { return nil },
 				Completed:  func(s, q string, _ int, p []library.PaperRecord) (string, error) { return "raw/result.txt", nil },
@@ -120,8 +120,11 @@ func TestRunBatchInterruptedAttemptConsumesBudget(t *testing.T) {
 	}
 	job, err = store.Run(ctx, job.ID, func(ctx context.Context, run *jobs.Run) error {
 		_, err := RunBatch(ctx, &state, nil, nil, true, BatchHooks{
-			Job:        run,
-			Search:     func(context.Context, string, string) ([]library.PaperRecord, error) { cancel(); return nil, ctx.Err() },
+			Job: run,
+			Search: func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+				cancel()
+				return nil, nil, ctx.Err()
+			},
 			Checkpoint: func() error { return WriteBatchState(dir, state) },
 		})
 		return err
@@ -142,5 +145,22 @@ func TestRunBatchInterruptedAttemptConsumesBudget(t *testing.T) {
 	saved.Resume([]string{"q"}, []string{"s"}, 25)
 	if saved.RequestsUsed != 1 {
 		t.Fatalf("resume lost aborted attempt: %+v", saved)
+	}
+}
+
+func TestWigoloZeroRecordCheckpoint(t *testing.T) {
+	dir := t.TempDir()
+	budget, _ := DepthBudget("")
+	state := BatchState{Queries: []string{"salt"}, Sources: []string{"wigolo"}, BatchProgress: BatchProgress{Budget: budget}}
+	diag := sources.WigoloDiagnostics{Status: "partial", Reason: "some_engines_failed", EffectiveLimit: 20, Discarded: 3}
+	hooks := BatchHooks{Search: func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+		return nil, &diag, nil
+	}, Completed: func(string, string, int, []library.PaperRecord) (string, error) { return "raw/salt.txt", nil }, Checkpoint: func() error { return WriteBatchState(dir, state) }}
+	if _, err := RunBatch(t.Context(), &state, nil, nil, false, hooks); err != nil {
+		t.Fatal(err)
+	}
+	saved, _, err := ReadBatchState(dir)
+	if err != nil || len(saved.Completed) != 1 || saved.Completed[0].Wigolo == nil || *saved.Completed[0].Wigolo != diag || saved.Completed[0].Records != 0 {
+		t.Fatal(saved, err)
 	}
 }

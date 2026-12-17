@@ -9,15 +9,17 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
 const BatchStateFile = "batch-state.json"
 
 type BatchPair struct {
-	Source  string `json:"source"`
-	Query   string `json:"query"`
-	RawFile string `json:"rawFile"`
-	Records int    `json:"records"`
+	Source  string                     `json:"source"`
+	Query   string                     `json:"query"`
+	RawFile string                     `json:"rawFile"`
+	Records int                        `json:"records"`
+	Wigolo  *sources.WigoloDiagnostics `json:"wigolo,omitempty"`
 }
 
 type BatchFailure struct {
@@ -86,7 +88,7 @@ func (s *BatchState) ClearFailure(source, query string) {
 // Resume retains cumulative usage, coverage and unattempted failures. Old
 // checkpoints infer a minimum usage from their attempted pairs.
 func (s *BatchState) Resume(queries, sources []string, limit int) {
-	if s.RequestsUsed == 0 {
+	if s.RequestsUsed == 0 && s.ResultCount == nil {
 		s.RequestsUsed = len(s.Completed)
 		for _, f := range s.Failures {
 			if !f.Skipped {

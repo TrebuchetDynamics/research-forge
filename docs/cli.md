@@ -138,8 +138,34 @@ nonzero without falling back to another provider. Check that the daemon is
 running and the URL matches its listener. No hits are written to a project.
 
 Unset `RFORGE_WIGOLO_URL` to disable web search. Then `search --query` requires
-`--source` again, and `search web` reports how to configure the URL. Named
-scholarly searches and batches never use Wigolo.
+`--source` again, and `search web` reports how to configure the URL.
+
+### Identifiable papers from Wigolo
+
+With the same configuration and consent, name `wigolo` explicitly. No preset,
+including `all`, selects it. For example:
+
+```sh
+rforge --json search --source wigolo --query "solar cells" --limit 10
+rforge search batch --query "solar cells" --sources wigolo,openalex --out research/solar
+```
+
+The paper route keeps titled DOI and arXiv links, not ordinary web pages.
+It makes one request for at most 20 hits, even with the default limit of 25;
+the direct source keeps its requested limit. There are no filters, follow-up
+lookups or downloads. Batches containing `wigolo` reject `--fetch-pdfs`.
+If `missing_source_configuration` appears, set `RFORGE_WIGOLO_URL` or use
+`--continue-on-error` to skip the source without spending a request.
+
+Inspect `data.wigolo` for a single search. In batches, `manifest.json` and
+job result `data.diagnostics` list the exact source, query, raw TSV path,
+record count and `wigolo` summary (`Status`, `Reason`, `EffectiveLimit`,
+`Discarded`). Text output warns about partial results or discarded hits.
+Even zero retained papers can be a completed pair: `batch-state.json` stores
+the summary and `--resume` skips that pair. Check `SourceRefs[].Metadata`
+for `url` and `status` in **undeduplicated** `results.jsonl`; raw TSVs remain
+DOI and title, with an empty DOI for arXiv-only records. Use MCP `search`
+with `sources: ["wigolo", "openalex"]` for the same durable job.
 
 ## Patent search without an API key
 
@@ -349,10 +375,11 @@ and any backend-specific configuration/consent.
 
 Reload/reconnect the client after saving its config. Its MCP initialization must
 identify the server as `rforge`; `tools/list` must return exactly `search`,
-`job_status`, `source_get`, `research_status`, `compare`, and `evidence_retrieve`.
+`web_search`, `job_status`, `source_get`, `research_status`, `compare`,
+`claim_check`, and `evidence_retrieve`.
 Initialization and tool discovery use no network or project data. Do not call
-`search` or `source_get` for this offline check: those operations use scholarly
-APIs. Disconnecting should stop the server cleanly.
+`search`, `web_search` or `source_get` for this offline check: those operations
+can contact external services. Disconnecting should stop the server cleanly.
 
 If launch fails, verify the executable path and the client's stderr log. If the
 capability check fails, upgrade the engine; installing a skill alone does not add
@@ -369,6 +396,7 @@ separate MCP research workflow.
 
 | Tool | Arguments | Equivalent CLI JSON operation |
 | --- | --- | --- |
+| `web_search` | `query`; optional `limit` (1–20, default 5) | `search web --query <text> [--limit N] --json`, ordered general hits without a job |
 | `search` | `dir`, `queries` array, `sources` array; optional `limit` (25), `depth` (standard), `max_requests`, `continue_on_error`, `stats` | `search batch --out <dir> --query ... --sources ... --json`, asynchronously |
 | `job_status` | `dir`, `id` | `jobs status <id> --dir <dir> --json` |
 | `source_get` | `id` (identifier, URL, or title) | `paper <id> --json`, using `sources.ResolvePaper` |

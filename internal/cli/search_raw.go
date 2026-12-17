@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
@@ -16,7 +17,7 @@ type searchRawPlan struct {
 }
 
 // Plan once, in dispatch order, so rollback covers exactly the files we write.
-// Fresh sweeps replace their outputs; resumes also reserve unclaimed legacy files.
+// For mixed or Wigolo sweeps, even fresh sweeps may only replace the same pair’s known output.
 func planSearchRaw(out string, state searchBatchState, resume bool, pending []searchBatchFailure) (searchRawPlan, error) {
 	plan := searchRawPlan{byPair: map[string]string{}}
 	dir := filepath.Join(out, "raw")
@@ -27,7 +28,7 @@ func planSearchRaw(out string, state searchBatchState, resume bool, pending []se
 	}
 	reserved := map[string]bool{}
 	existing := map[string]os.DirEntry{}
-	if resume {
+	if resume || slices.Contains(state.Sources, "wigolo") {
 		entries, err := os.ReadDir(dir)
 		if err != nil && !os.IsNotExist(err) {
 			return plan, err
@@ -35,18 +36,23 @@ func planSearchRaw(out string, state searchBatchState, resume bool, pending []se
 		for _, entry := range entries {
 			existing[entry.Name()] = entry
 		}
-		for _, pair := range state.Completed {
-			path := pair.RawFile
-			if path == "" {
-				continue
-			}
-			name := filepath.Base(path)
-			if path != filepath.Join("raw", name) || name == ".." || name == "." || (existing[name] != nil && !existing[name].Type().IsRegular()) {
-				return plan, fmt.Errorf("invalid checkpoint raw path: %q", path)
-			}
-			reserved[name] = true
-			plan.byPair[search.PairKey(pair.Source, pair.Query)] = path
+	}
+	owners := map[string]string{}
+	for _, pair := range state.Completed {
+		if !resume {
+			owners[pair.RawFile] = search.PairKey(pair.Source, pair.Query)
+			continue
 		}
+		path := pair.RawFile
+		if path == "" {
+			continue
+		}
+		name := filepath.Base(path)
+		if path != filepath.Join("raw", name) || name == ".." || name == "." || (existing[name] != nil && !existing[name].Type().IsRegular()) {
+			return plan, fmt.Errorf("invalid checkpoint raw path: %q", path)
+		}
+		reserved[name] = true
+		plan.byPair[search.PairKey(pair.Source, pair.Query)] = path
 	}
 	add := func(source, query string, index int) error {
 		key := search.PairKey(source, query)
@@ -59,17 +65,20 @@ func planSearchRaw(out string, state searchBatchState, resume bool, pending []se
 		slug := slugifySearchBatch(query)
 		stem := fmt.Sprintf("search-%s-%03d-%s", source, index, slug)
 		name := stem + ".txt"
+		taken := func(name string) bool {
+			return reserved[name] || (existing[name] != nil && owners[filepath.Join("raw", name)] != key)
+		}
 		var placeholder string
-		if pending != nil {
+		if pending != nil && source != "wigolo" {
 			placeholder = searchRetryPlaceholder(existing, source, slug)
 		}
 		if placeholder != "" && !reserved[placeholder] {
 			name = placeholder
-		} else if reserved[name] || existing[name] != nil {
+		} else if taken(name) {
 			digest := sha256.Sum256([]byte(key))
 			base := fmt.Sprintf("%s-%x", stem, digest[:8])
 			name = base + ".txt"
-			for n := 2; reserved[name] || existing[name] != nil; n++ {
+			for n := 2; taken(name); n++ {
 				name = fmt.Sprintf("%s-%d.txt", base, n)
 			}
 		}
