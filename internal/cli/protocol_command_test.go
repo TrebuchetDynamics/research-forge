@@ -216,3 +216,133 @@ func sourcePlanHas(entries []struct {
 	}
 	return false
 }
+
+func TestProviderConceptPlans(t *testing.T) {
+	const draft = `{"concepts":[{"id":"water","term":"rain","field":"custom","expansions":[
+ {"id":"s1","suggestedTerm":"heavy rain","reviewerApproved":true,"sourceTextLinks":[{"id":"a","text":"heavy rain"}]},
+ {"id":"s2","suggestedTerm":"storm","reviewerApproved":true,"sourceTextLinks":[{"id":"b","text":"storm"}]},
+ {"id":"no","suggestedTerm":"drizzle","sourceTextLinks":[{"id":"c","text":"drizzle"}]},
+ {"id":"lost","suggestedTerm":"snow","reviewerApproved":true}]},{"id":"place","term":"city"}],
+ "sourceTexts":[{"id":"1","paperId":"a","text":"rainfall rainfall","passageRef":"p1"},{"id":"2","paperId":"b","text":"rainfall","passageRef":"p2"}]}`
+	type row struct {
+		Source, Query                       string
+		ConceptIDs, SuggestionIDs, Warnings []string
+	}
+	type preview struct {
+		Data struct {
+			DiscoveryPlan struct {
+				SchemaVersion, Digest    string
+				ReviewerApprovalRequired bool
+				Rows                     []row
+				QueryExpansionProvenance []struct{ SuggestionID, SourceTextID string }
+			}
+			Suggestions []struct {
+				SuggestedTerm, ExtractionMethod string
+				DocumentCount                   int
+				SourceTextLinks                 []struct{ PassageRef string }
+				ReviewerApproved                bool
+			}
+			KnownItemCoverage struct {
+				Matched, Total int
+				MissingIDs     []string
+				Note           string
+			}
+		}
+	}
+	file := func(t *testing.T, text string) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "input.json")
+		if err := os.WriteFile(p, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	run := func(t *testing.T, extra ...string) preview {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		args := []string{"--json", "protocol", "plan-sources", "--question", "Rain in cities?", "--concepts", file(t, draft)}
+		var got preview
+		if Execute(append(args, extra...), &out, &errOut) != 0 || json.Unmarshal(out.Bytes(), &got) != nil {
+			t.Fatalf("%s %s", out.String(), errOut.String())
+		}
+		return got
+	}
+	t.Run("primary", func(t *testing.T) {
+		p := run(t).Data.DiscoveryPlan
+		if p.SchemaVersion != "1" || !p.ReviewerApprovalRequired || p.Digest == "" || len(p.Rows) != 13 {
+			t.Fatalf("%+v", p)
+		}
+		const grouped = `("rain" OR "heavy rain" OR "storm") AND ("city")`
+		want := []string{
+			"openalex:" + grouped,
+			"crossref:rain city", "crossref:heavy rain city", "crossref:storm city",
+			"pubmed:" + grouped, "europepmc:" + grouped,
+			`arxiv:(all:"rain" OR all:"heavy rain" OR all:"storm") AND (all:"city")`,
+			"semantic-scholar:rain city", "semantic-scholar:heavy rain city", "semantic-scholar:storm city",
+			"wigolo:rain city", "wigolo:heavy rain city", "wigolo:storm city",
+		}
+		for i, r := range p.Rows {
+			ids := "s1,s2"
+			if !strings.Contains(r.Query, " OR ") {
+				ids = map[string]string{"heavy rain city": "s1", "storm city": "s2"}[r.Query]
+			}
+			if r.Source+":"+r.Query != want[i] || strings.Join(r.ConceptIDs, ",") != "water,place" || strings.Join(r.SuggestionIDs, ",") != ids || !strings.Contains(strings.Join(r.Warnings, " "), "custom") {
+				t.Errorf("row %d: %+v", i, r)
+			}
+		}
+	})
+	t.Run("boundary", func(t *testing.T) {
+		d := run(t).Data
+		p := d.DiscoveryPlan
+		b, _ := json.Marshal(p)
+		prov := p.QueryExpansionProvenance
+		if strings.Contains(string(b), "snow") || strings.Contains(string(b), "drizzle") || len(prov) != 2 || prov[0].SuggestionID != "s1" || prov[0].SourceTextID != "a" || prov[1].SuggestionID != "s2" || prov[1].SourceTextID != "b" {
+			t.Fatal(string(b))
+		}
+		s := d.Suggestions
+		if len(s) != 1 || s[0].ReviewerApproved || s[0].SuggestedTerm != "rainfall" || s[0].DocumentCount != 2 || s[0].ExtractionMethod != "document-frequency" || len(s[0].SourceTextLinks) != 2 || s[0].SourceTextLinks[1].PassageRef != "p2" {
+			t.Fatalf("%+v", s)
+		}
+	})
+	t.Run("recovery", func(t *testing.T) {
+		d := run(t, "--known-ids", "doi:10.1000/x,pmid:23,pmid:42", "--results", file(t, `{"ok":true,"data":{"papers":[{"Identifiers":{"DOI":"10.1000/x"}},{"Identifiers":{"PMID":"23"},"Title":"pmid:42"}]}}`)).Data
+		c := d.KnownItemCoverage
+		if c.Matched != 2 || c.Total != 3 || strings.Join(c.MissingIDs, ",") != "pmid:42" || !strings.Contains(c.Note, "not corpus recall") || d.DiscoveryPlan.Digest != run(t).Data.DiscoveryPlan.Digest {
+			t.Fatalf("%+v", d)
+		}
+	})
+}
+
+func TestKnownItemInputs(t *testing.T) {
+	dir := t.TempDir()
+	draft := filepath.Join(dir, "draft.json")
+	results := filepath.Join(dir, "results.json")
+	if err := os.WriteFile(draft, []byte(`{"concepts":[{"id":"x","term":"rain"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(results, []byte(`{"ok":true,"data":{"papers":[]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		extra []string
+		want  string
+	}{
+		{[]string{"--known-ids", "pmid:1"}, "--known-ids and --results are required together"},
+		{[]string{"--known-ids", "pmid:1", "--results", draft}, "data.papers"},
+		{[]string{"--known-ids", "pmid:", "--results", results}, "invalid known ID"},
+	} {
+		var out, stderr bytes.Buffer
+		args := []string{"--json", "protocol", "plan-sources", "--question", "Rain?", "--concepts", draft}
+		if Execute(append(args, tc.extra...), &out, &stderr) == 0 || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%v: want %s; got %s %s", tc.extra, tc.want, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestSuggestExpansionsLabelsLocalHeuristic(t *testing.T) {
+	var out, stderr bytes.Buffer
+	code := Execute([]string{"protocol", "suggest-expansions", "--question", "Rain?", "--source-text", "Urban rainfall patterns"}, &out, &stderr)
+	if code != 0 || !strings.Contains(out.String(), "keyword-frequency: rainfall") || strings.Contains(out.String(), "llm:") {
+		t.Fatalf("code %d: %s %s", code, &out, &stderr)
+	}
+}
