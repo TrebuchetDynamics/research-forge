@@ -134,9 +134,12 @@ func LoadProjectKnowledgeGraphFromProject(projectPath string) (ProjectKnowledgeG
 }
 
 func BuildProjectKnowledgeGraphFromProject(projectPath string) (ProjectKnowledgeGraph, error) {
-	input := ProjectGraphInput{}
+	edges, err := readCitationEdges(filepath.Join(projectPath, "data", "citation-graph.json"))
+	if err != nil {
+		return ProjectKnowledgeGraph{}, err
+	}
+	input := ProjectGraphInput{CitationEdges: edges}
 	_ = readJSON(filepath.Join(projectPath, "data", "library.json"), &input.LibraryRecords)
-	input.CitationEdges = readCitationEdges(filepath.Join(projectPath, "data", "citation-graph.json"))
 	input.ParsedDocuments = append(readParsedDocuments(filepath.Join(projectPath, "parsed")), readTextDocuments(filepath.Join(projectPath, "documents", "text"))...)
 	if err := readJSON(filepath.Join(projectPath, "data", "evidence.items.json"), &input.EvidenceItems); err != nil {
 		_ = readJSON(filepath.Join(projectPath, "data", "evidence.json"), &input.EvidenceItems)
@@ -441,12 +444,14 @@ func readJSON(path string, out any) error {
 	}
 	return json.Unmarshal(data, out)
 }
-func readCitationEdges(path string) []CitationEdge {
+func readCitationEdges(path string) ([]CitationEdge, error) {
 	var raw struct {
 		Edges []CitationEdge `json:"edges"`
 	}
-	_ = readJSON(path, &raw)
-	return raw.Edges
+	if err := readJSON(path, &raw); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read citation graph %s: %w", path, err)
+	}
+	return raw.Edges, nil
 }
 func readParsedDocuments(dir string) []parsing.ParsedDocument {
 	docs := []parsing.ParsedDocument{}

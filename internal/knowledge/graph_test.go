@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/analysis"
@@ -116,5 +117,42 @@ func writeJSON(t *testing.T, path string, value any) {
 	}
 	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestKnowledgeGraphOptionalCitationInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		wantErr     bool
+	}{
+		{"absent", "", false},
+		{"empty edges", `{"edges":[]}`, false},
+		{"malformed", `{"edges":`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			path := filepath.Join(project, "data", "citation-graph.json")
+			if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.input != "" {
+				if err := os.WriteFile(path, []byte(tc.input), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, build := range map[string]func(string) (ProjectKnowledgeGraph, error){
+				"builder":  BuildProjectKnowledgeGraphFromProject,
+				"fallback": LoadProjectKnowledgeGraphFromProject,
+			} {
+				graph, err := build(project)
+				if tc.wantErr {
+					if err == nil || !strings.Contains(err.Error(), path) {
+						t.Errorf("%s: expected citation path error, got %v", name, err)
+					}
+				} else if err != nil || len(graph.Edges) != 0 {
+					t.Errorf("%s: edges=%v error=%v", name, graph.Edges, err)
+				}
+			}
+		})
 	}
 }
