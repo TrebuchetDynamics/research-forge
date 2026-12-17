@@ -626,8 +626,26 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 				return writeError(stdout, stderr, opts, 1, "identity_decision_apply_failed", "inverse split already applied")
 			}
 		}
-		// Validate the request before creating a project lease in a legacy project.
-		// Recheck history under the lease before comparing the current members.
+		prepare := func() ([]library.PaperRecord, int) {
+			papers, err := store.Snapshot()
+			if err != nil {
+				return nil, writeError(stdout, stderr, opts, 1, "library_list_failed", fmt.Sprintf("list library: %v", err))
+			}
+			applied, err := library.ApplyIdentityDecision(papers, decision)
+			if err != nil {
+				return nil, writeError(stdout, stderr, opts, 1, "identity_decision_"+args[0]+"_failed", err.Error())
+			}
+			return applied, 0
+		}
+		// Acquire creates a persistent lease file. Reject stale or colliding
+		// images before creating it, then always compare again under the lease.
+		if undo {
+			if _, err := os.Lstat(filepath.Join(opts.Project, "jobs", "run.lock")); os.IsNotExist(err) {
+				if _, code := prepare(); code != 0 {
+					return code
+				}
+			}
+		}
 		lease, err := lockIdentity(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
@@ -640,13 +658,9 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 		if !reflect.DeepEqual(log, current) {
 			return writeError(stdout, stderr, opts, 1, "identity_decision_log_failed", "identity history changed; review the log and retry")
 		}
-		papers, err := store.Snapshot()
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_list_failed", fmt.Sprintf("list library: %v", err))
-		}
-		applied, err := library.ApplyIdentityDecision(papers, decision)
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "identity_decision_"+args[0]+"_failed", err.Error())
+		applied, code := prepare()
+		if code != 0 {
+			return code
 		}
 		if code, err := commitIdentityDecision(opts.Project, store, decision, applied); err != nil {
 			return writeError(stdout, stderr, opts, 1, code, err.Error())

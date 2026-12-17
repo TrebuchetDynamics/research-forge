@@ -409,6 +409,10 @@ func testIdentityUndo(t *testing.T, scenario string) {
 	case "repeated":
 		mustRunCLI(t, undo...)
 	case "stale":
+		// A copied library and decision log may have no local lease file yet.
+		if err := os.Remove(filepath.Join(project, "jobs", "run.lock")); err != nil {
+			t.Fatal(err)
+		}
 		// A rejected undo must not repair unrelated legacy records on read.
 		papers[2].RecordID = ""
 		papers[0].Year = 2025
