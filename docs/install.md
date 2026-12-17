@@ -18,8 +18,16 @@ cd research-forge
 ./install.sh
 ```
 
-Run `./install.sh --help` for every option, or `./install.sh --list` to see what
-is available on this machine.
+Run `./install.sh --list` to check which hosts are available. A normal run shows
+progress and a summary. Use `--verbose` to see host probes, commands and live
+output, or `--quiet` for the summary and errors. Combine `--verbose` with
+`--dry-run` to see how the installer decides what to change.
+
+You can rerun `./install.sh` after an interruption. It checks the engine and
+host registrations, installs missing components and compares skill files
+before copying them. The summary marks working installations as `current`.
+This means they satisfy the installer checks. Use `./install.sh update` to
+request newer releases and plugin versions.
 
 ## What gets installed
 
@@ -38,7 +46,10 @@ Only the six public research skills are installed. The repository's developer
 
 After installing a host integration, open a new host session so it discovers the
 skills. Available components are installed by default; a host whose CLI is absent
-is reported as skipped and does not fail the run.
+is reported as skipped and does not fail the run. Claude Code and Codex
+plugin detection uses Node.js to read the host's JSON listing. The installer
+leaves disabled Claude Code and Codex plugins disabled. A failed listing
+stops that component before installation so existing settings stay intact.
 
 Pi and Pi-Bolt normally share the same user packages. When both are selected,
 the installer checks the second host and skips a redundant installation or
@@ -93,21 +104,26 @@ all, `n` none, and Enter installs. Without a terminal, use `--only` or `--skip`.
 The previous binary installer options keep working:
 
 ```sh
-./install.sh --only binary                          # latest release
-./install.sh --only binary --version v0.1.21        # a specific release
+./install.sh --only binary                          # install a missing or incompatible engine
+./install.sh --only binary --version v0.2.1        # a specific release
 ./install.sh --only binary --dir ~/bin              # a different directory
 ./install.sh --only binary --from-source            # build with Go 1.26 instead
 ```
 
 `RFORGE_VERSION`, `RFORGE_INSTALL_DIR` and `RFORGE_INSTALL_FROM_SOURCE` remain
 supported. For an internal mirror, set `RFORGE_RELEASE_BASE` (release downloads)
-and `RFORGE_RAW_BASE` (skill downloads). A source build installs into the same
-directory with `GOBIN`.
+and `RFORGE_RAW_BASE` (skill downloads). A source build uses the same destination.
+The installer stages each replacement in a temporary directory next to the
+engine. It keeps the existing executable if the new build fails verification
+or has identical contents. Checkout builds use the Git commit date so
+repeated builds of the same source can produce identical binaries.
 
-The engine is verified after installation: the installer runs `rforge version`,
-then `rforge capabilities --json --min-rforge-version <x> --require …` for the
-search, paper, brief, compare, provenance and mcp contracts. A download whose
-sha256 does not match `checksums.txt` is never installed. If verification fails,
+To verify an engine, the installer runs `rforge version`, then
+`rforge capabilities --json --min-rforge-version <x> --require …` for the
+search, paper, brief, compare, provenance and mcp contracts. A release download
+requires a matching SHA-256 entry in `checksums.txt` and one of `sha256sum`,
+`shasum` or `openssl`. Missing or mismatched checksums stop the replacement
+before the installer runs the binary. If the engine fails the capability check,
 the component fails (non-zero exit) while the other components still run —
 except for one recoverable case: when the downloaded release fails the gate and
 the installer runs from a buildable checkout with Go, it rebuilds that checkout
@@ -137,7 +153,7 @@ the rest as `not installed`. Each host uses its own supported upgrade command:
 
 | Component | Update command |
 | --- | --- |
-| `binary` | reinstall the current release (checksum-verified) |
+| `binary` | fetch the current release and replace the engine only if the binary changed |
 | `skills` | copy the current public skills, keeping a backup of replaced copies |
 | `claude` | `claude plugin marketplace update` + `claude plugin update` |
 | `codex` | `codex plugin marketplace upgrade` + re-add the plugin |
@@ -145,8 +161,9 @@ the rest as `not installed`. Each host uses its own supported upgrade command:
 | `pi-bolt` | `pi-bolt update git:github.com/TrebuchetDynamics/research-forge` |
 | `hermes` | `hermes plugins update research-forge` |
 
-Reinstalling without `update` is also safe: it is idempotent and reports
-`current` for unchanged skill files.
+A normal install keeps a compatible local engine without downloading a
+release. An explicit `--version` selects a release tag. With `--from-source`
+the installer builds again and compares the result before replacing the file.
 
 ## Dry run
 
@@ -275,7 +292,8 @@ ls ~/.agents/skills             # the six public skills
 
 Pi and Pi-Bolt read both `~/.agents/skills` and their installed packages. If
 either host already lists ResearchForge as a user package, the installer skips
-the generic `skills` copy. On a fresh install, use `./install.sh --skip skills`
+creating a new generic `skills` copy. It still checks existing generic skills.
+On a fresh install, use `./install.sh --skip skills`
 if you only need the native integrations and the engine.
 
 A standalone copy left over from an earlier curl install can shadow a plugin in
@@ -319,6 +337,7 @@ commands.
 | `binary` fails: `installed engine … does not meet the required rforge X` | The release predates the capabilities the plugins need. From a buildable checkout with Go, the installer rebuilds the checkout automatically and says so; otherwise install a release at or above that version, or run `make install`. |
 | `binary` fails: `checksum mismatch` | The download was corrupted or the release is inconsistent; rerun, then report it if it persists. Nothing was installed. |
 | `--dry-run` reports a host `not found` | That host's CLI is not on `PATH`; install it or select other components with `--only`. |
+| `cannot run hermes` | The launcher exists but cannot start. Check `hermes --version`. Automatic selection skips that launcher. An explicit Hermes request still fails. |
 | A host component fails while others install | Components are independent; rerun the failed one with `--only`, or `./install.sh update`. |
 | Skills appear twice in a host | Inspect legacy standalone copies. Claude Code, Codex, Pi and Pi-Bolt installs move them to `.bak`; Hermes installs preserve them. For Hermes, inspect the selected profile/home and manually back up or move a conflicting copy only after reviewing its customizations. |
 | `rforge` not found after install | `~/.local/bin` is not on `PATH`; add the `export PATH=…` line printed by the installer. |

@@ -44,7 +44,7 @@ ONLY=""
 ONLY_GIVEN=0
 PROFILE=""
 SKIP=""
-VERBOSE=1
+VERBOSE=0
 QUIET=0
 COLOR="auto"
 HERMES_PROFILES=""
@@ -78,11 +78,11 @@ setup_colors() {
 # --- output ---------------------------------------------------------------------
 
 heading() { printf '\n%s%s%s\n\n' "$BOLD" "$*" "$RESET"; }
-step() { printf '  %s->%s  %s\n' "$CYAN" "$RESET" "$*"; }
-ok() { printf '  %s✓%s  %s\n' "$GREEN" "$RESET" "$*"; }
-warn() { printf '  %s!%s  %s\n' "$YELLOW" "$RESET" "$*"; }
+step() { [ "$QUIET" = 0 ] || return 0; printf '  %s->%s  %s\n' "$CYAN" "$RESET" "$*"; }
+ok() { [ "$QUIET" = 0 ] || return 0; printf '  %s✓%s  %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { [ "$QUIET" = 0 ] || return 0; printf '  %s!%s  %s\n' "$YELLOW" "$RESET" "$*"; }
 err() { printf '  %s✗%s  %s\n' "$RED" "$RESET" "$*" >&2; }
-hint() { printf '  %s%s%s\n' "$DIM" "$*" "$RESET"; }
+hint() { [ "$QUIET" = 0 ] || return 0; printf '  %s%s%s\n' "$DIM" "$*" "$RESET"; }
 say() { printf '%s\n' "$*"; }
 
 die() {
@@ -99,7 +99,7 @@ skills, and the native Claude Code, Codex, Pi, Pi-Bolt and Hermes integrations. 
 installed system-wide and no command needs sudo.
 
 Commands:
-  install             install the selected components (default)
+  install             install missing components and keep working copies (default)
   update              upgrade the components that are already installed
 
 Profiles (what you want to use):
@@ -137,7 +137,7 @@ Hermes options:
 
 Output:
   --dry-run           print every command, change nothing
-  -v, --verbose       show exact commands as well as live output (default)
+  -v, --verbose       show detection commands, actions and live host output
   -q, --quiet         show the summary and failures only
   --color auto|always|never
   -h, --help          this help
@@ -248,9 +248,11 @@ fi
 
 LOG_FILE=""
 TMP_DIR=""
+SKILL_TMP=""
 cleanup() {
   if [ -n "$LOG_FILE" ]; then rm -f "$LOG_FILE"; fi
   if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
+  if [ -n "$SKILL_TMP" ]; then rm -rf "$SKILL_TMP"; fi
   return 0
 }
 trap cleanup EXIT
@@ -261,45 +263,28 @@ quote_args() {
   printf '%s' "${out# }"
 }
 
-# run executes a mutating command, or prints it under --dry-run. Failures return
-# the command's status so the calling component can report and stop.
+# Probes still run in previews. Keep trace output out of captured results.
+probe() {
+  if [ "$VERBOSE" = 1 ]; then
+    printf '  %s$ %s%s\n' "$DIM" "$(quote_args "$@")" "$RESET" >&2
+  fi
+  "$@"
+}
+
 run() {
+  local status
   if [ "$DRY_RUN" = 1 ] || [ "$VERBOSE" = 1 ]; then
     printf '  %s$ %s%s\n' "$DIM" "$(quote_args "$@")" "$RESET"
   fi
   [ "$DRY_RUN" = 1 ] && return 0
-  if [ "$QUIET" = 1 ]; then
-    if "$@" >>"$LOG_FILE" 2>&1; then
-      return 0
-    else
-      local status=$?
-    fi
+  if [ "$VERBOSE" = 1 ]; then
+    "$@"
+  else
+    if "$@" >"$LOG_FILE" 2>&1; then return 0; else status=$?; fi
     err "command failed: $(quote_args "$@")"
     tail -n 5 "$LOG_FILE" >&2 || true
     return "$status"
   fi
-  "$@" || return $?
-}
-
-# run_in runs a mutating command inside dir, with the same dry-run and output
-# handling as run.
-run_in() {
-  local dir="$1"; shift
-  if [ "$DRY_RUN" = 1 ] || [ "$VERBOSE" = 1 ]; then
-    printf '  %s$ (cd %s && %s)%s\n' "$DIM" "$dir" "$(quote_args "$@")" "$RESET"
-  fi
-  if [ "$DRY_RUN" = 1 ]; then return 0; fi
-  if [ "$QUIET" = 1 ]; then
-    if ( cd "$dir" && "$@" ) >>"$LOG_FILE" 2>&1; then
-      return 0
-    else
-      local status=$?
-    fi
-    err "command failed: $(quote_args "$@")"
-    tail -n 5 "$LOG_FILE" >&2 || true
-    return "$status"
-  fi
-  ( cd "$dir" && "$@" ) || return $?
 }
 
 # ensure_dir creates an install directory, reporting a clear cause instead of
@@ -342,11 +327,24 @@ component_need() {
   esac
 }
 
+# A shell wrapper can exist on PATH after its interpreter or target is gone.
+# Other exit codes are handled by the normal plugin preflight.
+hermes_runnable() {
+  local status=0
+  have hermes || return 1
+  hermes --version >/dev/null 2>&1 || status=$?
+  [ "$status" != 126 ] && [ "$status" != 127 ]
+}
+
 component_availability() {
   local key="$1" need
   need=$(component_need "$key")
   if [ -n "$need" ] && ! have "$need"; then
     say "$need not found"
+    return 0
+  fi
+  if [ "$key" = hermes ] && ! hermes_runnable; then
+    say "cannot run hermes"
     return 0
   fi
   if [ "$COMMAND" = "update" ]; then
@@ -360,9 +358,8 @@ component_installed() {
   case "$1" in
     binary) [ -x "$INSTALL_DIR/rforge" ] || have rforge ;;
     skills) [ -f "$HOME/.agents/skills/research-forge/SKILL.md" ] ;;
-    claude) claude_installed ;;
-    codex) codex_installed ;;
-    pi|pi-bolt) pi_package_dir "$(component_need "$1")" >/dev/null ;;
+    claude|codex) [[ "$(plugin_status "$1")" = installed* ]] ;;
+    pi|pi-bolt) [ -n "$(pi_package_dir "$(component_need "$1")")" ] ;;
     hermes) hermes_any_profile_installed ;;
     *) return 1 ;;
   esac
@@ -370,29 +367,40 @@ component_installed() {
 
 # --- detection ------------------------------------------------------------------
 
-claude_installed() {
-  have claude || return 1
-  capture claude plugin list --json | grep -q 'research-forge'
-}
-
-codex_installed() {
-  have codex || return 1
-  capture codex plugin list --json | grep -q 'research-forge'
+# Codex reports available plugins alongside installed ones. Only an exact
+# user installation counts. A failed probe must never trigger an install.
+plugin_status() {
+  local host="$1" listing
+  have node || { err "Node.js is required to check $host plugins"; return 1; }
+  if [ "$host" = codex ]; then
+    listing=$(probe codex plugin list --json --marketplace research-forge) || return 1
+  else
+    listing=$(probe claude plugin list --json) || return 1
+  fi
+  printf '%s' "$listing" | node -e '
+    const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const id = "research-forge@research-forge";
+    const match = process.argv[1] === "codex"
+      ? data.installed.find(p => p.pluginId === id && p.installed !== false)
+      : data.find(p => p.id === id && p.scope === "user");
+    console.log(!match ? "absent" : match.enabled === false ? "disabled" :
+      "installed" + (match.version ? " " + match.version : ""));
+  ' "$host"
 }
 
 pi_package_dir() {
-  local client="$1"
-  have "$client" || return 1
+  local client="$1" listing
+  have "$client" || return 0
+  listing=$(probe "$client" list) || return 1
   # A project-local package must not stand in for a user registration.
-  "$client" list 2>/dev/null | awk -v source="$PI_SOURCE" '
+  printf '%s\n' "$listing" | awk -v source="$PI_SOURCE" '
     /^User packages:/ { user=1; next }
     /^[^[:space:]]/ { user=0 }
-    user && $1 == source && getline > 0 {
-      sub(/^[[:space:]]+/, "")
-      path=$0
-    }
-    END { if (!path) exit 1; print path }
-  '
+    user && $1 == source {
+      if ((getline) <= 0 || !sub(/^[[:space:]]+/, "")) exit 1
+      print
+      exit
+    }'
 }
 
 hermes_profile_names() {
@@ -422,7 +430,7 @@ hermes_argv() {
 hermes_plugin_status() {
   local profile="$1" listing
   hermes_argv "$profile" plugins list --plain --no-bundled
-  listing=$("${HERMES_ARGV[@]}") || return 1
+  listing=$(probe "${HERMES_ARGV[@]}") || return 1
   printf '%s\n' "$listing" | awk '
     NF >= 4 && $NF == "research-forge" {
       print ($1 == "enabled" ? "enabled" : "disabled")
@@ -564,7 +572,7 @@ set_aside() {
   while [ -e "$backup" ] || [ -L "$backup" ]; do
     backup="${path}.bak.${n}"; n=$((n + 1))
   done
-  mv "$path" "$backup"
+  mv "$path" "$backup" || return 1
   printf '%s' "$backup"
 }
 
@@ -584,16 +592,17 @@ build_checkout() {
     if [ -n "$exact_tag" ]; then source_version="$exact_tag"; fi
     source_commit=$(cd "$SELF_DIR" && git rev-parse --short HEAD 2>/dev/null || printf 'unknown')
   fi
-  source_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # A stable commit date keeps identical checkout builds byte-for-byte equal.
+  source_date=$(cd "$SELF_DIR" && git log -1 --format=%cI 2>/dev/null || printf 'unknown')
   source_ldflags="-X main.version=$source_version -X main.commit=$source_commit -X main.date=$source_date"
-  run_in "$SELF_DIR" go build -ldflags "$source_ldflags" -o "$dir/$name" ./cmd/rforge
+  (cd "$SELF_DIR" && run go build -ldflags "$source_ldflags" -o "$dir/$name" ./cmd/rforge)
 }
 
 verify_checksum() {
   local file="$1" asset="$2" expected actual
-  if ! download "$(checksums_url)" "$TMP_DIR/checksums.txt"; then
-    warn "release checksums unavailable for $VERSION; skipping verification"
-    return 0
+  if ! run download "$(checksums_url)" "$TMP_DIR/checksums.txt"; then
+    detail "release checksums unavailable for $VERSION"
+    return 1
   fi
   # Released checksums.list build paths ("dist/rforge-linux-amd64"), and some
   # sha256sum formats mark binary files with a leading "*". Match the basename.
@@ -605,12 +614,12 @@ verify_checksum() {
       if (name == asset) { print $1; exit }
     }' "$TMP_DIR/checksums.txt")
   if [ -z "$expected" ]; then
-    warn "checksums.txt has no entry for $asset; skipping verification"
-    return 0
+    detail "checksums.txt has no entry for $asset"
+    return 1
   fi
   if ! actual=$(sha256_of "$file"); then
-    warn "no sha256 tool available; skipping verification"
-    return 0
+    detail "cannot verify checksum without sha256sum, shasum or openssl"
+    return 1
   fi
   if [ "$actual" != "$expected" ]; then
     detail "checksum mismatch for $asset (want $expected, got $actual)"
@@ -622,13 +631,13 @@ verify_checksum() {
 verify_binary() {
   local bin="$1" caps="" cap
   [ "$DRY_RUN" = 1 ] && return 0
-  if ! "$bin" version >/dev/null 2>&1; then
+  if ! probe "$bin" version >/dev/null; then
     detail "installed binary does not run: $bin version"
     return 1
   fi
   for cap in $REQUIRED_CAPABILITIES; do caps="$caps --require $cap"; done
   # shellcheck disable=SC2086
-  if ! "$bin" capabilities --json --min-rforge-version "$MIN_RFORGE_VERSION" $caps >/dev/null 2>&1; then
+  if ! probe "$bin" capabilities --json --min-rforge-version "$MIN_RFORGE_VERSION" $caps >/dev/null; then
     detail "installed engine $("$bin" version 2>/dev/null | head -n1) does not meet the required rforge $MIN_RFORGE_VERSION with these capabilities: $(printf '%s' "$REQUIRED_CAPABILITIES" | sed 's/=[0-9]*//g' | tr ' ' ',')"
     return 1
   fi
@@ -651,78 +660,74 @@ path_check() {
 }
 
 install_binary() {
-  local dir="$INSTALL_DIR" asset name url
-  COMPONENT_STATUS="installed"
-  asset=$(asset_name)
+  local dir="$INSTALL_DIR" asset name url target stage version=""
   name=$(install_name)
-
-  if [ "$COMMAND" = "update" ] && ! component_installed binary; then
+  target="$dir/$name"
+  if [ "$COMMAND" = update ] && ! component_installed binary; then
     COMPONENT_STATUS="skipped"; detail "not installed"; return 0
   fi
 
-  if [ "$FROM_SOURCE" = 1 ]; then
-    if ! have go; then
-      detail "Go not found; install Go or drop --from-source to use release binaries"
-      return 1
+  # Ordinary installs keep a compatible engine. Explicit upgrades, version
+  # requests and source builds still resolve their requested artifact.
+  if [ "$COMMAND" = install ] && [ "$FROM_SOURCE" = 0 ] && [ -x "$target" ] && [ -f "$target" ]; then
+    version=$("$target" version 2>/dev/null | head -n1) || version=""
+    if { [ "$VERSION" = latest ] || [ "$(printf '%s' "$version" | awk '{print $2}')" = "$VERSION" ]; } &&
+       verify_binary "$target" >/dev/null; then
+      COMPONENT_STATUS=current
+      detail "$version at $target"
+      path_check "$dir"
+      return 0
     fi
+    DETAIL=""
+  fi
+
+  # Stage on the destination filesystem. Publish only a verified candidate.
+  ensure_dir "$dir" || return 1
+  if [ -d "$target" ]; then detail "expected a file at $target"; return 1; fi
+  stage="$dir"
+  if [ "$DRY_RUN" = 0 ]; then
+    TMP_DIR=$(mktemp -d "$dir/.rforge-install.XXXXXX") || { detail "cannot stage engine in $dir"; return 1; }
+    stage="$TMP_DIR"
+  fi
+  if [ "$FROM_SOURCE" = 1 ]; then
+    have go || { detail "Go not found; install Go or drop --from-source"; return 1; }
     if [ -n "$SELF_DIR" ] && [ -d "$SELF_DIR/cmd/rforge" ] && [ "$VERSION" = latest ]; then
-      # A checkout builds the engine under development. That is also how a
-      # capability gate ahead of the next release is satisfied.
-      step "Building this checkout with Go into $dir"
-      build_checkout "$dir" "$name" || return 1
+      step "Building this checkout with Go"
+      build_checkout "$stage" "$name" || return 1
     else
-      step "Building rforge@${VERSION} with Go into $dir"
-      ensure_dir "$dir" || return 1
-      run env GOBIN="$dir" go install "github.com/${REPO_SLUG}/cmd/rforge@${VERSION}" || return 1
+      step "Building rforge@${VERSION} with Go"
+      run env GOBIN="$stage" go install "github.com/${REPO_SLUG}/cmd/rforge@${VERSION}" || return 1
     fi
   else
     url=$(release_url)
-    step "Installing release binary: $url"
-    if [ "$DRY_RUN" = 1 ]; then
-      run download "$url" "$dir/$name"
-      run chmod +x "$dir/$name"
-    else
-      have curl || have wget || { detail "need curl or wget to download release binaries (or use --from-source)"; return 1; }
-      TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/rforge-install.XXXXXX")
-      if ! download "$url" "$TMP_DIR/$asset"; then
-        detail "release binary unavailable: $url"
-        return 1
-      fi
-      verify_checksum "$TMP_DIR/$asset" "$asset" || return 1
-      ensure_dir "$dir" || return 1
-      if ! chmod +x "$TMP_DIR/$asset"; then
-        detail "cannot mark $asset executable"
-        return 1
-      fi
-      if ! mv "$TMP_DIR/$asset" "$dir/$name" 2>/dev/null; then
-        detail "cannot install into $dir (not a writable directory)"
-        return 1
-      fi
-      ok "Binary → $dir/$name"
-    fi
+    asset=$(asset_name)
+    step "Downloading $asset ($VERSION)"
+    run download "$url" "$stage/$name" || { detail "release binary unavailable: $url"; return 1; }
+    if [ "$DRY_RUN" = 0 ]; then verify_checksum "$stage/$name" "$asset" || return 1; fi
+    run chmod +x "$stage/$name" || return 1
   fi
 
-  if ! verify_binary "$dir/$name"; then
-    if [ -n "$SELF_DIR" ] && [ -d "$SELF_DIR/cmd/rforge" ] && have go; then
-      # The published release can lag the capability gate the plugins require.
-      # A buildable checkout is a real fix, not a workaround: say so and build.
+  if ! verify_binary "$stage/$name"; then
+    if [ "$FROM_SOURCE" = 0 ] && [ -n "$SELF_DIR" ] && [ -d "$SELF_DIR/cmd/rforge" ] && have go; then
       warn "release binary does not satisfy the capability gate; building this checkout instead"
-      # The release failure no longer describes what will be installed.
       DETAIL=""
-      build_checkout "$dir" "$name" || return 1
-      if ! verify_binary "$dir/$name"; then
-        return 1
-      fi
+      build_checkout "$stage" "$name" || return 1
+      verify_binary "$stage/$name" || return 1
     else
-      warn "this checkout builds an engine that satisfies the gate: run 'make install'"
       return 1
     fi
   fi
   if [ "$DRY_RUN" = 0 ]; then
-    detail "$("$dir/$name" version 2>/dev/null | head -n1) at $dir/$name"
+    if [ -x "$target" ] && cmp -s "$stage/$name" "$target"; then
+      COMPONENT_STATUS=current
+    else
+      mv "$stage/$name" "$target" || { detail "cannot install into $dir"; return 1; }
+    fi
+    detail "$("$target" version 2>/dev/null | head -n1) at $target"
+  else
+    detail "$VERSION at $target"
   fi
   path_check "$dir"
-  return 0
 }
 
 # --- skills ---------------------------------------------------------------------
@@ -738,59 +743,47 @@ skill_source_dir() {
   fi
 }
 
-# install_one_skill <name> <target-root>; prints current/installed and returns 0.
 install_one_skill() {
-  local name="$1" root="$2" src dst
+  local name="$1" root="$2" src dst backup
   src=$(skill_source_dir "$name")
   dst="$root/$name"
 
-  if [ "$DRY_RUN" = 1 ]; then
-    if [ -n "$src" ]; then
-      run cp -R "$src/." "$dst/"
-    else
+  if [ -z "$src" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      COMPONENT_STATUS=installed
       run download "$RAW_BASE/$(fetch_ref)/adapters/skills/$name/SKILL.md" "$dst/SKILL.md"
+      return
     fi
+    if [ -z "$SKILL_TMP" ]; then
+      SKILL_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rforge-skills.XXXXXX") || return 1
+    fi
+    src="$SKILL_TMP/$name"
+    mkdir -p "$src" || return 1
+    run download "$RAW_BASE/$(fetch_ref)/adapters/skills/$name/SKILL.md" "$src/SKILL.md" ||
+      { detail "could not download the $name skill"; return 1; }
+    if [ -f "$dst/SKILL.md" ] && cmp -s "$src/SKILL.md" "$dst/SKILL.md"; then return 0; fi
+  elif [ -d "$dst" ] && diff -r -q "$src" "$dst" >/dev/null 2>&1; then
     return 0
   fi
 
-  if [ -n "$src" ]; then
-    if [ -d "$dst" ] && diff -r -q "$src" "$dst" >/dev/null 2>&1; then
-      detail "current: $name"
-      return 0
-    fi
-    if [ -e "$dst" ] || [ -L "$dst" ]; then
-      local backup; backup=$(set_aside "$dst")
-      detail "replaced $name (old copy kept at $(basename "$backup"))"
-    fi
-    mkdir -p "$dst"
-    cp -R "$src/." "$dst/"
-    return 0
+  COMPONENT_STATUS=installed
+  if [ "$DRY_RUN" = 1 ]; then run cp -R "$src/." "$dst/"; return; fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    backup=$(set_aside "$dst") || return 1
+    detail "replaced $name (old copy kept at $(basename "$backup"))"
   fi
-
-  mkdir -p "$dst"
-  local fetched="$dst/.SKILL.md.fetch"
-  if ! download "$RAW_BASE/$(fetch_ref)/adapters/skills/$name/SKILL.md" "$fetched"; then
-    rm -f "$fetched"
-    detail "could not download the $name skill"
-    return 1
-  fi
-  if [ -f "$dst/SKILL.md" ] && cmp -s "$fetched" "$dst/SKILL.md"; then
-    rm -f "$fetched"
-    detail "current: $name"
-    return 0
-  fi
-  mv "$fetched" "$dst/SKILL.md"
-  return 0
+  mkdir -p "$dst" && run cp -R "$src/." "$dst/"
 }
 
 quarantine_skill() {
   local path="$1" backup
   if [ ! -e "$path" ] && [ ! -L "$path" ]; then return 0; fi
+  COMPONENT_STATUS=installed
   if [ "$DRY_RUN" = 1 ]; then
     run mv "$path" "$path.bak"
     return 0
   fi
-  backup=$(set_aside "$path")
+  backup=$(set_aside "$path") || return 1
   detail "moved legacy skill $(basename "$(dirname "$path")")/$(basename "$path") to $(basename "$backup")"
 }
 
@@ -800,17 +793,16 @@ quarantine_legacy_skills() {
   local root="$1" skill
   [ -d "$root" ] || return 0
   for skill in $PUBLIC_SKILLS; do
-    quarantine_skill "$root/$skill"
+    quarantine_skill "$root/$skill" || return 1
   done
 }
 
 install_skills() {
   local root="$HOME/.agents/skills" skill failed=0
-  COMPONENT_STATUS="installed"
 
   # Pi discovers ~/.agents/skills as well as its own package, so a generic copy
   # next to the Pi package registers every skill twice.
-  if component_installed pi || component_installed pi-bolt; then
+  if ! component_installed skills && { component_installed pi || component_installed pi-bolt; }; then
     COMPONENT_STATUS="skipped"
     detail "the Pi package already provides the public skills at user scope"
     return 0
@@ -820,8 +812,8 @@ install_skills() {
     COMPONENT_STATUS="skipped"; detail "not installed"; return 0
   fi
 
-  step "Installing public agent skills into $root"
-  if [ "$DRY_RUN" = 0 ]; then mkdir -p "$root"; fi
+  COMPONENT_STATUS=current
+  ensure_dir "$root" || return 1
   for skill in $PUBLIC_SKILLS; do
     install_one_skill "$skill" "$root" || failed=1
   done
@@ -829,64 +821,52 @@ install_skills() {
     detail "one or more public skills could not be installed"
     return 1
   fi
-  if [ "$DRY_RUN" = 0 ]; then
-    detail "$(printf '%s' "$PUBLIC_SKILLS" | wc -w | tr -d ' ') public skills at $root"
-  fi
+  detail "$(printf '%s' "$PUBLIC_SKILLS" | wc -w | tr -d ' ') public skills at $root"
   return 0
 }
 
-# --- Claude Code ----------------------------------------------------------------
+# --- Claude Code and Codex ------------------------------------------------------
 
-install_claude() {
-  COMPONENT_STATUS="installed"
-  if [ "$COMMAND" = "update" ] && ! claude_installed; then
-    COMPONENT_STATUS="skipped"; detail "not installed"; return 0
-  fi
-  step "Claude Code plugin"
-  if capture claude plugin marketplace list | grep -q 'research-forge'; then
-    run claude plugin marketplace update research-forge || return 1
+install_plugin() {
+  local host="$1" status marketplaces id=research-forge@research-forge root
+  if [ "$host" = codex ]; then root="${CODEX_HOME:-$HOME/.codex}"; else root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; fi
+  status=$(plugin_status "$host") || { detail "could not list $host plugins"; return 1; }
+  if [ "$status" = disabled ]; then
+    COMPONENT_STATUS=skipped; detail "$id disabled by user"; return 0
+  elif [ "$COMMAND" = install ] && [[ "$status" = installed* ]]; then
+    COMPONENT_STATUS=current
+  elif [ "$COMMAND" = update ] && [ "$status" = absent ]; then
+    COMPONENT_STATUS=skipped; detail "not installed"; return 0
   else
-    run claude plugin marketplace add "$REPO_SLUG" || return 1
+    marketplaces=$(probe "$host" plugin marketplace list) || { detail "could not list $host marketplaces"; return 1; }
+    if ! printf '%s\n' "$marketplaces" | grep -E '(^|[[:space:]])research-forge([[:space:]]|$)' >/dev/null; then
+      if [ "$host" = codex ]; then
+        run codex plugin marketplace add "$REPO_SLUG" --ref main || return 1
+      else
+        run claude plugin marketplace add "$REPO_SLUG" || return 1
+      fi
+    elif [ "$COMMAND" = update ]; then
+      if [ "$host" = codex ]; then
+        run codex plugin marketplace upgrade research-forge || return 1
+      else
+        run claude plugin marketplace update research-forge || return 1
+      fi
+    fi
+    if [ "$host" = codex ]; then
+      # Explicit upgrades refresh Codex's versioned plugin cache.
+      if [ "$COMMAND" = update ]; then run codex plugin remove "$id" || return 1; fi
+      run codex plugin add "$id" || return 1
+    else
+      run claude plugin "$COMMAND" "$id" || return 1
+    fi
+    if [ "$DRY_RUN" = 0 ]; then
+      if ! status=$(plugin_status "$host") || [[ "$status" != installed* ]]; then
+        detail "$host does not list $id as enabled after $COMMAND"; return 1
+      fi
+    fi
   fi
-  if [ "$COMMAND" = "update" ]; then
-    run claude plugin update research-forge@research-forge || return 1
-  else
-    run claude plugin install research-forge@research-forge || return 1
-  fi
-  if [ "$DRY_RUN" = 0 ] && ! claude_installed; then
-    detail "claude does not list research-forge after install"
-    return 1
-  fi
-  quarantine_legacy_skills "$HOME/.claude/skills"
-  detail "research-forge@research-forge"
-  return 0
-}
-
-# --- Codex ----------------------------------------------------------------------
-
-install_codex() {
-  COMPONENT_STATUS="installed"
-  if [ "$COMMAND" = "update" ] && ! codex_installed; then
-    COMPONENT_STATUS="skipped"; detail "not installed"; return 0
-  fi
-  step "Codex plugin"
-  if capture codex plugin marketplace list | grep -q 'research-forge'; then
-    run codex plugin marketplace upgrade research-forge || return 1
-  else
-    run codex plugin marketplace add "$REPO_SLUG" --ref main || return 1
-  fi
-  if [ "$COMMAND" = "update" ]; then
-    # Codex caches a plugin by version, so drop the cached copy before re-adding.
-    run codex plugin remove research-forge@research-forge || true
-  fi
-  run codex plugin add research-forge@research-forge || return 1
-  if [ "$DRY_RUN" = 0 ] && ! codex_installed; then
-    detail "codex does not list research-forge after install"
-    return 1
-  fi
-  quarantine_legacy_skills "$HOME/.codex/skills"
-  detail "research-forge@research-forge"
-  return 0
+  if [[ "$status" = installed* ]]; then detail "$id${status#installed}"; else detail "$id"; fi
+  quarantine_legacy_skills "$root/skills"
 }
 
 # --- Pi and Pi-Bolt -------------------------------------------------------------
@@ -896,48 +876,32 @@ PI_MANAGED_DIR=""
 
 install_pi() {
   local client="$1" package_dir=""
-  if [ "$COMMAND" = "update" ] || [ "$DRY_RUN" = 1 ] || [ -n "$PI_MANAGED_BY" ]; then
-    package_dir=$(pi_package_dir "$client") || package_dir=""
+  if ! package_dir=$(pi_package_dir "$client"); then
+    detail "$client does not list user packages"; return 1
   fi
-  if [ "$COMMAND" = "update" ] && [ -z "$package_dir" ]; then
-    COMPONENT_STATUS="skipped"; detail "not installed"; return 0
+  if [ "$COMMAND" = update ] && [ -z "$package_dir" ]; then
+    COMPONENT_STATUS=skipped; detail "not installed"; return 0
   fi
-  # Both CLIs normally share a user package store. Compare the listed paths
-  # so two independently configured stores still receive updates.
   if [ -n "$PI_MANAGED_BY" ] && [ "$package_dir" = "$PI_MANAGED_DIR" ]; then
-    COMPONENT_STATUS="skipped"; detail "shared package managed by $PI_MANAGED_BY"; return 0
+    COMPONENT_STATUS=skipped; detail "shared package managed by $PI_MANAGED_BY"; return 0
   fi
-  run "$client" "$COMMAND" "$PI_SOURCE" || return 1
-  if [ "$DRY_RUN" = 0 ] && ! package_dir=$(pi_package_dir "$client"); then
-    detail "$client does not list $PI_SOURCE after $COMMAND"
-    return 1
+  if [ "$COMMAND" = install ] && [ -n "$package_dir" ]; then
+    COMPONENT_STATUS=current
+  else
+    run "$client" "$COMMAND" "$PI_SOURCE" || return 1
+    if [ "$DRY_RUN" = 0 ] && { ! package_dir=$(pi_package_dir "$client") || [ -z "$package_dir" ]; }; then
+      detail "$client does not list $PI_SOURCE after $COMMAND"
+      return 1
+    fi
   fi
   PI_MANAGED_BY="$client"
   PI_MANAGED_DIR="$package_dir"
-  quarantine_legacy_skills "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills"
+  quarantine_legacy_skills "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills" || return 1
   detail "$PI_SOURCE"
   return 0
 }
 
 # --- Hermes ---------------------------------------------------------------------
-
-# Preserve native failure status in quiet mode as well, without changing the
-# other hosts' command handling.
-hermes_run() {
-  if [ "$QUIET" != 1 ] || [ "$DRY_RUN" = 1 ]; then
-    run "${HERMES_ARGV[@]}"
-    return $?
-  fi
-  if [ "$VERBOSE" = 1 ]; then
-    printf '  %s$ %s%s\n' "$DIM" "$(quote_args "${HERMES_ARGV[@]}")" "$RESET"
-  fi
-  local status=0
-  "${HERMES_ARGV[@]}" >>"$LOG_FILE" 2>&1 || status=$?
-  [ "$status" = 0 ] && return 0
-  err "command failed: $(quote_args "${HERMES_ARGV[@]}")"
-  tail -n 5 "$LOG_FILE" >&2 || true
-  return "$status"
-}
 
 validate_hermes_profiles() {
   local profile
@@ -955,7 +919,7 @@ install_hermes() {
   local profile status any=0 i=0
   local states=()
   COMPONENT_STATUS="installed"
-  step "Hermes native plugin"
+  local changed=0
   if ! validate_hermes_profiles; then return 1; fi
 
   # Probe every target before changing any of them. A failed list is not absence.
@@ -978,7 +942,7 @@ install_hermes() {
     if [ "$COMMAND" = "update" ]; then
       # Native update owns pin policy; never unpin or reinstall on refusal.
       hermes_argv "$profile" plugins update research-forge
-      hermes_run || return 1
+      run "${HERMES_ARGV[@]}" || return 1
     elif [ "$status" = "enabled" ]; then
       detail "already enabled in profile $(hermes_profile_label "$profile"); keeping existing source/revision"
       continue
@@ -986,11 +950,12 @@ install_hermes() {
       if [ "$status" = "absent" ]; then
         # Scan only the passive plugin subdirectory, without dependency installs.
         hermes_argv "$profile" plugins install "$PLUGIN_URL/tree/main/hermes-plugin" --no-deps
-        hermes_run || return 1
+        run "${HERMES_ARGV[@]}" || return 1
       fi
       hermes_argv "$profile" plugins enable research-forge
-      hermes_run || return 1
+      run "${HERMES_ARGV[@]}" || return 1
     fi
+    changed=1
     if [ "$DRY_RUN" = 0 ]; then
       if ! status=$(hermes_plugin_status "$profile"); then
         detail "could not verify Hermes plugins in profile $(hermes_profile_label "$profile")"
@@ -1003,10 +968,8 @@ install_hermes() {
     fi
   done < <(selected_hermes_profiles)
 
-  if [ "$any" = 0 ]; then
-    COMPONENT_STATUS="skipped"
-    return 0
-  fi
+  if [ "$any" = 0 ]; then COMPONENT_STATUS=skipped; return 0; fi
+  if [ "$changed" = 0 ]; then COMPONENT_STATUS=current; return 0; fi
   detail "research-forge in profile(s): $(selected_hermes_profiles | while read -r p; do hermes_profile_label "$p"; done | tr '\n' ' ' | sed 's/ $//')"
   return 0
 }
@@ -1034,10 +997,18 @@ run_component() {
   fi
 
   local installer="install_$key"
-  if [ "$key" = pi-bolt ]; then installer=install_pi; fi
+  case "$key" in
+    pi-bolt) installer=install_pi ;;
+    claude|codex) installer=install_plugin ;;
+    hermes)
+      if ! hermes_runnable && ! selected_explicitly hermes && [ "$HERMES_PROFILES_GIVEN" = 0 ]; then
+        record hermes skipped "cannot run $(command -v hermes) (check the launcher)"
+        return 0
+      fi ;;
+  esac
   if "$installer" "$need"; then
-    if [ "$DRY_RUN" = 1 ] && [ "$COMPONENT_STATUS" != skipped ]; then
-      record "$key" planned "${DETAIL:-planned}"
+    if [ "$DRY_RUN" = 1 ] && [ "$COMPONENT_STATUS" = installed ]; then
+      record "$key" planned "${DETAIL:-$COMMAND}"
     else
       record "$key" "$COMPONENT_STATUS" "$DETAIL"
     fi
@@ -1063,6 +1034,7 @@ menu_key_for_number() {
 
 menu_choose() {
   local chosen="$1" answer part key i mark
+  local parts=()
   while :; do
     say ""
     say "ResearchForge installer — choose components:"
@@ -1081,14 +1053,14 @@ menu_choose() {
     else
       if ! read -r answer < /dev/tty; then return 1; fi
     fi
-    answer=$(printf '%s' "$answer" | tr -d '[:space:]')
     case "$answer" in
       "") MENU_CHOSEN="$chosen"; return 0 ;;
       q|Q) return 1 ;;
       a|A) chosen="$COMPONENT_KEYS"; continue ;;
       n|N) chosen=""; continue ;;
     esac
-    for part in $(printf '%s' "$answer" | tr ',' ' '); do
+    read -r -a parts <<< "${answer//,/ }"
+    for part in "${parts[@]}"; do
       case "$part" in
         ''|*[!0-9]*) continue ;;
       esac
@@ -1109,9 +1081,9 @@ print_list() {
   local key
   heading "ResearchForge components"
   for key in $COMPONENT_KEYS; do
-    printf '  %-8s %-14s %s\n' "$key" "$(component_availability "$key")" "$(component_label "$key")"
+    printf '  %-8s %-22s %s\n' "$key" "$(component_availability "$key")" "$(component_label "$key")"
   done
-  if have hermes; then
+  if hermes_runnable; then
     printf '\n  Hermes profiles: %s\n' "$(hermes_profile_names | tr '\n' ' ' | sed 's/ $//')"
   fi
   printf '\n  Profiles: cli=binary | skills=skills,%s | mcp=binary,%s | all=everything\n' "$HOST_LIST" "$HOST_LIST"
@@ -1122,13 +1094,16 @@ print_list() {
 # --- summary --------------------------------------------------------------------
 
 print_summary() {
-  local key status text installed=0 planned=0 skipped=0 failed=0
+  local key status text installed=0 planned=0 skipped=0 failed=0 current=0 suffix=""
   heading "Summary"
   while IFS=$'\t' read -r key status text; do
     [ -n "$key" ] || continue
     printf '  %-8s %-9s %s\n' "$key" "$status" "$text"
     case "$status" in
-      installed) installed=$((installed + 1)) ;;
+      installed)
+        installed=$((installed + 1))
+        if [ "$key" != binary ]; then RESTART=1; fi ;;
+      current) current=$((current + 1)) ;;
       planned) planned=$((planned + 1)) ;;
       skipped) skipped=$((skipped + 1)) ;;
       failed) failed=$((failed + 1)) ;;
@@ -1137,10 +1112,12 @@ print_summary() {
 $RESULTS
 EOF
   printf '\n'
+  if [ "$current" -gt 0 ]; then suffix=", $current current"; fi
+  CHANGES=$installed
   if [ "$DRY_RUN" = 1 ]; then
-    say "$planned planned, $skipped skipped, $failed failed — nothing was changed"
+    say "$planned planned$suffix, $skipped skipped, $failed failed — nothing was changed"
   else
-    say "$installed installed, $skipped skipped, $failed failed"
+    say "$installed installed$suffix, $skipped skipped, $failed failed"
   fi
   [ "$failed" = 0 ] || return 1
   return 0
@@ -1153,13 +1130,13 @@ if [ "$SHOW_LIST" = 1 ]; then
   exit 0
 fi
 
-heading "ResearchForge"
-if [ "$DRY_RUN" = 1 ]; then
-  say "Unified installer — engine, public skills and native agent integrations (dry-run: nothing is changed)."
-else
-  say "Unified installer — engine, public skills and native agent integrations."
+if [ "$QUIET" = 0 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    heading "ResearchForge $COMMAND (dry-run)"
+  else
+    heading "ResearchForge $COMMAND"
+  fi
 fi
-say "User scope only: nothing is installed system-wide and sudo is never needed."
 
 KEYS=$(selected_keys)
 
@@ -1180,40 +1157,30 @@ if [ -z "$KEYS" ]; then
   die "no components selected (see --list)"
 fi
 
-if [ "$QUIET" = 1 ] && [ "$DRY_RUN" = 0 ]; then
+if [ "$VERBOSE" = 0 ] && [ "$DRY_RUN" = 0 ]; then
   LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/rforge-install.XXXXXX")
 fi
 
 TOTAL=0
 for key in $KEYS; do TOTAL=$((TOTAL + 1)); done
-say ""
-say "Selected: $(printf '%s' "$KEYS" | tr ' ' ',')"
+if [ "$VERBOSE" = 1 ]; then say "Selected: $KEYS"; fi
 
 INDEX=0
 FAILED=0
 for key in $KEYS; do
   INDEX=$((INDEX + 1))
-  heading "[$INDEX/$TOTAL] $(component_label "$key")"
+  if [ "$QUIET" = 0 ]; then say "[$INDEX/$TOTAL] Checking $(component_label "$key")"; fi
   if ! run_component "$key"; then FAILED=1; fi
 done
 
+CHANGES=0
+RESTART=0
 if ! print_summary; then exit 1; fi
 if [ "$FAILED" = 1 ]; then exit 1; fi
 
-if [ "$DRY_RUN" = 0 ]; then
-  case " $KEYS " in
-    *" claude "*|*" codex "*|*" pi "*|*" pi-bolt "*|*" hermes "*)
-      say ""
-      say "Open a new host session to discover the installed skills." ;;
-  esac
-fi
-
-if [ "$DRY_RUN" = 0 ] && [ "$COMMAND" = "install" ]; then
-  heading "Next steps"
-  say "  Create a project"
-  hint "rforge project create ./my-review --title \"My systematic review\""
-  say "  Search and import papers"
-  hint "rforge search batch --out ./research/my-topic --query \"...\" --sources openalex,arxiv"
-  say "  Guided review package workflow"
-  hint "rforge forge init --project ./my-review --question \"...\""
+if [ "$QUIET" = 0 ] && [ "$DRY_RUN" = 0 ]; then
+  if [ "$RESTART" = 1 ]; then say "Open a new host session to discover the installed skills."; fi
+  if [ "$CHANGES" = 0 ] && [ "$COMMAND" = install ]; then
+    say "No changes. Use ./install.sh update to refresh installed components."
+  fi
 fi
