@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/core"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/fields"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
@@ -193,20 +194,26 @@ func sourceRecordFromCrossrefWork(work crossrefWork) core.SourceRecord {
 func crossrefPublicationDates(work crossrefWork) string {
 	dates := []string{}
 	for _, d := range []crossrefDateParts{work.PublishedOnline, work.PublishedPrint, work.Issued} {
-		if len(d.DateParts) == 0 || len(d.DateParts[0]) == 0 {
-			continue
+		if s := d.dateString(); s != "" {
+			dates = append(dates, s)
 		}
-		parts := d.DateParts[0]
-		s := fmt.Sprintf("%04d", parts[0])
-		if len(parts) > 1 {
-			s += fmt.Sprintf("-%02d", parts[1])
-		}
-		if len(parts) > 2 {
-			s += fmt.Sprintf("-%02d", parts[2])
-		}
-		dates = append(dates, s)
 	}
 	return strings.Join(dates, ";")
+}
+
+func (d crossrefDateParts) dateString() string {
+	if len(d.DateParts) == 0 || len(d.DateParts[0]) == 0 {
+		return ""
+	}
+	parts := d.DateParts[0]
+	s := fmt.Sprintf("%04d", parts[0])
+	if len(parts) > 1 {
+		s += fmt.Sprintf("-%02d", parts[1])
+	}
+	if len(parts) > 2 {
+		s += fmt.Sprintf("-%02d", parts[2])
+	}
+	return s
 }
 
 func firstCrossrefLicenseURL(licenses []crossrefLicense) string {
@@ -358,4 +365,56 @@ func dateYear(s string) string {
 
 func stripSimpleJATS(value string) string {
 	return fields.CompactSpace(fields.HTMLTagRe.ReplaceAllString(value, " "))
+}
+
+type crossrefUpdate struct {
+	DOI     string            `json:"DOI"`
+	Type    string            `json:"type"`
+	Source  string            `json:"source"`
+	Updated crossrefDateParts `json:"updated"`
+}
+
+// PublicationNotices resolves only the requested work, never the related DOIs.
+func (c CrossrefConnector) PublicationNotices(ctx context.Context, doi string) ([]library.PublicationNotice, error) {
+	doi = library.NoticeDOI(doi)
+	if doi == "" {
+		return nil, fmt.Errorf("invalid Crossref DOI")
+	}
+	body, err := c.http.Get(ctx, "/works/"+doi, nil)
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Message struct {
+			DOI       string           `json:"DOI"`
+			UpdatedBy []crossrefUpdate `json:"updated-by"`
+			UpdateTo  []crossrefUpdate `json:"update-to"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	work := payload.Message
+	if work.DOI != "" && library.NoticeDOI(work.DOI) != doi {
+		return nil, fmt.Errorf("Crossref returned a different DOI")
+	}
+	digest := library.NoticeDigest(body)
+	var notices []library.PublicationNotice
+	add := func(u crossrefUpdate, original, notice string) {
+		source := "crossref"
+		if u.Source != "" {
+			source += ":" + u.Source
+		}
+		notices = append(notices, library.PublicationNotice{
+			OriginalDOI: original, NoticeID: notice, Type: u.Type,
+			Date: u.Updated.dateString(), Source: source, EvidenceDigest: digest,
+		})
+	}
+	for _, u := range work.UpdatedBy {
+		add(u, work.DOI, u.DOI)
+	}
+	for _, u := range work.UpdateTo {
+		add(u, u.DOI, work.DOI)
+	}
+	return notices, nil
 }
