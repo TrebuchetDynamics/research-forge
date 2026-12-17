@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,8 +26,127 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/parsing"
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/retrieval"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestWigoloMCP(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	project := filepath.Join(t.TempDir(), "untouched")
+	t.Setenv("RFORGE_WIGOLO_TOKEN", "")
+	t.Setenv("RFORGE_WIGOLO_URL", "")
+	session, stop := startServer(t, ctx, project)
+	check := func(args map[string]any, code string) []byte {
+		t.Helper()
+		result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "web_search", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(result.StructuredContent)
+		if err != nil || len(result.Content) != 1 || result.IsError != (code != "") {
+			t.Fatalf("%s: %+v %v", data, result, err)
+		}
+		equalJSON(t, data, []byte(result.Content[0].(*sdk.TextContent).Text))
+		var envelope struct {
+			OK    bool
+			Error struct{ Code string }
+		}
+		if json.Unmarshal(data, &envelope) != nil || envelope.OK != (code == "") || envelope.Error.Code != code {
+			t.Fatalf("want code %q, got %s", code, data)
+		}
+		return data
+	}
+	if got := check(map[string]any{"query": "atlas"}, "wigolo_unavailable"); !bytes.Contains(got, []byte("RFORGE_WIGOLO_URL")) {
+		t.Fatalf("missing recovery: %s", got)
+	}
+	stop()
+	hits := []sources.WebHit{{Title: "Tidal atlas", URL: "https://atlas.test/tides"}}
+	replies := map[string]sources.WebResponse{
+		"ok":      {Status: "ok", Results: hits, EnginesUsed: []string{"shore"}},
+		"partial": {Status: "partial", Reason: "some_engines_failed", Results: hits},
+		"empty":   {Status: "empty", Reason: "no_results", Results: []sources.WebHit{}},
+		"failed":  {Status: "failed", Reason: "all_engines_failed"},
+	}
+	var calls atomic.Int32
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body struct {
+			Query, Category string
+			Limit           int `json:"max_results"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body.Category != "general" {
+			t.Errorf("bad request: %+v", body)
+		}
+		if body.Query == "cancel" {
+			close(started)
+			select {
+			case <-r.Context().Done():
+				close(cancelled)
+			case <-ctx.Done():
+			}
+			return
+		}
+		if body.Limit != map[string]int{"ok": 5, "partial": 20, "empty": 1, "failed": 5}[body.Query] {
+			t.Errorf("wrong limit: %+v", body)
+		}
+		json.NewEncoder(w).Encode(replies[body.Query])
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_WIGOLO_URL", server.URL)
+	session, stop = startServer(t, ctx, project)
+	defer stop()
+	if _, err := session.ListTools(ctx, nil); err != nil || calls.Load() != 0 {
+		t.Fatalf("discovery: %v, calls=%d", err, calls.Load())
+	}
+	for _, args := range []map[string]any{{"query": " "}, {"query": "atlas", "limit": 0}, {"query": "atlas", "limit": 21}} {
+		check(args, "wigolo_invalid_input")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("invalid input reached provider")
+	}
+	for _, tc := range []struct {
+		status string
+		limit  int
+	}{{"ok", 5}, {"partial", 20}, {"empty", 1}} {
+		args := map[string]any{"query": tc.status}
+		if tc.limit != 5 {
+			args["limit"] = tc.limit
+		}
+		want, err := json.Marshal(map[string]any{"ok": true, "data": research.WebSearchResult{Provider: "wigolo", Query: tc.status, Limit: tc.limit, WebResponse: replies[tc.status]}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		equalJSON(t, check(args, ""), want)
+	}
+	toolCtx, abort := context.WithCancel(ctx)
+	defer abort()
+	done := make(chan error, 1)
+	go func() {
+		_, err := session.CallTool(toolCtx, &sdk.CallToolParams{Name: "web_search", Arguments: map[string]any{"query": "cancel"}})
+		done <- err
+	}()
+	select {
+	case <-started:
+		abort()
+	case <-ctx.Done():
+		t.Fatal("request not started")
+	}
+	select {
+	case <-cancelled:
+	case <-ctx.Done():
+		t.Fatal("provider not cancelled")
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancel: %v", err)
+	}
+	check(map[string]any{"query": "failed"}, "wigolo_engine_failed")
+	stop()
+	if _, err := os.Stat(project); !os.IsNotExist(err) {
+		t.Fatalf("project touched: %v", err)
+	}
+}
 
 // A wrong tool mapping, lost argument or alternate result shape must break parity.
 func TestToolCLIParity(t *testing.T) {
@@ -55,7 +176,7 @@ func TestToolCLIParity(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	if !reflect.DeepEqual(names, []string{"claim_check", "compare", "evidence_retrieve", "job_status", "research_status", "search", "source_get"}) {
+	if !reflect.DeepEqual(names, []string{"claim_check", "compare", "evidence_retrieve", "job_status", "research_status", "search", "source_get", "web_search"}) {
 		t.Fatalf("tools: %v", names)
 	}
 	if requests.Load() != 0 {

@@ -16,6 +16,7 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/mcp"
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -33,6 +34,9 @@ func executeMCP(args []string, stdin io.Reader, stdout, stderr io.Writer, opts g
 		Project:       opts.Project,
 		Build:         research.BuildInfo{Version: Version, Commit: Commit, Date: Date},
 		OpenRetrieval: openRetrievalBackend,
+		WebSearch: func(ctx context.Context, q sources.WebQuery) (research.WebSearchResult, error) {
+			return research.NewWebService().WebSearch(ctx, q)
+		},
 		PrepareSearch: func(dir string, input search.BatchJobInput) (search.BatchJobInput, error) {
 			input.Queries = uniqueNonEmptyStrings(input.Queries)
 			input.Sources = splitSearchBatchList(strings.Join(input.Sources, ","))
