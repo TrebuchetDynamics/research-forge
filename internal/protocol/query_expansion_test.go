@@ -69,3 +69,48 @@ func TestQueryExpansionRejectsUnsupportedSuggestion(t *testing.T) {
 		t.Fatalf("expected missing source text link rejection")
 	}
 }
+
+func TestExpansionGatesAndHistory(t *testing.T) {
+	p, _ := CompileSourcePlanFromQuestion(QuestionInput{Question: "Rain?"})
+	a := QueryExpansionSuggestion{ID: "a", SuggestedTerm: "storm", SourceTextLinks: []SourceTextLink{{ID: "p", Text: "storm"}}}
+	if _, err := ApplyApprovedQueryExpansions(p, []QueryExpansionSuggestion{a}); err == nil {
+		t.Fatal("missing approval")
+	}
+	a.ReviewerApproved = true
+	b := QueryExpansionSuggestion{ID: "b", SuggestedTerm: "deluge", ReviewerApproved: true, SourceTextLinks: []SourceTextLink{{ID: "q", Text: "deluge"}}}
+	updated, err := ApplyApprovedQueryExpansions(p, []QueryExpansionSuggestion{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.MustSource("unpaywall").Query != p.MustSource("unpaywall").Query || updated.QueryExpansionProvenance[1].SuggestionID != "b" || updated.QueryExpansionProvenance[1].SourceTextID != "q" {
+		t.Fatal(updated)
+	}
+}
+
+func TestSeedDocumentFrequency(t *testing.T) {
+	seeds := []SourceTextLink{
+		{ID: "p1", PaperID: "one", PassageRef: "abstract", Text: "alpha bravo charlie delta echo foxtrot rainfall"},
+		{ID: "p2", PaperID: "one", PassageRef: "body", Text: "alpha rainfall"},
+		{ID: "p3", PaperID: "two", PassageRef: "title", Text: "Rainfall, rainfall"},
+	}
+	got, err := DraftQueryExpansionSuggestions(QueryExpansionInput{Question: "Question?", SourceTexts: seeds})
+	if err != nil || len(got) != 1 || got[0].SuggestedTerm != "rainfall" || got[0].Assistant != "heuristic" || got[0].DocumentCount != 2 || len(got[0].SourceTextLinks) != 3 || got[0].ReviewerApproved {
+		t.Fatalf("%+v %v", got, err)
+	}
+	single, err := DraftQueryExpansionSuggestions(QueryExpansionInput{Question: "Question?", SourceTexts: seeds[2:]})
+	if err != nil || len(single) != 1 || single[0].SuggestedTerm != "rainfall" || single[0].ExtractionMethod != "keyword-frequency" {
+		t.Fatalf("%+v %v", single, err)
+	}
+}
+
+func TestOverlappingExpansionTermsKeepProvenance(t *testing.T) {
+	p, _ := CompileSourcePlanFromQuestion(QuestionInput{Question: "Weather?"})
+	var approved []QueryExpansionSuggestion
+	for _, term := range []string{"rainfall", "rain"} {
+		approved = append(approved, QueryExpansionSuggestion{ID: term, SuggestedTerm: term, ReviewerApproved: true, SourceTextLinks: []SourceTextLink{{ID: term, Text: term}}})
+	}
+	got, err := ApplyApprovedQueryExpansions(p, approved)
+	if err != nil || len(got.QueryExpansionProvenance) < 2 || got.QueryExpansionProvenance[1].SuggestionID != "rain" {
+		t.Fatalf("missing separate provenance for rain: %v", err)
+	}
+}

@@ -128,7 +128,11 @@ func arxivSearchQuery(query core.SourceQuery) string {
 		parts = append(parts, "cat:"+category)
 	}
 	if terms != "" {
-		parts = append(parts, "all:"+terms)
+		// Grouped discovery plans already qualify each operand.
+		if !strings.HasPrefix(terms, `(all:"`) {
+			terms = "all:" + terms
+		}
+		parts = append(parts, terms)
 	}
 	if len(parts) == 0 {
 		return "all:"
