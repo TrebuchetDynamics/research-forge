@@ -19,7 +19,7 @@ import (
 )
 
 func TestDiscoveryRound(t *testing.T) {
-	for _, name := range []string{"primary", "boundary", "recovery", "interrupted", "depth"} {
+	for _, name := range []string{"primary", "boundary", "recovery", "interrupted", "missing-counter", "depth"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			out := filepath.Join(dir, "run")
@@ -69,7 +69,7 @@ func TestDiscoveryRound(t *testing.T) {
 				if err := readJSONFile(filepath.Join(out, "manifest.json"), &state); err != nil || state.Used != want {
 					t.Errorf("not reserved: %+v %v", state, err)
 				}
-				if name == "interrupted" && n == 3 {
+				if name == "interrupted" && n == 3 || name == "missing-counter" && n == 1 {
 					cancel()
 					return
 				}
@@ -103,7 +103,7 @@ func TestDiscoveryRound(t *testing.T) {
 			if name == "boundary" {
 				cap = "4"
 			}
-			if name == "depth" {
+			if name == "depth" || name == "missing-counter" {
 				cap = "1"
 			}
 			args := []string{"--json", "search", "discover", "--plan", path, "--out", out, "--seeds", "S1", "--texts", texts, "--max-requests", cap}
@@ -156,11 +156,24 @@ func TestDiscoveryRound(t *testing.T) {
 				}
 				return
 			}
-			if name == "interrupted" {
+			if name == "interrupted" || name == "missing-counter" {
 				var buf bytes.Buffer
 				code := executeDiscovery(ctx, args[3:], &buf, &buf, globalOptions{JSON: true})
 				if code != 130 || !strings.Contains(buf.String(), `"stop_reason":"interrupted"`) {
 					t.Fatal(code, buf.String())
+				}
+				if name == "missing-counter" {
+					manifest := filepath.Join(out, "manifest.json")
+					var fields map[string]json.RawMessage
+					if err := readJSONFile(manifest, &fields); err != nil {
+						t.Fatal(err)
+					}
+					delete(fields, "requests_used")
+					save(manifest, fields)
+					if got := run(false, "--resume"); !strings.Contains(got, "checkpoint does not match") || history() != "dry" {
+						t.Fatal(got, history())
+					}
+					return
 				}
 				if got := run(true, "--resume"); !strings.Contains(got, `"requests_used":5`) || history() != "dry,rain,/graph/v1/paper/S1/references,/graph/v1/paper/S1/references,/graph/v1/paper/S1/citations" {
 					t.Fatal(got, history())

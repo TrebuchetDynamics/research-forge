@@ -205,6 +205,8 @@ func executeDiscovery(ctx context.Context, args []string, stdout, stderr io.Writ
 	defer lease.Close()
 	if *resume {
 		var prior discoveryManifest
+		// Zero is valid for cancellation before dispatch; missing or null is not.
+		prior.RequestsUsed = -1
 		if err := readJSONFile(filepath.Join(*out, "manifest.json"), &prior); err != nil {
 			return invalid(err.Error())
 		}
