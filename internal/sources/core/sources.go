@@ -52,6 +52,7 @@ type SourceRecord struct {
 
 // SourceResponse is the normalized response from a SourceConnector.
 type SourceResponse struct {
+	Wigolo         *WigoloDiagnostics `json:",omitempty"`
 	Records        []SourceRecord
 	RawRef         string
 	NextPageCursor string

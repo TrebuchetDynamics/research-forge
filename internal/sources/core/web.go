@@ -42,3 +42,11 @@ type WebResponse struct {
 }
 
 var ErrMalformedWebResponse = errors.New("malformed Wigolo search response")
+
+// WigoloDiagnostics describes the web search even when no hit identifies a paper.
+type WigoloDiagnostics struct {
+	Status         string
+	Reason         string
+	EffectiveLimit int
+	Discarded      int
+}

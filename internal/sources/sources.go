@@ -222,3 +222,8 @@ type WebResponse = core.WebResponse
 
 var NewWigoloFromEnv = adapters.NewWigoloFromEnv
 var ErrMalformedWebResponse = core.ErrMalformedWebResponse
+
+type WigoloDiagnostics = core.WigoloDiagnostics
+type WigoloPaperConnector = adapters.WigoloPaperConnector
+
+var NewWigoloPaperConnector = adapters.NewWigoloPaperConnector
