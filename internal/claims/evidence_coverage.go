@@ -85,11 +85,7 @@ func coverage(records []Claim, input CheckInput, gaps map[*parsing.Passage]strin
 	rows := []CoverageRow{}
 	var excerpts []Excerpt
 	for _, record := range records {
-		data, _ := json.Marshal(struct {
-			Text     string              `json:"text"`
-			Evidence []EvidenceReference `json:"evidence"`
-		}{record.Text, record.Evidence})
-		base := CoverageRow{ClaimID: record.ID, ClaimDigest: fmt.Sprintf("sha256:%x", sha256.Sum256(data))}
+		base := CoverageRow{ClaimID: record.ID, ClaimDigest: record.Digest()}
 		if a := record.Facets.SemanticSupport; a != nil {
 			base.SemanticSupport = a.Assessment().State
 		}
@@ -148,4 +144,13 @@ func coverage(records []Claim, input CheckInput, gaps map[*parsing.Passage]strin
 		}
 	}
 	return rows, excerpts
+}
+
+// Digest binds the text and ordered evidence, independently of assessments.
+func (record Claim) Digest() string {
+	data, _ := json.Marshal(struct {
+		Text     string              `json:"text"`
+		Evidence []EvidenceReference `json:"evidence"`
+	}{record.Text, record.Evidence})
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(data))
 }

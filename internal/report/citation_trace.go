@@ -25,6 +25,7 @@ type CitationEvidenceTraceView struct {
 }
 
 type ClaimTraceView struct {
+	ClaimDigest           string                       `json:"claimDigest,omitempty"`
 	ClaimID               string                       `json:"claimId"`
 	PaperID               string                       `json:"paperId"`
 	ClaimText             string                       `json:"claimText"`

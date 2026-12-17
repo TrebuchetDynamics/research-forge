@@ -1387,7 +1387,7 @@ func executeArchive(args []string, stdout, stderr io.Writer, opts globalOptions)
 
 func executeReport(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 || opts.Project == "" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report <build|audit>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report <build|audit|trace|claim-panel|claim-manifest|final-export>")
 	}
 	proj, err := project.Inspect(opts.Project)
 	if err != nil {
@@ -1413,21 +1413,32 @@ func executeReport(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		fmt.Fprintf(stdout, "wrote claim traceability panel to %s\n", outPath)
 		return 0
+	case "claim-manifest":
+		return executeClaimManifest(args[1:], stdout, stderr, opts)
 	case "final-export":
-		inPath, panelPath, outPath, ok := parseReportFinalExport(args[1:])
+		inPath, panelPath, outPath, manifestPath, ok := parseReportFinalExport(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report final-export --in <report.md> --panel <panel.json> --out <final.md>")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report final-export --in <report.md> --panel <panel.json> --out <final.md> [--strict --manifest <manifest.json>]")
 		}
 		var panel report.ClaimTraceabilityPanel
 		if err := readJSONFile(panelPath, &panel); err != nil {
 			return writeError(stdout, stderr, opts, 1, "report_claim_panel_read_failed", err.Error())
 		}
-		if err := report.GuardFinalReportExport(panel); err != nil {
-			return writeError(stdout, stderr, opts, 1, "report_final_export_blocked", err.Error())
+		if manifestPath == "" {
+			if err := report.GuardFinalReportExport(panel); err != nil {
+				return writeError(stdout, stderr, opts, 1, "report_final_export_blocked", err.Error())
+			}
 		}
 		data, err := os.ReadFile(inPath)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "report_final_export_read_failed", err.Error())
+		}
+		coverage := ""
+		if manifestPath != "" {
+			coverage, err = strictExport(opts.Project, manifestPath, data, panel)
+			if err != nil {
+				return writeError(stdout, stderr, opts, 1, "report_final_export_blocked", err.Error())
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 			return writeError(stdout, stderr, opts, 1, "report_final_export_write_failed", err.Error())
@@ -1436,7 +1447,14 @@ func executeReport(args []string, stdout, stderr io.Writer, opts globalOptions) 
 			return writeError(stdout, stderr, opts, 1, "report_final_export_write_failed", err.Error())
 		}
 		if opts.JSON {
-			return writeJSON(stdout, 0, map[string]any{"path": outPath})
+			result := map[string]any{"path": outPath}
+			if coverage != "" {
+				result["coverage"] = coverage
+			}
+			return writeJSON(stdout, 0, result)
+		}
+		if coverage != "" {
+			fmt.Fprintf(stdout, "%s claims ready; ", coverage)
 		}
 		fmt.Fprintf(stdout, "wrote final report export to %s\n", outPath)
 		return 0
@@ -1514,7 +1532,7 @@ func executeReport(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		return 0
 	default:
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report <build|audit>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge report <build|audit|trace|claim-panel|claim-manifest|final-export>")
 	}
 }
 
@@ -1527,17 +1545,6 @@ func parseReportClaimPanel(args []string) (string, string, bool) {
 		values[args[i]] = args[i+1]
 	}
 	return values["--trace"], values["--out"], values["--trace"] != "" && values["--out"] != ""
-}
-
-func parseReportFinalExport(args []string) (string, string, string, bool) {
-	if len(args) != 6 {
-		return "", "", "", false
-	}
-	values := map[string]string{}
-	for i := 0; i < len(args); i += 2 {
-		values[args[i]] = args[i+1]
-	}
-	return values["--in"], values["--panel"], values["--out"], values["--in"] != "" && values["--panel"] != "" && values["--out"] != ""
 }
 
 func parseReportTrace(args []string) (string, string, string, bool) {
