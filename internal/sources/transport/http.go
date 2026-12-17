@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+type retryObserverKey struct{}
+
+// WithRetryObserver reports actual repeat HTTP attempts, not backoff waits.
+func WithRetryObserver(ctx context.Context, observe func()) context.Context {
+	return context.WithValue(ctx, retryObserverKey{}, observe)
+}
+
 // HTTPClientOptions configures a local-testable scholarly source HTTP client.
 type HTTPClientOptions struct {
 	BaseURL          string
@@ -128,6 +135,11 @@ func (c HTTPClient) do(ctx context.Context, method, path string, query map[strin
 		}
 		for k, v := range c.headers {
 			request.Header.Set(k, v)
+		}
+		if attempt > 0 {
+			if observe, ok := ctx.Value(retryObserverKey{}).(func()); ok {
+				observe()
+			}
 		}
 		response, e := c.client.Do(request)
 		if e != nil {
