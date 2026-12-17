@@ -4248,6 +4248,10 @@ func helpSections() []helpSection {
 					Description: "List all papers in the project library.",
 				},
 				{
+					Usage:       "rforge --project <path> library notices [--csv <path> | --doi <doi>]",
+					Description: "List notice history, import Retraction Watch CSV offline or check one DOI on Crossref.",
+				},
+				{
 					Usage:       "rforge duplicate report",
 					Description: "Report duplicate papers in the library.",
 				},

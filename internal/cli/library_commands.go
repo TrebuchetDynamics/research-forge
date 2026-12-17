@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -349,13 +350,16 @@ func executeIdentityReview(args []string, stdout, stderr io.Writer, opts globalO
 
 func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library <list|identity-resolve|reference-manager-matrix|jabref-quality|refresh-doi|import-crossref-refs>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library <list|notices|identity-resolve|reference-manager-matrix|jabref-quality|refresh-doi|import-crossref-refs>")
 	}
 	if args[0] == "identity-resolve" && len(args) > 1 {
 		return executeIdentityReview(args[1:], stdout, stderr, opts)
 	}
 	if opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for library commands")
+	}
+	if args[0] == "notices" {
+		return executePublicationNotices(args[1:], stdout, stderr, opts)
 	}
 	if args[0] == "patents" {
 		return executePatentList(args[1:], stdout, stderr, opts)
@@ -560,7 +564,7 @@ func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions)
 		fmt.Fprintf(stdout, "refreshed %d Crossref DOI records\n", result.Refreshed)
 		return 0
 	default:
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library <list|identity-resolve|reference-manager-matrix|refresh-doi|refresh-crossref|import-crossref-refs>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library <list|notices|identity-resolve|reference-manager-matrix|refresh-doi|refresh-crossref|import-crossref-refs>")
 	}
 }
 
@@ -843,4 +847,90 @@ func refreshLibraryPaperByDOI(papers []library.PaperRecord, refreshed library.Pa
 		}
 	}
 	return papers, false
+}
+
+func executePublicationNotices(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	if len(args) != 0 && (len(args) != 2 || args[1] == "" || (args[0] != "--csv" && args[0] != "--doi")) {
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library notices [--csv <path> | --doi <doi>]")
+	}
+	path := filepath.Join(opts.Project, "data", "publication-notices.jsonl")
+	var observations []library.PublicationNotice
+	review := []string{}
+	coverage := "unknown"
+	result := "unknown"
+	var checkErr error
+	var commit func() error
+	if len(args) > 0 {
+		inputs := map[string]any{"source": "retraction-watch"}
+		var rows []library.PublicationNotice
+		if args[0] == "--csv" {
+			rows, checkErr = library.ReadRetractionWatch(args[1])
+		} else {
+			doi := library.NoticeDOI(args[1])
+			if doi == "" {
+				return writeError(stdout, stderr, opts, 2, "invalid_doi", "invalid DOI: supply a DOI, not an arbitrary URL or malformed path")
+			}
+			inputs = map[string]any{"source": "crossref", "doi": doi}
+			baseURL := os.Getenv("RFORGE_CROSSREF_URL")
+			if baseURL == "" {
+				baseURL = "https://api.crossref.org"
+			}
+			client := sources.NewHTTPClient(sources.HTTPClientOptions{
+				BaseURL: baseURL, UserAgent: "ResearchForge/dev",
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			})
+			rows, checkErr = sources.NewCrossrefConnector(client).PublicationNotices(context.Background(), doi)
+		}
+		lease, err := lockIdentity(opts.Project)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
+		}
+		defer lease.Close()
+		papers, err := library.ExistingStore(filepath.Join(opts.Project, "data", "library.json")).Snapshot()
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_read_failed", err.Error())
+		}
+		observations, review = library.MatchPublicationNotices(papers, rows)
+		coverage = "incomplete"
+		if checkErr != nil {
+			review = append(review, checkErr.Error()+"; check the input or retry")
+		} else if len(observations) > 0 {
+			result = "notices"
+			if len(review) == 0 {
+				coverage = "matched"
+			}
+		} else if len(rows) > 0 && len(review) == 0 {
+			result = "no_match"
+		}
+		if len(observations) == 0 {
+			review = append(review, "No matched evidence; status unknown")
+		}
+		commit = func() error {
+			now := time.Now().UTC()
+			return provenance.AppendAtomic(opts.Project, provenance.Event{
+				SchemaVersion: "1", ID: fmt.Sprintf("evt_%d_notices", now.UnixNano()), Timestamp: now.Format(time.RFC3339),
+				Actor: "rforge", Action: "library.notices", Target: opts.Project, Inputs: inputs,
+				Outputs: map[string]any{"result": result, "coverage": coverage, "evidence": observations}, Warnings: review,
+			})
+		}
+	}
+	history, err := library.PublicationHistory(path, observations, commit)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "publication_notices_failed", err.Error())
+	}
+	code := 0
+	if checkErr != nil {
+		code = 1
+	}
+	if opts.JSON {
+		return writeJSON(stdout, code, map[string]any{"result": result, "coverage": coverage, "notices": history, "evidence": observations, "review": review})
+	}
+	fmt.Fprintf(stdout, "Publication notices (coverage: %s, result: %s)\n", coverage, result)
+	for _, n := range history {
+		fmt.Fprintf(stdout, "%s %s %s %s (%s)\n", n.Date, n.OriginalDOI, n.Type, n.NoticeID, n.Source)
+	}
+	for _, msg := range review {
+		fmt.Fprintln(stderr, "Review:", msg)
+	}
+	return code
 }
