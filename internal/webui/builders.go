@@ -489,14 +489,7 @@ func BuildScreeningCockpitState(projectPath string) (ScreeningCockpitState, erro
 
 func buildScreeningRecords(projectPath string) ([]screening.ScreeningRecord, error) {
 	libPath := filepath.Join(projectPath, "data", "library.json")
-	if _, err := os.Stat(libPath); os.IsNotExist(err) {
-		return nil, nil
-	}
-	store, err := library.OpenStore(libPath)
-	if err != nil {
-		return nil, err
-	}
-	papers, err := store.List()
+	papers, err := library.ReadScreeningPapers(libPath)
 	if err != nil {
 		return nil, err
 	}

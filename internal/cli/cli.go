@@ -3119,17 +3119,9 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "screen_load_failed", err.Error())
 		}
-		store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_open_failed", err.Error())
-		}
-		papers, err := store.List()
+		records, err := screeningRecordsFromLibrary(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", err.Error())
-		}
-		records := make([]screening.ScreeningRecord, 0, len(papers))
-		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		run, err := screening.BuildActiveLearningRun(screening.ActiveLearningRunInput{Records: records, Events: events, Stage: stage, RankingMethod: method, TargetRecall: targetRecall})
 		if err != nil {
@@ -3620,11 +3612,7 @@ func parseScreenPrioritize(args []string) (screening.Stage, int, bool) {
 	return screening.Stage(values["--stage"]), limit, values["--stage"] != ""
 }
 func screeningRecordsFromLibrary(project string) ([]screening.ScreeningRecord, error) {
-	store, err := library.OpenStore(filepath.Join(project, "data", "library.json"))
-	if err != nil {
-		return nil, err
-	}
-	papers, err := store.List()
+	papers, err := library.ReadScreeningPapers(filepath.Join(project, "data", "library.json"))
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -115,6 +116,26 @@ func TestScreenRecallBounds(t *testing.T) {
 			if r := check(stage, ids, a, b, out, yes, no, full, event("a", final, "include")); !r.CanStop || r.TotalRecords != 1 {
 				t.Fatalf("%s: %+v", stage, r)
 			}
+		}
+		// A migrating library read would silently assign a new identity to b.
+		path := filepath.Join(project, "data", "library.json")
+		papers := []library.PaperRecord{{RecordID: "same", Title: "a"}, {RecordID: "same", Title: "b"}}
+		if err := writeJSONFile(path, papers); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSONFile(screenEventsPath(project), []screening.DecisionEvent{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var output bytes.Buffer
+		if code := Execute([]string{"--project", project, "screen", "stopping", "--stage", string(ta)}, &output, &output); code == 0 || !strings.Contains(output.String(), "duplicate library record ID") {
+			t.Fatalf("ambiguous identities: %d %s", code, output.String())
+		}
+		if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("screening changed library identities: %v", err)
 		}
 	})
 	t.Run("recovery", func(t *testing.T) {
