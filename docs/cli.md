@@ -215,7 +215,8 @@ same object under `data`. This does not change `rank <topic>` or the batch input
   zero-based `recordIndexes` into undeduplicated `results.jsonl` and matching
   `positions` with source, query, identifiers, URLs and one-based paper rank.
   Only the best rank per source contributes `1 / (60 + rank)`; repeated hits
-  show zero contribution. Higher sums come first, then stable group ID.
+  show zero contribution. `nasa-ads` and `ads` share one vote and one yield
+  under `ads`. Higher sums come first, then stable group ID.
 - `sources` counts groups found only by that source (`unique`) or also found
   by another (`overlap`). `pairs` preserves completion order and Wigolo
   diagnostics even for zero papers. Discarded web hits earn no votes.

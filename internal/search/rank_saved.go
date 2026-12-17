@@ -106,6 +106,15 @@ func RankSavedDiscovery(dir string) (RankedDiscovery, error) {
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
+// The CLI accepts both names for the same ADS connector. Keep the saved
+// spelling on positions, but compare provenance and count votes by provider.
+func rankProvider(source string) string {
+	if source == "nasa-ads" {
+		return "ads"
+	}
+	return source
+}
+
 // Completed is append order, even if a resume changed the active worklist.
 func (r *RankedDiscovery) assignPositions(dir string, papers []library.PaperRecord) ([]DiscoveryPosition, error) {
 	positions := make([]DiscoveryPosition, 0, len(papers))
@@ -116,7 +125,8 @@ func (r *RankedDiscovery) assignPositions(dir string, papers []library.PaperReco
 			return nil, fmt.Errorf("invalid or duplicate completed pair %q / %q (%d records)", pair.Source, pair.Query, pair.Records)
 		}
 		seen[key] = true
-		r.Sources[pair.Source] = SourceYield{}
+		provider := rankProvider(pair.Source)
+		r.Sources[provider] = SourceYield{}
 		path := pair.RawFile
 		if _, used := r.Checksums[path]; used || path != filepath.Join("raw", filepath.Base(path)) || strings.Contains(filepath.Base(path), `\`) {
 			return nil, fmt.Errorf("invalid or repeated raw path %q", path)
@@ -144,8 +154,11 @@ func (r *RankedDiscovery) assignPositions(dir string, papers []library.PaperReco
 			if !ok || title == "" || doi != p.Identifiers.DOI || title != strings.Join(strings.Fields(p.Title), " ") {
 				return nil, fmt.Errorf("%s row %d: expected DOI and title matching results.jsonl record %d", path, rank, len(positions)+1)
 			}
+			if _, err := library.NewPaperRecord(library.PaperRecordInput{Title: p.Title, Identifiers: p.Identifiers}); err != nil {
+				return nil, fmt.Errorf("%s row %d: invalid results.jsonl record %d: %w", path, rank, len(positions)+1, err)
+			}
 			for _, ref := range p.SourceRefs {
-				if ref.Source != pair.Source {
+				if rankProvider(ref.Source) != provider {
 					return nil, fmt.Errorf("%s row %d: source %q does not match %q", path, rank, ref.Source, pair.Source)
 				}
 			}
@@ -167,8 +180,9 @@ func (r *RankedDiscovery) fuse(papers []library.PaperRecord, positions []Discove
 		best := map[string]int{}
 		for _, index := range group.RecordIndexes {
 			p := positions[index]
-			if prev, ok := best[p.Source]; !ok || p.Rank < g.Positions[prev].Rank {
-				best[p.Source] = len(g.Positions)
+			provider := rankProvider(p.Source)
+			if prev, ok := best[provider]; !ok || p.Rank < g.Positions[prev].Rank {
+				best[provider] = len(g.Positions)
 			}
 			g.Positions = append(g.Positions, p)
 		}

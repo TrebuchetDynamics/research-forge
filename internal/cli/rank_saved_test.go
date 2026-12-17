@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,6 +97,22 @@ func TestRankSavedDiscovery(t *testing.T) {
 			t.Fatal(got.Sources)
 		}
 	})
+	t.Run("provider aliases", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `{"response":{"docs":[{"bibcode":"2025Test","title":["Dust spectrum"]}]}}`)
+		}))
+		defer server.Close()
+		t.Setenv("RFORGE_ADS_URL", server.URL)
+		t.Setenv("RFORGE_ADS_TOKEN", "local")
+		dir := t.TempDir()
+		if code, _, msg := runSearchBatch(t, "--sources", "nasa-ads,ads", "--query", "dust", "--out", dir); code != 0 {
+			t.Fatal(msg)
+		}
+		got := run(t, dir)
+		if len(got.Groups) != 1 || len(got.Groups[0].Positions) != 2 || got.Groups[0].Positions[0].Source != "nasa-ads" || got.Groups[0].Score != 1.0/61 || got.Sources["ads"].Unique != 1 {
+			t.Fatal(got)
+		}
+	})
 	t.Run("boundary", func(t *testing.T) {
 		calls := paperEndpoint(t, false)
 		dir := t.TempDir()
@@ -157,6 +175,10 @@ func TestRankSavedDiscovery(t *testing.T) {
 				t.Fatal(msg.String())
 			}
 		}
+		results := read("results.jsonl")
+		write("results.jsonl", bytes.Replace(results, []byte(`"W1"`), []byte(`""`), 1))
+		bad("identifier")
+		write("results.jsonl", results)
 		name := state.Completed[0].RawFile
 		raw := read(name)
 		for _, text := range []string{"10.1234/a\tShared title\textra\n", strings.Replace(string(raw), "/a", "/b", 1)} {
