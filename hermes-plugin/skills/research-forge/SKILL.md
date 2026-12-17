@@ -80,6 +80,15 @@ Before running searches, choose an output location and use **Standard depth by d
 
 Query plans are starting points, not completion quotas. `search batch` enforces query, source, and request caps; it does not generate variants or automatically escalate. The Standard caps are 10 query variants, 5 sources, and 50 requests. Use `--depth standard` explicitly for clarity; pass the selected depth for Quick or Comprehensive. See [search budgets and stop reasons](https://github.com/TrebuchetDynamics/research-forge/blob/main/docs/cli.md#search-budgets-and-stop-reasons) for all caps, thresholds, and resume semantics.
 
+For an approved discovery round, save the v1 `data.discoveryPlan` object from `protocol plan-sources --concepts` as `plan.json`. Preview offline, then **wait for a human** to confirm both digests and the exact Semantic Scholar IDs. Never self-approve.
+
+```sh
+rforge search discover --plan plan.json --out round --depth comprehensive --seeds S1 --preview
+rforge search discover --plan plan.json --out round --depth comprehensive --seeds S1 --approve-plan "$PLAN_DIGEST" --approve-run "$RUN_DIGEST"
+```
+
+Use `--texts texts.json` on both calls only for reviewer-approved local passages. Omit `--seeds` on both to skip citations. Search, references and citations share one cap. Resume with identical arguments plus `--resume`. Check `manifest.json` for partial stops, empty concepts, novel groups and duplicate rate. Review `ranked-results.json` and `next-draft.json`; never run the draft automatically.
+
 After each batch, inspect `stop_reason`, `coverage`, `budget`, and `requests_used` in `manifest.json`, `batch-state.json`, or `--json` output. Coverage measures marginal yield: new unique deduped records per query, not relevance or proof of exhaustive coverage. Only fully successful queries count toward saturation.
 
 | `stop_reason` | Meaning and next action |
