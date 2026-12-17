@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -1147,6 +1148,9 @@ func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) 
 	if len(args) > 0 && args[0] == "related" {
 		return executeSearchRelated(args[1:], stdout, stderr, opts)
 	}
+	if len(args) > 0 && args[0] == "rank-results" {
+		return executeSearchRankResults(args[1:], stdout, stderr, opts)
+	}
 	if len(args) > 0 && args[0] == "stats" {
 		return executeSearchStats(args[1:], stdout, stderr, opts)
 	}
@@ -1740,6 +1744,34 @@ func executeOpenAlexEntitySearch(query string, limit int, entity string, stdout,
 	for _, entity := range entities {
 		fmt.Fprintf(stdout, "%s\t%s\t%d\n", entity.SourceID, entity.DisplayName, entity.WorksCount)
 	}
+	return 0
+}
+
+func executeSearchRankResults(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	if len(args) != 2 || args[0] != "--dir" || args[1] == "" {
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge search rank-results --dir <batch>")
+	}
+	result, err := search.RankSavedDiscovery(args[1])
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "rank_results_failed", err.Error())
+	}
+	if opts.JSON {
+		return writeJSON(stdout, 0, result)
+	}
+	for _, pair := range batchDiagnostics(result.Pairs) {
+		reportWigolo(stderr, pair.Query, pair.Wigolo)
+	}
+	for _, source := range slices.Sorted(maps.Keys(result.Sources)) {
+		y := result.Sources[source]
+		fmt.Fprintf(stdout, "%s: %d unique, %d overlapping\n", source, y.Unique, y.Overlap)
+	}
+	for i, g := range result.Groups {
+		fmt.Fprintf(stdout, "%d. %s [%s] %.8f\n", i+1, g.Title, g.ID, g.Score)
+		for _, p := range g.Positions {
+			fmt.Fprintf(stdout, "  %s %q #%d +%.8f %s\n", p.Source, p.Query, p.Rank, p.Contribution, strings.Join(p.URLs, " "))
+		}
+	}
+	fmt.Fprintf(stdout, "Saved %d groups to %s\n", len(result.Groups), filepath.Join(args[1], search.RankedResultsFile))
 	return 0
 }
 

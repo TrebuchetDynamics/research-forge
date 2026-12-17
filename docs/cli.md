@@ -200,6 +200,30 @@ for `url` and `status` in **undeduplicated** `results.jsonl`; raw TSVs remain
 DOI and title, with an empty DOI for arXiv-only records. Use MCP `search`
 with `sources: ["wigolo", "openalex"]` for the same durable job.
 
+## Rank a saved batch
+
+```sh
+rforge search rank-results --dir research/solar
+rforge --json search rank-results --dir research/solar
+```
+
+Run this offline after `search batch` reports `stop_reason: completed`.
+It writes `ranked-results.json` (schema version `1`); `--json` returns the
+same object under `data`. This does not change `rank <topic>` or the batch inputs.
+
+- `groups` uses review identity, not title deduplication. Each group lists
+  zero-based `recordIndexes` into undeduplicated `results.jsonl` and matching
+  `positions` with source, query, identifiers, URLs and one-based paper rank.
+  Only the best rank per source contributes `1 / (60 + rank)`; repeated hits
+  show zero contribution. Higher sums come first, then stable group ID.
+- `sources` counts groups found only by that source (`unique`) or also found
+  by another (`overlap`). `pairs` preserves completion order and Wigolo
+  diagnostics even for zero papers. Discarded web hits earn no votes.
+- `checksums` contains SHA-256 hex digests of `batch-state.json`, the committed
+  `result_count` prefix of `results.jsonl`, and each raw DOI/title file.
+  If a pair count, path or row cannot be verified, the previous ranking stays
+  intact. Restore matching files from the same batch before retrying.
+
 ## Patent search without an API key
 
 Use Google Patents in your browser, then import its search-result CSV:
