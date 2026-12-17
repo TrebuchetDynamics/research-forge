@@ -191,7 +191,9 @@ version candidates, changed local passages and saved notice types to current
 claim IDs and digests. Follow `eventId` and `source` to the notice ledger or
 the observation pair; `priorEvidenceDigest` and `currentEvidenceDigest` are
 the two metadata hashes, cited and recomputed passage hashes, or cited and
-incoming evidence hashes for notices and related versions. `inbox` recomputes
+incoming evidence hashes for notices and related versions. If a citation lacks
+a passage hash and its quote no longer matches, the prior digest hashes the
+cited quote instead. `inbox` recomputes
 these rows offline for all watches and the full claim ledger. A new paper
 without an evidence link has only its saved watch names in `Topics`, not an
 inferred claim. Review the evidence yourself; no conclusions are revised.

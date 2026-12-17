@@ -109,6 +109,12 @@ func coverage(records []Claim, input CheckInput, gaps map[*parsing.Passage]strin
 				row.SourceIDs = &checked.source.Identifiers
 			}
 			row.CitedHash, row.ActualHash = ref.ContentHash, checked.actualHash
+			// Older references may bind only a quotation. Its digest is
+			// evidence of a change only when the quote no longer matches,
+			// not merely because the passage contains additional text.
+			if row.CitedHash == "" && checked.PassageMatch.State == StateFailed && checked.PassageMatch.Method == "" {
+				row.CitedHash = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(ref.ExactText)))
+			}
 			row.EvidenceCheck = checked.EvidenceCheck
 			row.GapReason = checked.gap
 			if checked.doc != nil {

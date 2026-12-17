@@ -147,3 +147,25 @@ func TestWatchClaimImpact(t *testing.T) {
 		})
 	}
 }
+
+func TestWatchQuoteWithoutPassageHash(t *testing.T) {
+	project := t.TempDir()
+	for _, dir := range []string{"parsed", "data"} {
+		if err := os.Mkdir(filepath.Join(project, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const doi = "10.8877/drift"
+	writeJSONForCLITest(t, filepath.Join(project, "data/library.json"), []library.PaperRecord{{Title: "Drift", Identifiers: library.Identifiers{DOI: doi}}})
+	if err := claims.Append(project, claims.Claim{SchemaVersion: "0", ID: "quote", Text: "Dust moves.", Evidence: []claims.EvidenceReference{{Identifier: claims.Identifier{Scheme: "doi", Value: doi}, PassageID: "p", ExactText: "Dust moves.", Relation: "supports"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, text := range []string{"Dust moves. More text.", "Dust stays."} {
+		d := parsing.EnrichParsedDocumentModel(parsing.ParsedDocument{PaperID: doi, Title: "Drift", ParserName: "fixture", ParserVersion: "1", Sections: []parsing.Section{{Passages: []parsing.Passage{{ID: "p", Text: text}}}}})
+		writeJSONForCLITest(t, filepath.Join(project, "parsed/d.json"), d)
+		report, err := watchReport(project, nil)
+		if err != nil || len(report.Impacts) != i || i == 1 && (report.Impacts[0].Prior == "" || report.Impacts[0].Current != d.Sections[0].Passages[0].ContentHash) {
+			t.Fatalf("%+v %v", report, err)
+		}
+	}
+}

@@ -187,3 +187,21 @@ func TestWatchDistinctProjectedRevisions(t *testing.T) {
 		t.Fatal(run)
 	}
 }
+
+func TestWatchProjectedApprovalCannotBridgeRevisions(t *testing.T) {
+	saved := WatchedSearch{Name: "dust", Source: "wigolo", Query: "dust"}
+	in := NewInbox()
+	for i, suffix := range []string{"v1", "", "v2"} {
+		p := Snapshot(core.SourceRecord{Source: "wigolo", SourceID: "2501.12345", Identifiers: core.Identifiers{ArXivID: "2501.12345"}, Metadata: map[string]string{"url": "https://arxiv.org/abs/2501.12345" + suffix}}, "")
+		Refresh(saved, []Paper{p}, in)
+		if i == 0 {
+			if err := in.ApprovePDF(p.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	items := in.List()
+	if !items[0].PDFApproved || items[0].record().Identifiers.ArXivID != "2501.12345v1" || items[len(items)-1].PDFApproved {
+		t.Fatalf("approval moved: %+v", items)
+	}
+}

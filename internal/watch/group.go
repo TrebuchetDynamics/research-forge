@@ -2,6 +2,7 @@ package watch
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -14,14 +15,7 @@ func (p Paper) record() library.PaperRecord {
 	ids := p.Identifiers
 	arxiv := ids.ArXivID
 	if arxiv != "" {
-		for _, ref := range p.SourceRefs {
-			if version := ref.Metadata["version"]; version != "" {
-				arxiv = ids.ArXivID + version
-			}
-			if _, suffix, ok := strings.Cut(ref.Metadata["url"], "/abs/"+ids.ArXivID+"v"); ok {
-				arxiv = ids.ArXivID + "v" + strings.SplitN(suffix, "?", 2)[0]
-			}
-		}
+		arxiv += strings.TrimPrefix(p.version(), "version:")
 	}
 	return library.PaperRecord{Title: p.Title, Year: p.Year, SourceRefs: p.SourceRefs, Identifiers: library.Identifiers{
 		DOI: ids.DOI, ArXivID: arxiv, OpenAlexID: ids.OpenAlexID, PMID: ids.PMID,
@@ -40,6 +34,22 @@ func (p Paper) version() string {
 	for _, v := range p.VersionRelations {
 		if strings.HasPrefix(v, "version:") {
 			return v
+		}
+	}
+	// A projected revision is present only in the validated hit URL. Use it
+	// for inbox matching too, so an unversioned hit cannot carry approval
+	// from one revision to the next.
+	if id := p.Identifiers.ArXivID; id != "" {
+		for _, ref := range p.SourceRefs {
+			if ref.Source != "wigolo" {
+				continue
+			}
+			u, err := url.Parse(ref.Metadata["url"])
+			if err == nil {
+				if suffix, ok := strings.CutPrefix(u.Path, "/abs/"+id+"v"); ok {
+					return "version:v" + suffix
+				}
+			}
 		}
 	}
 	return ""
