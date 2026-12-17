@@ -15,8 +15,9 @@ import (
 
 func researchService() research.Service {
 	return research.Service{
-		Build:     research.BuildInfo{Version: Version, Commit: Commit, Date: Date},
-		Connector: func(name string) (research.SearchConnector, bool) { return searchConnector(name) },
+		PrepareSearch: prepareSearch,
+		Build:         research.BuildInfo{Version: Version, Commit: Commit, Date: Date},
+		Connector:     func(name string) (research.SearchConnector, bool) { return searchConnector(name) },
 	}
 }
 

@@ -82,7 +82,7 @@ func Serve(ctx context.Context, transport sdk.Transport, cfg Config) error {
 	projectWriter := make(chan struct{}, 1)
 	defer func() { cancel(); workers.Wait() }()
 	server := sdk.NewServer(&sdk.Implementation{Name: "rforge", Version: cfg.Build.Version}, nil)
-	service := research.Service{Build: cfg.Build}
+	service := research.Service{Build: cfg.Build, PrepareSearch: cfg.PrepareSearch}
 	if cfg.WebSearch == nil {
 		cfg.WebSearch = service.WebSearch
 	}
@@ -159,7 +159,10 @@ func Serve(ctx context.Context, transport sdk.Transport, cfg Config) error {
 			return nil, errors.New("dir is required")
 		}
 		job, err := jobs.NewStore(in.Dir).Status(in.ID)
-		return map[string]any{"job": job}, err
+		if err != nil {
+			return nil, err
+		}
+		return service.JobStatus(in.Dir, job), nil
 	})
 	addTool(server, "source_get", "Resolve paper metadata with the shared paper resolver; no full documents.", func(toolCtx context.Context, in sourceInput) (any, error) {
 		if strings.TrimSpace(in.ID) == "" {

@@ -190,6 +190,22 @@ func (s Store) recover() error {
 	return nil
 }
 
+// Inspect observes the writer lease without creating files or persisting stale-job
+// recovery. Status and List retain ownership of that transition.
+func (s Store) Inspect() ([]Job, bool, error) {
+	f, err := os.Open(filepath.Join(s.Dir, "jobs", "run.lock"))
+	if err == nil {
+		defer f.Close()
+		err = lockLease(f)
+	}
+	busy := errors.Is(err, ErrBusy)
+	if err != nil && !busy && !os.IsNotExist(err) {
+		return nil, false, err
+	}
+	all, err := s.list()
+	return all, busy, err
+}
+
 func (s Store) List() ([]Job, error) {
 	// Do not create directories for a read of an unused research directory.
 	if _, err := os.Stat(filepath.Join(s.Dir, "jobs")); os.IsNotExist(err) {

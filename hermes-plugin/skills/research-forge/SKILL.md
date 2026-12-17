@@ -45,7 +45,7 @@ rforge rank "mechanistic interpretability sparse autoencoders" \
 rforge citations expand --source openalex --paper <work-id> --direction both --out graph.json
 rforge rank "sparse autoencoders" --graph graph.json
 
-# Synthesize a one-page brief from a completed search dir
+# Save a one-page brief after checking coverage and recovery guidance
 rforge brief research/my-topic --out brief.md
 
 # Compare two search dirs: overlap table + shared vs unique gaps
@@ -88,6 +88,10 @@ rforge search discover --plan plan.json --out round --depth comprehensive --seed
 ```
 
 Use `--texts texts.json` on both calls only for reviewer-approved local passages. Omit `--seeds` on both to skip citations. Search, references and citations share one cap. Resume with identical arguments plus `--resume`. Check `manifest.json` for partial stops, empty concepts, novel groups and duplicate rate. Review `ranked-results.json` and `next-draft.json`; never run the draft automatically.
+
+Read `data.summary` from `rforge --json brief <dir>` or `rforge --json jobs status <id> --dir <dir>` (MCP `research_status` or `job_status`). Report execution separately from pair coverage: `complete` can mean zero hits, `partial` can include useful evidence, `blocked` can mean all sources failed, and `unknown` is not zero. Report committed records, distinct completed/failed/pending pairs, cumulative connector attempts, `stop_reason`, artifacts and `next_action`. Never attribute a newer snapshot to an older job.
+
+Wait for a live writer. Never use `jobs resume` on a completed job. Retry only verified failed pairs after backoff or repair; use the original batch with `--resume` for pending pairs. Obtain approval before raising a cap, retain usage and never reset the budget. Restore corrupt artifacts before continuing. Inspection does not retry; use `brief --out` only to save a report.
 
 After each batch, inspect `stop_reason`, `coverage`, `budget`, and `requests_used` in `manifest.json`, `batch-state.json`, or `--json` output. Coverage measures marginal yield: new unique deduped records per query, not relevance or proof of exhaustive coverage. Only fully successful queries count toward saturation.
 
@@ -251,7 +255,7 @@ rforge search batch --out <dir> --queries queries.txt --sources scholarly-fast -
 # complete never-run pairs and retry failed ones (exit 130/143 = interrupted).
 rforge search batch --out <dir> --queries queries.txt --sources scholarly-fast --resume --continue-on-error --stats
 
-# Retry only failed queries (legacy dirs without a checkpoint)
+# Retry only verified remaining failed pairs in the same directory
 rforge search resume --failures <dir>/failures.jsonl --out <dir> [--dry-run]
 
 # Hit counts, library records, checkpoint progress; run it before reporting

@@ -2,12 +2,12 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
+	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
 )
 
@@ -50,21 +50,17 @@ func executeJobs(args []string, stdout, stderr io.Writer, opts globalOptions) in
 		return writeError(stdout, stderr, opts, 1, "job_read_failed", err.Error())
 	}
 	if command == "status" {
+		result := researchService().JobStatus(dir, job)
 		if opts.JSON {
-			return writeJSON(stdout, 0, map[string]any{"job": job})
+			return writeJSON(stdout, 0, result)
 		}
 		fmt.Fprintf(stdout, "%s\t%s\t%s\t%d/%d\t%s\n", job.ID, job.Kind, job.Status, job.Progress.Completed, job.Progress.Total, job.StopReason)
+		fmt.Fprintln(stdout, result.Summary)
 		return 0
 	}
-	if job.Kind != search.BatchJobKind {
-		return writeError(stdout, stderr, opts, 2, "unknown_job_kind", job.Kind)
-	}
-	if job.Status == jobs.Completed {
-		return writeError(stdout, stderr, opts, 2, "job_not_resumable", jobs.ErrNotResumable.Error())
-	}
-	var input search.BatchJobInput
-	if err := json.Unmarshal(job.Input, &input); err != nil {
-		return writeError(stdout, stderr, opts, 1, "job_input_failed", err.Error())
+	input, err := research.ResumeInput(job)
+	if err != nil {
+		return writeResearchError(stdout, stderr, opts, err)
 	}
 	opts.Project = input.Project
 	batch := batchOptionsFromJob(input, dir, true)

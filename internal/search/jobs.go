@@ -95,10 +95,8 @@ func RunBatchJob(ctx context.Context, dir, id string, input BatchJobInput, resum
 			if err != nil {
 				return err
 			}
-			for _, other := range all {
-				if other.CreatedAt.After(run.Job().CreatedAt) && other.Status != jobs.Queued {
-					return fmt.Errorf("job %s was superseded by a newer job", id)
-				}
+			if Superseded(run.Job(), all) {
+				return fmt.Errorf("job %s was superseded by a newer job", id)
 			}
 			resume = true
 		}
@@ -123,4 +121,14 @@ func RunBatchJob(ctx context.Context, dir, id string, input BatchJobInput, resum
 		}
 		return handler(ctx, run, input, resume)
 	})
+}
+
+// Superseded follows the explicit resume rule: registration alone isn't a writer.
+func Superseded(job jobs.Job, all []jobs.Job) bool {
+	for _, other := range all {
+		if other.CreatedAt.After(job.CreatedAt) && other.Status != jobs.Queued {
+			return true
+		}
+	}
+	return false
 }

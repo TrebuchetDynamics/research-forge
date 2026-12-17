@@ -2,11 +2,14 @@ package research
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
 // Paper is a search-result record used by briefs and comparisons.
@@ -25,52 +28,67 @@ type Paper struct {
 }
 
 type searchManifest struct {
-	Queries   []string `json:"queries"`
-	Sources   []string `json:"sources"`
-	Results   int      `json:"results"`
-	Deduped   int      `json:"deduped"`
-	Failures  int      `json:"failures"`
-	CreatedAt string   `json:"createdAt"`
+	published    bool
+	StopReason   sources.StopReason `json:"stop_reason"`
+	RequestsUsed *int               `json:"requests_used"`
+	papers       []Paper
+	Queries      []string `json:"queries"`
+	Sources      []string `json:"sources"`
+	Results      *int     `json:"results"`
+	Deduped      *int     `json:"deduped"`
+	Failures     int      `json:"failures"`
+	CreatedAt    string   `json:"createdAt"`
 }
 
 type BriefOptions struct{ SearchDir, Out string }
 type BriefResult struct {
-	Topic        string   `json:"topic"`
-	Queries      []string `json:"queries"`
-	Sources      []string `json:"sources"`
-	TotalRecords int      `json:"totalRecords"`
-	Deduped      int      `json:"deduped"`
-	Failures     int      `json:"failures"`
-	BriefSize    int      `json:"briefSize"`
-	Out          string   `json:"out"`
-	Papers       []Paper  `json:"-"`
-	Markdown     string   `json:"-"`
+	Summary      RunSummary `json:"summary"`
+	Topic        string     `json:"topic"`
+	Queries      []string   `json:"queries"`
+	Sources      []string   `json:"sources"`
+	TotalRecords int        `json:"totalRecords"`
+	Deduped      int        `json:"deduped"`
+	Failures     int        `json:"failures"`
+	BriefSize    int        `json:"briefSize"`
+	Out          string     `json:"out"`
+	Papers       []Paper    `json:"-"`
+	Markdown     string     `json:"-"`
 }
 
 // Brief builds and optionally persists a compact summary of one search session.
 func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 	searchDir, outFile := opts.SearchDir, opts.Out
-	// Read manifest
 	var manifest searchManifest
-	manifestData, err := os.ReadFile(filepath.Join(searchDir, "manifest.json"))
+	manifestErr := manifest.read(searchDir)
+	// During the first sweep only the incremental checkpoint is published.
+	// Never overwrite a saved report if a required aggregate cannot be read.
+	if manifestErr != nil && (outFile != "" || manifest.published || !errors.Is(manifestErr, os.ErrNotExist)) {
+		return BriefResult{}, manifestErr
+	}
+	summary, err := s.runSummary(searchDir, nil, &manifest)
 	if err != nil {
-		return BriefResult{}, failure("brief_manifest_read_failed", err)
+		return BriefResult{}, failure("brief_checkpoint_read_failed", err)
 	}
-	if err := json.Unmarshal(manifestData, &manifest); err != nil {
-		return BriefResult{}, failure("brief_manifest_parse_failed", err)
+	if manifestErr != nil && summary.Completed == nil {
+		return BriefResult{}, manifestErr
 	}
-
-	// Read deduped results (JSONL)
-	resultsPath := filepath.Join(searchDir, "results-deduped.jsonl")
-	dedupedData, err := os.ReadFile(resultsPath)
-	if err != nil {
-		return BriefResult{}, failure("brief_results_read_failed", err)
+	for i, q := range manifest.Queries {
+		manifest.Queries[i] = safeText(q)
 	}
-	papers, err := decodeReportResults(dedupedData, resultsPath)
-	if err != nil {
-		return BriefResult{}, failure("brief_results_parse_failed", err)
+	for i, src := range manifest.Sources {
+		manifest.Sources[i] = safeText(src)
 	}
-
+	papers := manifest.papers
+	if summary.Failed != nil {
+		manifest.Failures = *summary.Failed
+	}
+	total, deduped := 0, 0
+	if summary.Records != nil {
+		total = *summary.Records
+	}
+	if summary.Deduped != nil {
+		deduped = *summary.Deduped
+	}
 	topic := ""
 	if len(manifest.Queries) > 0 {
 		topic = manifest.Queries[0]
@@ -87,9 +105,7 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 	sb.WriteString("## Summary\n\n")
 	fmt.Fprintf(&sb, "- **Queries:** %d\n", len(manifest.Queries))
 	fmt.Fprintf(&sb, "- **Sources:** %s\n", strings.Join(manifest.Sources, ", "))
-	fmt.Fprintf(&sb, "- **Total records:** %d\n", manifest.Results)
-	fmt.Fprintf(&sb, "- **Deduplicated:** %d\n", manifest.Deduped)
-	fmt.Fprintf(&sb, "- **Failures:** %d\n", manifest.Failures)
+	fmt.Fprintf(&sb, "\n%s\n", summary)
 	if manifest.CreatedAt != "" {
 		date := manifest.CreatedAt
 		if len(date) > 10 {
@@ -128,43 +144,41 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 			if p.OpenAccess {
 				oa = "🔓"
 			}
-			title := p.Title
-			if p.Identifiers.DOI != "" {
+			title := safeText(p.Title)
+			if p.Identifiers.DOI != "" && !sensitive(p.Identifiers.DOI) {
 				title = fmt.Sprintf("[%s](https://doi.org/%s)", title, p.Identifiers.DOI)
-			} else if p.Identifiers.ArXivID != "" {
+			} else if p.Identifiers.ArXivID != "" && !sensitive(p.Identifiers.ArXivID) {
 				title = fmt.Sprintf("[%s](https://arxiv.org/abs/%s)", title, p.Identifiers.ArXivID)
 			}
 			yearStr := ""
 			if p.Year > 0 {
 				yearStr = fmt.Sprintf("%d", p.Year)
 			}
-			fmt.Fprintf(&sb, "| %d | %s | %s | %s | %s |\n", i+1, title, yearStr, p.Venue, oa)
+			fmt.Fprintf(&sb, "| %d | %s | %s | %s | %s |\n", i+1, title, yearStr, safeText(p.Venue), oa)
 		}
 	}
 	sb.WriteString("\n")
 
 	sb.WriteString("## Gaps & Limitations\n\n")
-	sb.WriteString("- **Source coverage:** ")
+	sb.WriteString("- **Selected sources:** ")
 	if len(manifest.Sources) > 0 {
 		sb.WriteString(strings.Join(manifest.Sources, ", "))
 	} else {
 		sb.WriteString("none listed")
 	}
 	sb.WriteString("\n")
-	if surplus := manifest.Results - manifest.Deduped; surplus > 0 {
+	if surplus := total - deduped; surplus > 0 {
 		fmt.Fprintf(&sb, "- **Deduplication removed** %d duplicate records\n", surplus)
-	}
-	if manifest.Failures > 0 {
-		fmt.Fprintf(&sb, "- **%d query/source pair(s) failed** — retry with `rforge search resume --failures %s/failures.jsonl --out .`\n", manifest.Failures, searchDir)
 	}
 	sb.WriteString("- Title/abstract screening has not been applied\n")
 	sb.WriteString("- Full-text review and human inclusion/exclusion decisions are required before drawing conclusions\n\n")
 
-	sb.WriteString("## Next Steps\n\n```sh\n")
-	fmt.Fprintf(&sb, "# Screen records before PDF acquisition\nrforge screen queue --dir %s --out %s/queue.csv\n\n", searchDir, searchDir)
-	fmt.Fprintf(&sb, "# Fetch open-access PDFs for included papers (run AFTER screening)\nrforge oa fetch --dir %s\n\n", searchDir)
-	fmt.Fprintf(&sb, "# Generate numbered bibliography\nrforge citations build --research-dir %s\n```\n", filepath.Dir(searchDir))
-
+	if summary.Coverage == "complete" {
+		sb.WriteString("## Next Steps\n\n```sh\n")
+		fmt.Fprintf(&sb, "# Screen records before PDF acquisition\nrforge screen queue --dir %s --out %s/queue.csv\n\n", searchDir, searchDir)
+		fmt.Fprintf(&sb, "# Fetch open-access PDFs for included papers (run AFTER screening)\nrforge oa fetch --dir %s\n\n", searchDir)
+		fmt.Fprintf(&sb, "# Generate numbered bibliography\nrforge citations build --research-dir %s\n```\n", filepath.Dir(searchDir))
+	}
 	brief := sb.String()
 
 	if outFile != "" {
@@ -178,7 +192,28 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 
 	return BriefResult{
 		Topic: topic, Queries: manifest.Queries, Sources: manifest.Sources,
-		TotalRecords: manifest.Results, Deduped: manifest.Deduped, Failures: manifest.Failures,
+		Summary: summary, TotalRecords: total, Deduped: deduped, Failures: manifest.Failures,
 		BriefSize: len(brief), Out: outFile, Papers: papers, Markdown: brief,
 	}, nil
+}
+
+func (m *searchManifest) read(dir string) error {
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return failure("brief_manifest_read_failed", err)
+	}
+	m.published = true
+	if err := json.Unmarshal(data, m); err != nil {
+		return failure("brief_manifest_parse_failed", err)
+	}
+	path := filepath.Join(dir, "results-deduped.jsonl")
+	rows, err := os.ReadFile(path)
+	if err != nil {
+		return failure("brief_results_read_failed", err)
+	}
+	m.papers, err = decodeReportResults(rows, path)
+	if err != nil {
+		return failure("brief_results_parse_failed", err)
+	}
+	return nil
 }

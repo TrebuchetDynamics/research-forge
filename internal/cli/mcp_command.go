@@ -37,19 +37,7 @@ func executeMCP(args []string, stdin io.Reader, stdout, stderr io.Writer, opts g
 		WebSearch: func(ctx context.Context, q sources.WebQuery) (research.WebSearchResult, error) {
 			return research.NewWebService().WebSearch(ctx, q)
 		},
-		PrepareSearch: func(dir string, input search.BatchJobInput) (search.BatchJobInput, error) {
-			input.Queries = uniqueNonEmptyStrings(input.Queries)
-			input.Sources = splitSearchBatchList(strings.Join(input.Sources, ","))
-			if input.Project != "" {
-				var err error
-				input.Project, err = filepath.Abs(input.Project)
-				if err != nil {
-					return input, err
-				}
-			}
-			_, err := validateSearchBatch(batchOptionsFromJob(input, dir, false), input.Queries, globalOptions{Project: input.Project})
-			return input, err
-		},
+		PrepareSearch: prepareSearch,
 		RunSearch: func(ctx context.Context, run *jobs.Run, input search.BatchJobInput, dir string, resume bool) error {
 			batch := batchOptionsFromJob(input, dir, resume)
 			options := globalOptions{JSON: true, Project: input.Project}
@@ -78,3 +66,17 @@ func executeMCP(args []string, stdin io.Reader, stdout, stderr io.Writer, opts g
 type nonClosingWriter struct{ io.Writer }
 
 func (nonClosingWriter) Close() error { return nil }
+
+func prepareSearch(dir string, input search.BatchJobInput) (search.BatchJobInput, error) {
+	input.Queries = uniqueNonEmptyStrings(input.Queries)
+	input.Sources = splitSearchBatchList(strings.Join(input.Sources, ","))
+	if input.Project != "" {
+		var err error
+		input.Project, err = filepath.Abs(input.Project)
+		if err != nil {
+			return input, err
+		}
+	}
+	_, err := validateSearchBatch(batchOptionsFromJob(input, dir, false), input.Queries, globalOptions{Project: input.Project})
+	return input, err
+}
