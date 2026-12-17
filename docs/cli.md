@@ -126,7 +126,7 @@ Core commands:
 - `rforge paper <id> [<id>...]` resolves one or more papers by DOI, arXiv ID, OpenAlex ID, URL, or title — merges metadata from OpenAlex, Crossref, arXiv, Semantic Scholar, and Unpaywall into a single normalized record with OA status; batch resolution with `rforge paper <id1> <id2> "<title>"`
 - `rforge paper --file <ids.txt> [--out <file>]` batch-resolves many IDs from a file (one per line, `#` comments)
 - `rforge rank <topic> [--sources openalex,crossref,semantic-scholar] [--limit N] [--out <file>] [--graph <graph.json>]` scores papers by citation count (log), recency (1/(1+age)), and open-access bonus to decide what to read first — prints a numbered ranking with DOIs and arXiv IDs; `--graph` adds citation-graph prestige (log2(2+indegree)) from a `citations expand` graph; use `rforge --json rank ...` for machine-readable output. In either display mode, `--out` saves the complete ranked list and a validator-compatible `<file>.provenance.json` sidecar; it never writes the directory's `provenance.json` (that filename is rejected as an output destination). Output/provenance write failures return a nonzero exit code
-- `rforge brief <search-dir> [--out <brief.md>]` synthesizes a completed `search batch` directory into a one-page research brief: manifest summary, query list, top-papers table with DOI/arXiv links, dedupe/failure gaps, and next-step commands
+- `rforge brief <search-dir> [--out <brief.md>]` summarizes a `search batch` directory: [coverage and recovery](#persistent-research-jobs), queries, top papers with DOI/arXiv links and evidence gaps. Inspect without `--out` while a sweep is publishing; only `--out` saves Markdown
 - `rforge compare <dir1> <dir2> [<dir3>...] [--out <diff.md>] [--labels l1,l2,...]` builds an overlap matrix across search directories (× = present), counts shared vs unique papers, and lists which top papers are missing from each dir
 - `rforge lit --research-dir <dir> [--out <dir>]` synthesizes a source-grounded literature review across all topic subdirectories — writes LIT.md (summary, consensus themes ranked by paper count, cross-topic papers, open questions/gaps, source coverage) plus LIT.provenance.json; no LLM dependency
 - `rforge note add|list|clear --project <path> [--paper <id>]` manages per-paper annotations in `data/paper-notes.json`, analogous to a persistent paper-notes layer for later recall
@@ -434,6 +434,29 @@ before total progress is reached. Statuses are `queued`, `running`, `completed`,
 `interrupted`, and `failed`. Published search results are saved in `data.job.result`
 as the same `{"ok":...,"data":...}` envelope printed by `search batch --json`,
 including manifest and output file references; older jobs may lack `result`.
+
+`rforge --json brief <dir>` and `rforge --json jobs status <id> --dir <dir>`
+(and MCP `research_status` and `job_status`) add `data.summary` version 1.
+`job.status` describes execution. Even a `completed` job can have `partial`
+coverage after a rate limit or `blocked` coverage if all sources failed.
+`complete` means all selected pairs succeeded, possibly with zero hits, not
+that the literature is exhausted. `unknown` means the artifacts cannot establish
+coverage, for example a legacy manifest or a superseded job. Missing counts
+are `null`. Do not attribute current directory results to an earlier job.
+
+- `requests_used` counts cumulative connector attempts. `attempted_pairs`,
+  `completed_pairs`, `failed_pairs` and `pending_pairs` count distinct pairs
+  on the current worklist. A successful retry replaces the earlier failure.
+- `records` and `deduped` count committed evidence. `artifacts` lists relative
+  references. `retry_candidates` samples up to five failed pairs by one-based
+  query number and source, without copying provider errors.
+- Read `stop_reason` and `next_action` before acting. Wait for a live writer.
+  For interruption, use `jobs resume` only for a resumable job. Never resume a
+  completed job by ID. After backoff or repair, use `search resume --failures
+  <dir>/failures.jsonl --out <dir>` only when the list matches remaining failures.
+  Pending pairs require the original batch with `--resume`. At a cap, obtain
+  approval before raising the total budget; never restart to reset usage.
+  Restore damaged checkpoints and their matching results before continuing.
 
 Jobs run in the invoking process, never a detached daemon. A process-held lease
 allows only one job writer per research directory. Inspecting a live job does

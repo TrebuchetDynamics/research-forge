@@ -4085,7 +4085,7 @@ func helpSections() []helpSection {
 			Description: "Persistent in-process research jobs",
 			Commands: []helpCommand{
 				{Usage: "rforge jobs list [--dir <research-dir>]", Description: "List durable jobs; hosts that exited are reported interrupted."},
-				{Usage: "rforge jobs status <id> [--dir <research-dir>]", Description: "Show status, completed/total progress and stop_reason."},
+				{Usage: "rforge jobs status <id> [--dir <research-dir>]", Description: "Show job status, progress and stop_reason separately from coverage, evidence and recovery guidance."},
 				{Usage: "rforge jobs resume <id> [--dir <research-dir>]", Description: "Resume a search job in this process using saved inputs and pair checkpoints. No detached daemon."},
 			},
 		},
@@ -4151,7 +4151,7 @@ func helpSections() []helpSection {
 				},
 				{
 					Usage:       "rforge brief <search-dir> [--out <brief.md>]",
-					Description: "One-page research brief from a completed search dir: summary, top-papers table, gaps, next steps.",
+					Description: "One-page research brief: coverage, stop reason, pair counts, evidence, gaps and safe next steps.",
 				},
 				{
 					Usage:       "rforge compare <dir1> <dir2> [<dir3>...] [--out <diff.md>] [--labels l1,l2,...]",

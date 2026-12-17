@@ -10,6 +10,7 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
+	"github.com/TrebuchetDynamics/research-forge/internal/search"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
@@ -29,10 +30,11 @@ type BuildInfo struct {
 // Service runs research operations independently of any command or transport.
 // Connector is required for Rank; Now and Build may be omitted for local use.
 type Service struct {
-	Web       WebConnector
-	Connector func(string) (SearchConnector, bool)
-	Now       func() time.Time
-	Build     BuildInfo
+	PrepareSearch func(string, search.BatchJobInput) (search.BatchJobInput, error)
+	Web           WebConnector
+	Connector     func(string) (SearchConnector, bool)
+	Now           func() time.Time
+	Build         BuildInfo
 }
 
 func (s Service) now() time.Time {

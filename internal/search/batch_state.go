@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
@@ -197,4 +198,37 @@ func PendingPairs(state *BatchState, queries, sources []string, configurationErr
 		}
 	}
 	return pending
+}
+
+// ReadBatchFailures reads a failures.jsonl for a command that acts
+// on it. A missing file means nothing to retry, but an unreadable file, a
+// non-regular path, or a malformed line must not be reported as "nothing to do".
+func ReadBatchFailures(path string) ([]BatchFailure, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("failures file is not a regular file: %s", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var failures []BatchFailure
+	for index, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var failure BatchFailure
+		if err := json.Unmarshal([]byte(line), &failure); err != nil {
+			return nil, fmt.Errorf("decode failures.jsonl line %d: %w", index+1, err)
+		}
+		failures = append(failures, failure)
+	}
+	return failures, nil
 }
