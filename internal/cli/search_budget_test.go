@@ -322,3 +322,50 @@ func TestSearchBatchResumeReconcilesChangedQueries(t *testing.T) {
 		t.Fatalf("stale saturation blocked changed worklist: %+v", state)
 	}
 }
+
+func TestSearchBatchRawCollision(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fmt.Fprintf(w, `{"results":[{"doi":"https://doi.org/10.1000/sample","title":%q}]}`, r.URL.Query().Get("search"))
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	out := t.TempDir()
+	for i, q := range []string{"C++", "C#", "C#"} {
+		args := []string{"--sources", "openalex", "--out", out, "--query", q}
+		if i > 0 {
+			args = append(args, "--resume")
+		}
+		if code, _, stderr := runSearchBatch(t, args...); code != 0 {
+			t.Fatalf("%s: %d %s", q, code, stderr)
+		}
+	}
+	state := readBatchState(t, out)
+	if calls.Load() != 2 || state.RequestsUsed != 2 || len(state.Completed) != 2 || state.Completed[0].RawFile == state.Completed[1].RawFile {
+		t.Fatalf("calls=%d usage=%d completed=%+v", calls.Load(), state.RequestsUsed, state.Completed)
+	}
+	for i, q := range []string{"C++", "C#"} {
+		pair := state.Completed[i]
+		data, err := os.ReadFile(filepath.Join(out, pair.RawFile))
+		if err != nil || pair.Query != q || string(data) != "10.1000/sample\t"+q+"\n" {
+			t.Fatalf("%+v: %q %v", pair, data, err)
+		}
+	}
+}
+
+func TestSearchBatchRawCollisionUnsafeCheckpoint(t *testing.T) {
+	out := t.TempDir()
+	state := searchBatchState{Completed: []searchBatchStatePair{{Source: "openalex", Query: "C++", RawFile: "raw/../results.jsonl"}}}
+	if err := writeSearchBatchState(out, state); err != nil {
+		t.Fatal(err)
+	}
+	var calls int32
+	server := openAlexBatchServer(&calls, "Unexpected")
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	code, _, stderr := runSearchBatch(t, "--sources", "openalex", "--out", out, "--query", "C#", "--resume")
+	if code == 0 || !strings.Contains(stderr, "invalid checkpoint raw path") || atomic.LoadInt32(&calls) != 0 {
+		t.Fatalf("exit=%d calls=%d stderr=%s", code, calls, stderr)
+	}
+}
