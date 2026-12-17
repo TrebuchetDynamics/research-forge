@@ -21,6 +21,9 @@ func wigoloPapers(t *testing.T, reply sources.WebResponse, limit int) sources.So
 		if r.Method != "POST" || r.RequestURI != "/v1/search" || json.NewDecoder(r.Body).Decode(&body) != nil || !reflect.DeepEqual(body, want) {
 			t.Errorf("unexpected request: %v", body)
 		}
+		if reply.Status == "failed" {
+			w.WriteHeader(http.StatusBadGateway)
+		}
 		json.NewEncoder(w).Encode(reply)
 	}))
 	t.Cleanup(func() {
@@ -79,7 +82,7 @@ func TestWigoloPaperZeroRecords(t *testing.T) {
 	}{
 		{sources.WebResponse{Status: "partial", Reason: "some_engines_failed", Results: bad}, ""},
 		{sources.WebResponse{Status: "empty", Reason: "no_results", Results: []sources.WebHit{}}, ""},
-		{sources.WebResponse{Status: "failed", Reason: "all_engines_failed"}, "Wigolo search failed"},
+		{sources.WebResponse{Status: "failed", Reason: "all_engines_failed"}, "Wigolo HTTP error"},
 		{sources.WebResponse{Status: "unknown"}, sources.ErrMalformedWebResponse.Error()},
 	} {
 		t.Run(tc.reply.Status, func(t *testing.T) {
