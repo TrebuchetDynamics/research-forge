@@ -1,6 +1,11 @@
 package screening
 
-import "sort"
+import (
+	"fmt"
+	"maps"
+	"sort"
+	"strings"
+)
 
 // ReviewerProgress summarizes one reviewer's work for a screening stage.
 type ReviewerProgress struct {
@@ -78,4 +83,70 @@ func Progress(events []DecisionEvent, stage Stage, totalRecords int) ProgressRep
 		remaining = totalRecords - screened
 	}
 	return ProgressReport{Stage: stage, TotalRecords: totalRecords, ScreenedRecords: screened, Remaining: remaining, Conflicts: conflicts, Reviewers: reviewers}
+}
+
+// stageReviews carries only resolved inclusions through each upstream gate.
+// A partial pool can show effort but cannot support bounds or stopping.
+func stageReviews(events []DecisionEvent, stage Stage, records []ScreeningRecord) (map[string]Decision, []DecisionEvent, string) {
+	pool := make(map[string]Decision, len(records))
+	problem := ""
+	if len(records) == 0 {
+		problem = "missing library membership; import the screening library"
+	}
+	for _, record := range records {
+		id := strings.TrimSpace(record.ID)
+		if _, exists := pool[id]; id == "" || exists {
+			problem = "ambiguous library membership; supply unique paper IDs"
+			continue
+		}
+		pool[id] = ""
+	}
+	for _, current := range []Stage{StageTitleAbstract, StageFullText, StageFinalInclusion} {
+		var reviews []DecisionEvent
+		adjudicated := map[string]Decision{}
+		for _, event := range events {
+			if event.Stage != current {
+				continue
+			}
+			event = NormalizeDecisionEvent(event)
+			// Without a library, retain historical reviewer effort only.
+			if len(records) == 0 {
+				reviews = append(reviews, event)
+				continue
+			}
+			previous, ok := pool[event.PaperID]
+			if !ok {
+				if problem == "" {
+					problem = fmt.Sprintf("decision outside %s pool; check paper IDs and eligibility", current)
+				}
+				continue
+			}
+			reviews = append(reviews, event)
+			if event.Adjudicated {
+				adjudicated[event.PaperID] = event.Decision
+				continue
+			}
+			if previous != "" && previous != event.Decision {
+				pool[event.PaperID] = DecisionUncertain
+			} else {
+				pool[event.PaperID] = event.Decision
+			}
+		}
+		// Last adjudication wins, regardless of ordinary reviewer order.
+		maps.Copy(pool, adjudicated)
+		if current == stage {
+			return pool, reviews, problem
+		}
+		for id, d := range pool {
+			if d == DecisionInclude {
+				pool[id] = ""
+				continue
+			}
+			if d != DecisionExclude && problem == "" {
+				problem = fmt.Sprintf("unresolved %s eligibility; resolve upstream decisions first", current)
+			}
+			delete(pool, id)
+		}
+	}
+	return nil, nil, "unknown screening stage"
 }

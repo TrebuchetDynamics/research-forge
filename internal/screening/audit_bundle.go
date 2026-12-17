@@ -157,13 +157,10 @@ func BuildScreeningAuditBundle(input ScreeningAuditBundleInput) ScreeningAuditBu
 		seedLabels = seedDecisions(input.Events, stage)
 	}
 	ranking := append([]PrioritizedRecord{}, active.RankedOutput...)
-	stopping := active.StoppingDiagnostics
-	if stopping.Stage == "" {
-		stopping = StoppingCriteria(input.Events, stage, 0.95, len(input.Records))
-	}
+	progress, stopping := StageDiagnostics(input.Events, stage, active.StoppingDiagnostics.TargetRecall, input.Records)
 	method := strings.TrimSpace(active.RankingMethod)
 	if method == "" {
 		method = "active-learning"
 	}
-	return ScreeningAuditBundle{SchemaVersion: "1", Stage: stage, InputHash: hashJSON(input.Records), DecisionHash: hashJSON(input.Events), Assignments: append([]ReviewerAssignment{}, input.Assignments...), Panel: BuildConflictAdjudicationPanel(input.Events, stage), Uncertain: UncertainQueue(input.Events, stage), Progress: Progress(input.Events, stage, len(input.Records)), ActiveRunRef: active.RunID, FrozenDataset: append([]ScreeningRecord{}, input.Records...), SeedLabels: seedLabels, RankingIterations: ranking, ReviewerActions: append([]DecisionEvent{}, input.Events...), StoppingDiagnostics: stopping, RandomSeeds: []string{hashJSON(input.Records)[:12], hashJSON(input.Events)[:12]}, ModelMetadata: ModelMetadata{Name: "ResearchForge ASReview-style ranker", Version: "1", Method: method}}
+	return ScreeningAuditBundle{SchemaVersion: "1", Stage: stage, InputHash: hashJSON(input.Records), DecisionHash: hashJSON(input.Events), Assignments: append([]ReviewerAssignment{}, input.Assignments...), Panel: BuildConflictAdjudicationPanel(input.Events, stage), Uncertain: UncertainQueue(input.Events, stage), Progress: progress, ActiveRunRef: active.RunID, FrozenDataset: append([]ScreeningRecord{}, input.Records...), SeedLabels: seedLabels, RankingIterations: ranking, ReviewerActions: append([]DecisionEvent{}, input.Events...), StoppingDiagnostics: stopping, RandomSeeds: []string{hashJSON(input.Records)[:12], hashJSON(input.Events)[:12]}, ModelMetadata: ModelMetadata{Name: "ResearchForge ASReview-style ranker", Version: "1", Method: method}}
 }

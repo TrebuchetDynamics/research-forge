@@ -3096,7 +3096,7 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		records := make([]screening.ScreeningRecord, 0, len(papers))
 		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+			records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		report, err := screening.ActiveLearningSensitivityDiagnostics(screening.ActiveLearningSensitivityInput{Records: records, Events: events, Stage: stage, RelevantPaperIDs: relevant, TargetRecalls: targets})
 		if err != nil {
@@ -3119,17 +3119,9 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "screen_load_failed", err.Error())
 		}
-		store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_open_failed", err.Error())
-		}
-		papers, err := store.List()
+		records, err := screeningRecordsFromLibrary(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", err.Error())
-		}
-		records := make([]screening.ScreeningRecord, 0, len(papers))
-		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		run, err := screening.BuildActiveLearningRun(screening.ActiveLearningRunInput{Records: records, Events: events, Stage: stage, RankingMethod: method, TargetRecall: targetRecall})
 		if err != nil {
@@ -3162,7 +3154,7 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		records := make([]screening.ScreeningRecord, 0, len(papers))
 		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+			records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		prioritized := screening.PrioritizeActiveLearningRecords(records, events, stage)
 		if limit > 0 && limit < len(prioritized) {
@@ -3194,7 +3186,7 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		records := make([]screening.ScreeningRecord, 0, len(papers))
 		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+			records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		prioritized := screening.PrioritizeModelRecords(records, events, stage)
 		if limit > 0 && limit < len(prioritized) {
@@ -3226,7 +3218,7 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		}
 		records := make([]screening.ScreeningRecord, 0, len(papers))
 		for _, paper := range papers {
-			records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+			records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 		}
 		prioritized := screening.PrioritizeUncertaintyRecords(records, events, stage)
 		if limit > 0 && limit < len(prioritized) {
@@ -3259,25 +3251,21 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 	case "stopping":
 		stage, target, ok := parseScreenStopping(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge screen stopping --stage <stage> [--target-recall 0.95]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge screen stopping --stage <title_abstract|full_text|final_inclusion> [--target-recall 0.95]")
 		}
 		_, events, err := loadScreening(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "screen_load_failed", err.Error())
 		}
-		store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_open_failed", err.Error())
-		}
-		papers, err := store.List()
+		records, err := screeningRecordsFromLibrary(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", err.Error())
 		}
-		recommendation := screening.StoppingCriteria(events, stage, target, len(papers))
+		_, recommendation := screening.StageDiagnostics(events, stage, target, records)
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"stopping": recommendation})
 		}
-		fmt.Fprintf(stdout, "%t\t%.3f\t%s\n", recommendation.CanStop, recommendation.CurrentRecall, recommendation.Reason)
+		fmt.Fprintf(stdout, "%s: can stop: %t; observed recall: %.3f; recall bounds: %s; %d/%d resolved, %d unresolved; %s\n", stage, recommendation.CanStop, recommendation.CurrentRecall, recommendation.BoundsText(), recommendation.Screened, recommendation.TotalRecords, recommendation.Unscreened, recommendation.Reason)
 		return 0
 	case "progress":
 		stage, ok := parseSingleFlag(args[1:], "--stage")
@@ -3288,15 +3276,11 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "screen_load_failed", err.Error())
 		}
-		store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_open_failed", err.Error())
-		}
-		papers, err := store.List()
+		records, err := screeningRecordsFromLibrary(opts.Project)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", err.Error())
 		}
-		report := screening.Progress(events, screening.Stage(stage), len(papers))
+		report, _ := screening.StageDiagnostics(events, screening.Stage(stage), 0.95, records)
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"progress": report})
 		}
@@ -3469,12 +3453,13 @@ func parseScreenStopping(args []string) (screening.Stage, float64, bool) {
 	target := 0.95
 	if values["--target-recall"] != "" {
 		parsed, err := strconv.ParseFloat(values["--target-recall"], 64)
-		if err != nil || parsed <= 0 || parsed > 1 {
+		if err != nil || !(parsed > 0 && parsed <= 1) {
 			return "", 0, false
 		}
 		target = parsed
 	}
-	return screening.Stage(values["--stage"]), target, values["--stage"] != ""
+	stage := screening.Stage(values["--stage"])
+	return stage, target, stage == screening.StageTitleAbstract || stage == screening.StageFullText || stage == screening.StageFinalInclusion
 }
 
 const screenSensitivityUsage = "usage: rforge screen sensitivity --stage <stage> --out <report.json> (--relevant <paper-id> [--target-recall 0.95] | --simulate <corpus.json> --seed <integer> [--initial <paper-id>]...)"
@@ -3627,30 +3612,17 @@ func parseScreenPrioritize(args []string) (screening.Stage, int, bool) {
 	return screening.Stage(values["--stage"]), limit, values["--stage"] != ""
 }
 func screeningRecordsFromLibrary(project string) ([]screening.ScreeningRecord, error) {
-	store, err := library.OpenStore(filepath.Join(project, "data", "library.json"))
-	if err != nil {
-		return nil, err
-	}
-	papers, err := store.List()
+	papers, err := library.ReadScreeningPapers(filepath.Join(project, "data", "library.json"))
 	if err != nil {
 		return nil, err
 	}
 	records := make([]screening.ScreeningRecord, 0, len(papers))
 	for _, paper := range papers {
-		records = append(records, screening.ScreeningRecord{ID: screeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+		records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 	}
 	return records, nil
 }
 
-func screeningPaperID(paper library.PaperRecord) string {
-	ids := paper.Identifiers
-	for _, id := range []string{ids.DOI, ids.OpenAlexID, ids.ArXivID, ids.PMID, ids.CrossrefID, ids.SemanticScholarID} {
-		if strings.TrimSpace(id) != "" {
-			return strings.TrimSpace(id)
-		}
-	}
-	return strings.TrimSpace(paper.Title)
-}
 func screenWorkflowPath(project string) string {
 	return filepath.Join(project, "data", "screening.workflow.json")
 }

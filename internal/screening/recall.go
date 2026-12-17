@@ -34,3 +34,11 @@ func RecallEffortCurve(events []DecisionEvent, stage Stage) []RecallEffortPoint 
 	}
 	return points
 }
+
+// With fixed decided labels and at least one inclusion, the extremes occur
+// when all unresolved papers are relevant or none of them are.
+func recallBounds(included, unresolved int) (*float64, *float64) {
+	lower := float64(included) / float64(included+unresolved)
+	upper := 1.0
+	return &lower, &upper
+}
