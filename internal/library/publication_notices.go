@@ -29,14 +29,15 @@ type PublicationNotice struct {
 	EvidenceDigest string `json:"evidenceDigest"`
 }
 
-var noticeDOI = regexp.MustCompile(`^10\.[0-9]{4,9}/[-a-z0-9._;():/]+$`)
+var noticeDOI = regexp.MustCompile(`^(?:https?://doi\.org/|doi: *)?(10\.[0-9]{4,9}/[-a-z0-9._;():/]+)$`)
 
 // NoticeDOI accepts DOI resolver forms but never URL syntax or traversal in the path.
 func NoticeDOI(raw string) string {
-	doi := normalizeDOI(raw)
-	if !noticeDOI.MatchString(doi) {
+	match := noticeDOI.FindStringSubmatch(strings.ToLower(strings.TrimSpace(raw)))
+	if match == nil {
 		return ""
 	}
+	doi := match[1]
 	for part := range strings.SplitSeq(doi, "/") {
 		if part == "" || part == "." || part == ".." {
 			return ""

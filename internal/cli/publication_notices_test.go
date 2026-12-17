@@ -125,7 +125,10 @@ func TestPublicationNotices(t *testing.T) {
 				if fmt.Sprint(report.Data.Notices) != "[{concern} {correction} {retraction} {reinstatement}]" || !strings.HasPrefix(read(log), before) {
 					t.Fatal(report)
 				}
-				for _, bad := range []string{"https://evil.test/10.5555/a", "10.5555/../b", "10.5555/%2f", "10.5555/a?x", "10.5555/a#b", "10.5555//b", "10.5555/"} {
+				for _, bad := range []string{
+					"https://evil.test/10.5555/a", "https://doi.org/http://doi.org/10.5555/a", "https://doi.org/doi:10.5555/a",
+					"https://doi.org/ 10.5555/a", "10.5555/../b", "10.5555/%2f", "10.5555/a?x", "10.5555/a#b", "10.5555//b", "10.5555/",
+				} {
 					run(2, "--doi", bad)
 				}
 				if calls.Load() != 0 {
