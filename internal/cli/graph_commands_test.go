@@ -146,3 +146,84 @@ func TestExecuteGraphPapersDoesNotPartiallyReplaceOutputs(t *testing.T) {
 		t.Fatalf("report output is no longer a symlink: %v", info.Mode())
 	}
 }
+
+func TestGraphPapersRejectsDamagedCitationsBeforePublishing(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		rebuild, directory bool
+	}{
+		{"malformed rebuild", true, false},
+		{"directory rebuild", true, true},
+		{"malformed first build", false, false},
+		{"directory first build", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			data := filepath.Join(project, "data")
+			if err := os.Mkdir(data, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			input := filepath.Join(data, "citation-graph.json")
+			args := []string{"--project", project, "graph", "papers"}
+			outputs := []string{"knowledge-graph.json", "knowledge-graph.html", "knowledge-graph-report.md"}
+			before := map[string][]byte{}
+			if tc.rebuild {
+				if err := os.WriteFile(input, []byte(`{"edges":[{"source":"A","target":"B"}]}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				var out, stderr bytes.Buffer
+				code := Execute(append([]string{"--json"}, args...), &out, &stderr)
+				var result struct{ Data struct{ Edges int } }
+				if code != 0 || json.Unmarshal(out.Bytes(), &result) != nil || result.Data.Edges != 1 {
+					t.Fatalf("initial build: code=%d stdout=%s stderr=%s", code, &out, &stderr)
+				}
+				for _, name := range outputs {
+					b, err := os.ReadFile(filepath.Join(data, name))
+					if err != nil {
+						t.Fatal(err)
+					}
+					before[name] = b
+				}
+				if err := os.Remove(input); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.directory {
+				if err := os.Mkdir(input, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(input, []byte(`{"edges":`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, jsonMode := range []bool{false, true} {
+				var out, stderr bytes.Buffer
+				cmd := args
+				if jsonMode {
+					cmd = append([]string{"--json"}, args...)
+				}
+				code := Execute(cmd, &out, &stderr)
+				message := stderr.String()
+				if jsonMode {
+					var result struct {
+						Error struct{ Code, Message string }
+					}
+					if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Error.Code != "graph_build_failed" {
+						t.Errorf("expected graph_build_failed, got %s", &out)
+					}
+					message = result.Error.Message
+				}
+				if code != 1 || !strings.Contains(message, input) {
+					t.Errorf("code=%d stdout=%s stderr=%s", code, &out, &stderr)
+				}
+				for _, name := range outputs {
+					after, err := os.ReadFile(filepath.Join(data, name))
+					if tc.rebuild && (err != nil || !bytes.Equal(after, before[name])) {
+						t.Errorf("%s not preserved: %v", name, err)
+					} else if !tc.rebuild && !os.IsNotExist(err) {
+						t.Errorf("expected no %s, got %v", name, err)
+					}
+				}
+			}
+		})
+	}
+}
