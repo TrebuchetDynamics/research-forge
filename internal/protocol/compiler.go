@@ -318,3 +318,67 @@ func (p CompiledQuestionPlan) SortedSourceQueries() []SourceQueryPlan {
 	}
 	return out
 }
+
+// SearchConcept has one researcher-supplied term. Synonyms must pass the
+// review and source-link gates before they become query alternatives.
+type SearchConcept struct {
+	ID         string                     `json:"id"`
+	Term       string                     `json:"term"`
+	Field      string                     `json:"field,omitempty"`
+	Expansions []QueryExpansionSuggestion `json:"expansions,omitempty"`
+}
+
+type alternative struct{ term, suggestionID string }
+
+func groupedQuery(groups [][]alternative, source string) string {
+	prefix := `"`
+	if source == "arxiv" {
+		prefix = `all:"`
+	}
+	clauses := make([]string, len(groups))
+	for i, group := range groups {
+		terms := make([]string, len(group))
+		for j, a := range group {
+			terms[j] = prefix + a.term + `"`
+		}
+		clauses[i] = "(" + strings.Join(terms, " OR ") + ")"
+	}
+	return strings.Join(clauses, " AND ")
+}
+
+// Walk the Cartesian product in input order without materializing it.
+func plainVariants(base DiscoveryRow, groups [][]alternative) []DiscoveryRow {
+	const limit = 8
+	base.Warnings = append([]string{"Plain text variants; Boolean grouping and exact phrases are not enforced."}, base.Warnings...)
+	indices := make([]int, len(groups))
+	rows := []DiscoveryRow{}
+	for len(rows) < limit {
+		row := base
+		row.SuggestionIDs = []string{}
+		terms := make([]string, len(groups))
+		for i, group := range groups {
+			a := group[indices[i]]
+			terms[i] = a.term
+			if a.suggestionID != "" {
+				row.SuggestionIDs = append(row.SuggestionIDs, a.suggestionID)
+			}
+		}
+		row.Query = strings.Join(terms, " ")
+		rows = append(rows, row)
+		for i := len(groups) - 1; i >= 0; i-- {
+			indices[i]++
+			if indices[i] < len(groups[i]) {
+				break
+			}
+			if i == 0 {
+				return rows
+			}
+			indices[i] = 0
+		}
+	}
+	warnings := append(base.Warnings, "Variants truncated to 8 for this source.")
+	for i := range rows {
+		rows[i].Warnings = warnings
+	}
+	return rows
+}
