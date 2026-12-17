@@ -58,7 +58,7 @@ type BatchProgress struct {
 type BatchHooks struct {
 	// Job attaches durable progress to the same lease used by CLI and MCP hosts.
 	Job        *jobs.Run
-	Search     func(context.Context, string, string) ([]library.PaperRecord, error)
+	Search     func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error)
 	Checkpoint func() error
 	Completed  func(source, query string, queryIndex int, papers []library.PaperRecord) (rawFile string, err error)
 	Failed     func(source, query string, err error) error
@@ -136,7 +136,7 @@ func RunBatch(ctx context.Context, state *BatchState, prior []library.PaperRecor
 			if err := h.Checkpoint(); err != nil {
 				return resumedPairs, err
 			}
-			records, requestErr := h.Search(ctx, source, query)
+			records, diagnostics, requestErr := h.Search(ctx, source, query)
 			if ctx.Err() != nil {
 				return finish(sources.StopInterrupted)
 			}
@@ -173,7 +173,7 @@ func RunBatch(ctx context.Context, state *BatchState, prior []library.PaperRecor
 			if err != nil {
 				return resumedPairs, err
 			}
-			state.RecordCompleted(BatchPair{Source: source, Query: query, RawFile: rawFile, Records: len(records)})
+			state.RecordCompleted(BatchPair{Source: source, Query: query, RawFile: rawFile, Records: len(records), Wigolo: diagnostics})
 			state.ClearFailure(source, query)
 			count := len(papers)
 			state.ResultCount = &count

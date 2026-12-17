@@ -4,6 +4,16 @@ ResearchForge keeps scholarly source integrations local-first and explicit about
 
 ## Connector backlog
 
+### Wigolo (explicit discovery only)
+
+Use [the loopback service](cli.md#web-search-with-wigolo) with consent: queries
+may reach external engines and their terms apply. General search retains web
+links. `--source wigolo` and `--sources wigolo,openalex` request `papers` with
+`read: 0`, no cursor or filters and a 20-hit ceiling. Only titled `doi.org`
+DOI links and supported `arxiv.org/abs/` links yield records. A matching URL
+is a discovery lead, not verification or permission to acquire full text.
+Inspect partial status and discarded counts before reporting coverage.
+
 ### PubMed / Europe PMC
 
 - Purpose: biomedical literature discovery, PMID/PMCID metadata, and open biomedical full-text leads.

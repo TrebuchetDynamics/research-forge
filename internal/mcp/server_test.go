@@ -26,6 +26,7 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/parsing"
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/retrieval"
+	"github.com/TrebuchetDynamics/research-forge/internal/search"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -432,4 +433,120 @@ func read(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestWigoloDiscoveryParity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	const reply = `{"status":"partial","reason":"some_engines_failed","results":[{"title":"Field notes","url":"https://notes.test/ice"},{"title":"Ice","url":"https://doi.org/10.4321/ice"}]}`
+	var papers atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/works" {
+			fmt.Fprint(w, `{"results":[{"id":"https://openalex.org/W43","doi":"https://doi.org/10.4321/ice","title":"Ice cores"}]}`)
+			return
+		}
+		var q struct{ Category string }
+		if json.NewDecoder(r.Body).Decode(&q) != nil {
+			t.Error("bad body")
+		}
+		if q.Category == "papers" {
+			papers.Add(1)
+		}
+		fmt.Fprint(w, reply)
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_WIGOLO_URL", server.URL)
+	t.Setenv("RFORGE_WIGOLO_TOKEN", "")
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	session, stop := startServer(t, ctx, "")
+	defer stop()
+	web := call(t, ctx, session, "web_search", map[string]any{"query": "ice"})
+	equalJSON(t, web, runCLI(t, "search", "web", "--query", "ice"))
+	var general struct{ Data research.WebSearchResult }
+	if json.Unmarshal(web, &general) != nil || len(general.Data.Results) != 2 || general.Data.Results[0].Title != "Field notes" || general.Data.Results[1].Title != "Ice" {
+		t.Fatal(string(web))
+	}
+	dir := t.TempDir()
+	initial := call(t, ctx, session, "search", map[string]any{"dir": dir, "queries": []string{"ice"}, "sources": []string{"wigolo", "openalex"}})
+	var started struct {
+		Data struct {
+			ID string `json:"job_id"`
+		}
+	}
+	if json.Unmarshal(initial, &started) != nil || started.Data.ID == "" {
+		t.Fatal(string(initial))
+	}
+	for ctx.Err() == nil {
+		status := call(t, ctx, session, "job_status", map[string]any{"dir": dir, "id": started.Data.ID})
+		var result struct{ Data struct{ Job jobs.Job } }
+		if err := json.Unmarshal(status, &result); err != nil {
+			t.Fatal(err)
+		}
+		job := result.Data.Job
+		if job.Status == jobs.Failed {
+			t.Fatal(string(status))
+		}
+		if job.Status == jobs.Completed {
+			var got struct {
+				Data struct {
+					Results, Deduped int
+					Used             int `json:"requests_used"`
+					Diagnostics      []struct {
+						Source, Query string
+						Wigolo        sources.WigoloDiagnostics
+					}
+				}
+			}
+			if json.Unmarshal(job.Result, &got) != nil || got.Data.Results != 2 || got.Data.Deduped != 1 || got.Data.Used != 2 || papers.Load() != 1 || len(got.Data.Diagnostics) != 1 {
+				t.Fatal(string(status))
+			}
+			d := got.Data.Diagnostics[0]
+			if d.Source != "wigolo" || d.Query != "ice" || d.Wigolo != (sources.WigoloDiagnostics{Status: "partial", Reason: "some_engines_failed", EffectiveLimit: 20, Discarded: 1}) {
+				t.Fatal(d)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal(ctx.Err())
+}
+
+func TestWigoloBatchDisconnect(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	started := make(chan struct{})
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			io.Copy(io.Discard, r.Body)
+			close(started)
+			select {
+			case <-r.Context().Done():
+			case <-ctx.Done():
+			}
+			return
+		}
+		fmt.Fprint(w, `{"status":"empty","reason":"no_results","results":[]}`)
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_WIGOLO_URL", server.URL)
+	t.Setenv("RFORGE_WIGOLO_TOKEN", "")
+	session, stop := startServer(t, ctx, "")
+	dir := t.TempDir()
+	call(t, ctx, session, "search", map[string]any{"dir": dir, "queries": []string{"ice"}, "sources": []string{"wigolo"}})
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	stop()
+	state, _, err := search.ReadBatchState(dir)
+	if err != nil || !state.Interrupted || state.RequestsUsed != 1 || len(state.Completed) != 0 {
+		t.Fatal(state, err)
+	}
+	runCLI(t, "jobs", "resume", state.JobID, "--dir", dir)
+	state, _, err = search.ReadBatchState(dir)
+	if err != nil || state.Interrupted || state.RequestsUsed != 2 || calls.Load() != 2 || len(state.Completed) != 1 || state.Completed[0].Wigolo == nil || state.Completed[0].Wigolo.Status != "empty" {
+		t.Fatal(state, err)
+	}
 }

@@ -9,15 +9,17 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
 const BatchStateFile = "batch-state.json"
 
 type BatchPair struct {
-	Source  string `json:"source"`
-	Query   string `json:"query"`
-	RawFile string `json:"rawFile"`
-	Records int    `json:"records"`
+	Source  string                     `json:"source"`
+	Query   string                     `json:"query"`
+	RawFile string                     `json:"rawFile"`
+	Records int                        `json:"records"`
+	Wigolo  *sources.WigoloDiagnostics `json:"wigolo,omitempty"`
 }
 
 type BatchFailure struct {
