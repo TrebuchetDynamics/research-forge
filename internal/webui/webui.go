@@ -475,7 +475,8 @@ var screeningCockpitTemplate = template.Must(template.New("screening-cockpit").P
   </section>
   <section aria-labelledby="screening-stopping-title">
     <h3 id="screening-stopping-title">Stopping diagnostics</h3>
-    <p>Can stop: {{.Stopping.CanStop}} Current recall: {{printf "%.3f" .Stopping.CurrentRecall}} Target: {{printf "%.3f" .Stopping.TargetRecall}}</p>
+    <p>Can stop: {{.Stopping.CanStop}} Observed recall: {{printf "%.3f" .Stopping.CurrentRecall}} Target: {{printf "%.3f" .Stopping.TargetRecall}}</p>
+    <p>Recall bounds: {{.Stopping.BoundsText}} ({{.Stopping.Stage}}: {{.Stopping.Screened}}/{{.Stopping.TotalRecords}} resolved, {{.Stopping.Unscreened}} unresolved)</p>
     <p>{{.Stopping.Reason}}</p>
   </section>
   <section aria-labelledby="screening-audit-title">

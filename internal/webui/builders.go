@@ -473,11 +473,12 @@ func BuildScreeningCockpitState(projectPath string) (ScreeningCockpitState, erro
 	if err == nil {
 		state.ActiveLearningQueue = run.RankedOutput
 		state.ActiveRunID = run.RunID
+		state.Progress, state.Stopping = run.ReviewerProgress, run.StoppingDiagnostics
+	} else {
+		state.Progress, state.Stopping = screening.StageDiagnostics(events, state.Stage, .95, records)
 	}
 	state.UncertaintyQueue = screening.PrioritizeUncertaintyRecords(records, events, state.Stage)
 	state.UncertainQueue = screening.UncertainQueue(events, state.Stage)
-	state.Progress = screening.Progress(events, state.Stage, len(records))
-	state.Stopping = screening.StoppingCriteria(events, state.Stage, 0.95, len(records))
 	if file, ok := openScreeningAuditBundle(projectPath); ok {
 		if err := file.Close(); err == nil {
 			state.HasAuditBundle = true
@@ -501,22 +502,9 @@ func buildScreeningRecords(projectPath string) ([]screening.ScreeningRecord, err
 	}
 	records := make([]screening.ScreeningRecord, 0, len(papers))
 	for _, paper := range papers {
-		records = append(records, screening.ScreeningRecord{ID: webScreeningPaperID(paper), Title: paper.Title, Abstract: paper.Abstract})
+		records = append(records, screening.ScreeningRecord{ID: paper.ScreeningID(), Title: paper.Title, Abstract: paper.Abstract})
 	}
 	return records, nil
-}
-
-func webScreeningPaperID(paper library.PaperRecord) string {
-	if strings.TrimSpace(paper.Identifiers.DOI) != "" {
-		return paper.Identifiers.DOI
-	}
-	if strings.TrimSpace(paper.Identifiers.PMID) != "" {
-		return paper.Identifiers.PMID
-	}
-	if strings.TrimSpace(paper.Identifiers.ArXivID) != "" {
-		return paper.Identifiers.ArXivID
-	}
-	return paper.Title
 }
 
 // BuildArtifactDashboardState assembles the artifacts cockpit view from a

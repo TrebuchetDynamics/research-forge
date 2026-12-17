@@ -180,3 +180,14 @@ func normalizeDOI(value string) string {
 func (ids Identifiers) any() bool {
 	return ids.DOI != "" || ids.ArXivID != "" || ids.PMID != "" || ids.PMCID != "" || ids.OpenAlexID != "" || ids.CrossrefID != "" || ids.SemanticScholarID != "" || ids.ZoteroItemKey != "" || ids.ADSBibcode != ""
 }
+
+// ScreeningID selects the stable identifier used by screening decisions.
+func (paper PaperRecord) ScreeningID() string {
+	ids := paper.Identifiers
+	for _, id := range []string{ids.DOI, ids.OpenAlexID, ids.ArXivID, ids.PMID, ids.CrossrefID, ids.SemanticScholarID} {
+		if strings.TrimSpace(id) != "" {
+			return strings.TrimSpace(id)
+		}
+	}
+	return strings.TrimSpace(paper.Title)
+}
