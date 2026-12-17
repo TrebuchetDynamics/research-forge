@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -227,5 +229,79 @@ func TestIdentityDecisionHistoricalIDs(t *testing.T) {
 	remaining, err := store.List()
 	if err != nil || len(remaining) != 3 || remaining[1].Title != "B1" {
 		t.Fatalf("legacy merge: %v, %v", remaining, err)
+	}
+}
+
+func TestIdentityConflictsRecording(t *testing.T) {
+	project, store, papers := identityDecisionFixture(t)
+	path := identityDecisionLogPath(project)
+	args := []string{"--project", project, "library", "identity-conflicts"}
+	if out := mustRunCLI(t, args...); len(out) != 0 {
+		t.Fatalf("unexpected conflicts: %s", out)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected no decision log, stat error: %v", err)
+	}
+
+	for _, i := range []int{0, 2} {
+		papers[i].Year = 2020
+		papers[i+1].Year = 2024
+		papers[i+1].Identifiers = library.Identifiers{CrossrefID: papers[i].Identifiers.DOI}
+	}
+	if err := store.ReplaceAll(papers); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jsonArgs := append([]string{"--json"}, args...)
+	for _, mode := range []string{"text", "json"} {
+		t.Run(mode, func(t *testing.T) {
+			cmd := args
+			if mode == "json" {
+				cmd = jsonArgs
+			}
+			var stdout, stderr bytes.Buffer
+			if code := Execute(cmd, &stdout, &stderr); code != 1 {
+				t.Fatalf("exit %d, want 1; stdout=%s stderr=%s", code, &stdout, &stderr)
+			}
+			message := stderr.String()
+			if mode == "json" {
+				var env struct {
+					OK    bool
+					Data  json.RawMessage
+					Error struct{ Message string }
+				}
+				if err := json.Unmarshal(stdout.Bytes(), &env); err != nil || env.OK || env.Data != nil {
+					t.Fatalf("expected only an error, got %s", &stdout)
+				}
+				message = env.Error.Message
+			} else if stdout.Len() != 0 {
+				t.Fatalf("unexpected report: %s", &stdout)
+			}
+			for _, want := range []string{path, "not a regular file", "saved 0 of 2"} {
+				if !strings.Contains(message, want) {
+					t.Errorf("missing %q in %q", want, message)
+				}
+			}
+			if info, err := os.Stat(path); err != nil || !info.IsDir() {
+				t.Fatalf("expected intact log directory: %v", err)
+			}
+		})
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	var env struct {
+		Data struct {
+			Conflicts []library.IdentityConflictRecord
+		}
+	}
+	if err := json.Unmarshal(mustRunCLI(t, jsonArgs...), &env); err != nil {
+		t.Fatal(err)
+	}
+	log, err := library.ReadIdentityDecisionLog(path)
+	if err != nil || len(env.Data.Conflicts) != 2 || !reflect.DeepEqual(log.Conflicts, env.Data.Conflicts) {
+		t.Fatalf("reported %+v, saved %+v, error %v", env.Data.Conflicts, log.Conflicts, err)
 	}
 }
