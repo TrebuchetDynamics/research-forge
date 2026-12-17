@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -114,4 +116,105 @@ func hashJSON(value any) string {
 	data, _ := json.Marshal(value)
 	sum := sha256.Sum256(data)
 	return fmt.Sprintf("sha256:%x", sum[:])
+}
+
+// LabelledRecord is split before ranking so hidden decisions never enter the model.
+type LabelledRecord struct {
+	ScreeningRecord
+	Decision Decision `json:"decision"`
+}
+
+type ReplayDecision struct {
+	PaperID  string   `json:"paperId"`
+	Decision Decision `json:"decision"`
+}
+
+type ReplayStep struct {
+	Stage          Stage            `json:"stage"`
+	CandidateIDs   []string         `json:"candidateIds"`
+	DecisionPrefix []ReplayDecision `json:"decisionPrefix"`
+	NextPaperID    string           `json:"nextPaperId"`
+	Decision       Decision         `json:"decision"`
+	Screened       int              `json:"screened"`
+	KnownRecall    *float64         `json:"knownRecall"`
+}
+
+type ReplayTrace map[string][]ReplayStep
+
+func ReplayScreening(corpus []LabelledRecord, stage Stage, seed int64, initial []string) (ReplayReport, ReplayTrace, error) {
+	if stage != StageTitleAbstract && stage != StageFullText && stage != StageFinalInclusion {
+		return ReplayReport{}, nil, fmt.Errorf("unknown stage %q", stage)
+	}
+	if len(corpus) == 0 {
+		return ReplayReport{}, nil, fmt.Errorf("replay requires labelled records")
+	}
+	records := make([]ScreeningRecord, 0, len(corpus))
+	labels := make(map[string]Decision, len(corpus))
+	positives := 0
+	for _, row := range corpus {
+		if strings.TrimSpace(row.ID) == "" {
+			return ReplayReport{}, nil, fmt.Errorf("missing paper ID")
+		}
+		if _, ok := labels[row.ID]; ok {
+			return ReplayReport{}, nil, fmt.Errorf("duplicate label for %q", row.ID)
+		}
+		switch row.Decision {
+		case DecisionInclude:
+			positives++
+		case DecisionExclude:
+		default:
+			return ReplayReport{}, nil, fmt.Errorf("paper %q: expected include or exclude", row.ID)
+		}
+		labels[row.ID] = row.Decision
+		records = append(records, row.ScreeningRecord)
+	}
+	seeded := map[string]bool{}
+	for _, id := range initial {
+		if _, ok := labels[id]; !ok || seeded[id] {
+			return ReplayReport{}, nil, fmt.Errorf("unknown or duplicate initial ID %q", id)
+		}
+		seeded[id] = true
+	}
+	queue := append([]string(nil), initial...)
+	for _, record := range records {
+		if !seeded[record.ID] {
+			queue = append(queue, record.ID)
+		}
+	}
+	trace := ReplayTrace{}
+	for _, policy := range []string{"random", "static", "iterative"} {
+		candidates := slices.Clone(queue)
+		if policy == "random" {
+			rest := candidates[len(initial):]
+			rand.New(rand.NewSource(seed)).Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
+		}
+		prefix := make([]ReplayDecision, 0, len(records))
+		found := 0
+		for len(candidates) > 0 {
+			// Both balanced policies start from the same complete seed prefix.
+			if policy == "static" && len(prefix) == len(initial) || policy == "iterative" && len(prefix) >= len(initial) {
+				candidates = rankReplayCandidates(records, prefix, stage)
+			}
+			id := candidates[0]
+			decision := labels[id]
+			step := ReplayStep{Stage: stage, CandidateIDs: candidates, DecisionPrefix: prefix, NextPaperID: id, Decision: decision, Screened: len(prefix) + 1}
+			if decision == DecisionInclude {
+				found++
+			}
+			if positives > 0 {
+				recall := float64(found) / float64(positives)
+				step.KnownRecall = &recall
+			}
+			trace[policy] = append(trace[policy], step)
+			prefix = append(prefix, ReplayDecision{PaperID: id, Decision: decision})
+			candidates = candidates[1:]
+		}
+	}
+	report := ReplayReport{
+		SchemaVersion: "1", Stage: stage, Seed: seed, InitialIDs: initial,
+		TotalRecords: len(records), TotalRelevant: positives,
+		InputHash: hashJSON(records), LabelHash: hashJSON(labels),
+		Policies: replayMetrics(trace, len(initial)),
+	}
+	return report, trace, nil
 }
