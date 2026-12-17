@@ -211,7 +211,9 @@ test('Pi and CLI exchange bounded evidence cursors', { timeout: 15000 }, async t
   const text = 'atlas ' + '潮🌊<&'.repeat(100);
   await mkdir(join(project, 'parsed'), { recursive: true });
   await writeFile(join(project, 'parsed', 'atlas.json'), JSON.stringify({ Sections: [{ Passages: [{ ID: 'a', PaperID: 'atlas', Text: text }] }] }));
-  const cli = async (...args) => JSON.parse((await exec(join(bin, 'rforge'), ['--json', '--project', project, ...args])).stdout);
+  const cli = async (...args) => JSON.parse((await exec(join(bin, 'rforge'), ['--json', '--project', project, ...args], {
+    timeout: 10000, signal: t.signal,
+  })).stdout);
   await cli('index', 'rebuild');
   const args = { project, query: 'atlas', max_bytes: 1024 };
   const call = async () => (await client.request('tools/call', { name: 'evidence_retrieve', arguments: args })).result;
