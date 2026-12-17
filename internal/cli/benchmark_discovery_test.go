@@ -19,15 +19,19 @@ func TestDiscoveryComparison(t *testing.T) {
 		if valid && code != 0 || !valid && (code != 1 || out.Len() != 0 || err.Len() == 0) {
 			t.Fatalf("exit %d: %s %s", code, err.String(), out.String())
 		}
+		if !valid {
+			return err.String()
+		}
 		return out.String()
 	}
 	t.Run("primary", func(t *testing.T) {
 		s := run(t, dir+"baseline.json", candidate, true)
 		var r struct {
 			Status                     string
+			Questions                  []struct{ Baseline, Candidate string }
 			Baseline, Candidate, Delta map[string]any
 		}
-		if err := json.Unmarshal([]byte(s), &r); err != nil || r.Status != "partial" || strings.Contains(s, "acorn") || strings.Contains(s, "review2") {
+		if err := json.Unmarshal([]byte(s), &r); err != nil || r.Status != "partial" || len(r.Questions) != 2 || r.Questions[1].Baseline != "failed" || r.Questions[1].Candidate != "failed" || strings.Contains(s, "acorn") || strings.Contains(s, "review2") {
 			t.Fatal(s, err)
 		}
 		check := func(m map[string]any, want map[string]any) {
@@ -52,6 +56,7 @@ func TestDiscoveryComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range [][2]string{
+			{`"oak"`, `"outside"`},
 			{`"oak"`, `"review"`},
 			{`"dev"`, `"held_out"`},
 			{`"trees"`, `"flowers"`},
@@ -66,7 +71,10 @@ func TestDiscoveryComparison(t *testing.T) {
 			if err := os.WriteFile(path, []byte(strings.Replace(string(b), bad[0], bad[1], 1)), 0600); err != nil {
 				t.Fatal(err)
 			}
-			run(t, candidate, path, false)
+			msg := run(t, candidate, path, false)
+			if bad[0] == `"oak"` && msg != "benchmark discovery: candidate: identifier outside captured response\n" {
+				t.Fatalf("expected public capture diagnostic, got %q", msg)
+			}
 		}
 	})
 	t.Run("recovery", func(t *testing.T) {

@@ -145,8 +145,8 @@ func (s discoverySnapshot) validate(j discoveryScorer, lock, scorerHash string) 
 	return nil
 }
 
-func (r discoveryRun) validate(s discoverySnapshot, j discoveryScorer) error {
-	if r.Snapshot != j.Snapshot {
+func (r discoveryRun) validate(s discoverySnapshot, snapshotHash string) error {
+	if r.Snapshot != snapshotHash {
 		return invalid("snapshot mismatch")
 	}
 	if r.Version != 1 || r.Split != s.Split || r.Policy != structuredHash(s.Policy) || len(r.Questions) != len(s.Questions) {
@@ -180,14 +180,13 @@ func (r discoveryRun) validate(s discoverySnapshot, j discoveryScorer) error {
 				return invalid("invalid dispatch status")
 			}
 		}
+		// Captures already exclude review aliases. Validate against public IDs
+		// only, so rejected guesses cannot reveal private alias membership.
 		for _, group := range row.Groups {
 			if len(group) == 0 {
 				return invalid("empty identifier group")
 			}
 			for _, m := range group {
-				if slices.Contains(j.Questions[q.ID].Reviews, m.ID) {
-					return invalid("forbidden reference review")
-				}
 				if m.Call < 1 || m.Call > len(row.Calls) {
 					return invalid("invalid call membership")
 				}
@@ -225,7 +224,7 @@ func CompareDiscovery(snapshot, scorer, baseline, candidate, lock string) ([]byt
 		if _, err = readDiscovery(path, name, &runs[i]); err != nil {
 			return nil, err
 		}
-		if err = runs[i].validate(s, j); err != nil {
+		if err = runs[i].validate(s, h); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
