@@ -109,6 +109,10 @@ func (a *discoveryApproval) worklist(seeds string) ([]string, map[string][]strin
 }
 
 func executeDiscovery(ctx context.Context, args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	return discoverWith(ctx, args, stdout, stderr, opts, nil)
+}
+
+func discoverWith(ctx context.Context, args []string, stdout, stderr io.Writer, opts globalOptions, replay *discoveryReplay) int {
 	fs := flag.NewFlagSet("discover", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	path := fs.String("plan", "", "")
@@ -180,6 +184,12 @@ func executeDiscovery(ctx context.Context, args []string, stdout, stderr io.Writ
 		return invalid("approval missing or changed; review --preview and confirm --approve-plan and --approve-run including named seeds")
 	}
 	for _, source := range a.Sources[:min(len(a.Sources), budget.MaxSources)] {
+		if replay != nil {
+			if _, ok := replay.connector(source); !ok {
+				return invalid("unsupported replay source")
+			}
+			continue
+		}
 		if msg := searchBatchSourceConfigurationError(source); msg != "" {
 			return invalid(msg)
 		}
@@ -219,7 +229,7 @@ func executeDiscovery(ctx context.Context, args []string, stdout, stderr io.Writ
 	} else if len(entries) != 1 || entries[0].Name() != "jobs" {
 		return invalid("use an empty output directory or --resume")
 	}
-	if err := m.run(ctx, *out, planned, a.Directions, links); err != nil {
+	if err := m.run(ctx, *out, planned, a.Directions, links, replay); err != nil {
 		return writeError(stdout, stderr, opts, 1, "discovery_failed", err.Error())
 	}
 	code := 0
@@ -271,7 +281,7 @@ func (m *discoveryManifest) matches(want discoveryManifest, planned map[string][
 	return count == *m.ResultCount
 }
 
-func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[string][]string, directions []sources.SemanticScholarGraphDirection, links []protocol.SourceTextLink) error {
+func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[string][]string, directions []sources.SemanticScholarGraphDirection, links []protocol.SourceTextLink, replay *discoveryReplay) error {
 	if err := os.MkdirAll(filepath.Join(dir, "raw"), 0755); err != nil {
 		return err
 	}
@@ -319,12 +329,16 @@ func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[str
 	m.DuplicateRate = 0
 	m.Review = ""
 	hooks := search.BatchHooks{PlannedSources: planned, Search: batchPaperSearch(m.Limit), Completed: complete, Checkpoint: checkpoint, Failed: func(string, string, error) error { return nil }}
+	if replay != nil {
+		replay.requests = &m.RequestsUsed
+		hooks.Search = batchSearchWith(m.Limit, replay.connector)
+	}
 	_, err = search.RunBatch(ctx, &m.BatchState, papers, nil, false, hooks)
 	if err != nil && m.StopReason != sources.StopErrorThreshold {
 		return err
 	}
 	if m.StopReason == sources.StopCompleted {
-		if err := m.expand(ctx, directions, hooks); err != nil {
+		if err := m.expand(ctx, directions, hooks, replay); err != nil {
 			return err
 		}
 	}
@@ -354,9 +368,14 @@ func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[str
 	return checkpoint()
 }
 
-func (m *discoveryManifest) expand(ctx context.Context, directions []sources.SemanticScholarGraphDirection, h search.BatchHooks) error {
+func (m *discoveryManifest) expand(ctx context.Context, directions []sources.SemanticScholarGraphDirection, h search.BatchHooks, replay *discoveryReplay) error {
 	const source = "semantic-scholar"
-	connector := sources.NewSemanticScholarConnector(defaultSemanticScholarHTTPClient())
+	var connector sources.SemanticScholarConnector
+	if replay != nil {
+		connector = sources.NewSemanticScholarConnector(replay.client(source))
+	} else {
+		connector = sources.NewSemanticScholarConnector(defaultSemanticScholarHTTPClient())
+	}
 	for _, seed := range m.Seeds {
 		for _, direction := range directions {
 			query := string(direction) + ":" + seed
