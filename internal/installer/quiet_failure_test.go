@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// An existing package must not let a successful list probe mask a failed install.
+// An existing package must not let a successful list probe mask a failed explicit update.
 func TestInstallerQuietHostFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode string
@@ -26,10 +26,10 @@ func TestInstallerQuietHostFailure(t *testing.T) {
 			}
 			s.writeScript(filepath.Join(legacy, "SKILL.md"), "previous working skill\n")
 			if tc.fail {
-				s.failOn("pi", "install")
+				s.failOn("pi", "update")
 			}
 			beforeHome, beforeState := snapshot(t, s.home), snapshot(t, s.state)
-			args := []string{"--only", "pi", tc.mode}
+			args := []string{"update", "--only", "pi", tc.mode}
 			if tc.dry {
 				args = append(args, "--dry-run")
 			}
@@ -38,7 +38,7 @@ func TestInstallerQuietHostFailure(t *testing.T) {
 				if code != 1 {
 					t.Errorf("exit = %d, want aggregate failure 1:\n%s", code, out)
 				}
-				wantContains(t, out, "pi: simulated failure for: install", "native failure")
+				wantContains(t, out, "pi: simulated failure for: update", "native failure")
 				wantContains(t, out, "pi: failed", "failed component")
 				wantContains(t, out, "0 installed, 0 skipped, 1 failed", "failure summary")
 				wantNotContains(t, out, "Open a new host session", "no success advice")
@@ -49,11 +49,11 @@ func TestInstallerQuietHostFailure(t *testing.T) {
 				wantContains(t, out, "1 planned, 0 skipped, 0 failed", "dry-run summary")
 			} else {
 				wantContains(t, out, "1 installed, 0 skipped, 0 failed", "success summary")
-				wantNotContains(t, out, "$ pi install", "quiet commands")
+				wantNotContains(t, out, "$ pi update", "quiet commands")
 			}
 			if tc.dry {
-				wantContains(t, out, "$ pi install", "planned command")
-				wantNotContains(t, log, "pi install", "dry-run must not install")
+				wantContains(t, out, "$ pi update", "planned command")
+				wantNotContains(t, log, "pi update", "dry-run must not install")
 			}
 			if tc.fail {
 				if changed := diffSnapshots(beforeHome, snapshot(t, s.home)); len(changed) != 0 {
