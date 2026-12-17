@@ -150,17 +150,51 @@ rforge --project review --json watch run solar
 rforge --project review --json inbox
 ```
 
-Use a unique name and one direct scholarly connector, such as `openalex`,
-`crossref` or `arxiv`. Each manual run requests one page (limit 25) using the
-saved query. Presets and web adapters are not direct sources. Nothing polls,
-downloads PDFs or automatically includes a paper.
+Use a unique name and one scholarly connector (`openalex`, `crossref`,
+`arxiv`, etc.). A manual run requests one page (limit 25) using the saved
+query. To opt into [Wigolo paper search](#web-search-with-wigolo), configure
+its loopback endpoint first and use `--source wigolo` (limit 20). Check
+`run.Wigolo` or inbox `diagnostics` for partial results and discarded hits.
+No preset, polling, PDF download or automatic library inclusion is involved.
 
 `run.NewCount` and `run.Records` report additions to `data/inbox.json`.
-`run.FirstSeenCount` counts first observations by this watch, even if another
-watch already found the paper. Matching uses normalized DOI, otherwise source
-plus source ID. A title update keeps PDF approval; a new identity starts
-unapproved. Unidentified payloads enter `needs_review` once per source and
-payload digest. Old synthetic entries remain `legacy_unverified`.
+`run.FirstSeenCount` compares with complete observations by this watch, even
+if another watch already found the paper. Exact, non-conflicting identifiers
+can group results across sources; inspect `SourceRefs` for origins. A title
+update keeps PDF approval; distinct revisions and conflicting identities
+start unapproved. Unidentified payloads enter `needs_review` once per source
+and payload digest. Old synthetic entries remain `legacy_unverified`.
+
+### Reviewing changes and repeating a refresh
+
+```bash
+rforge --project review --json watch run solar --notice-csv notices.csv
+rforge --project review --json inbox
+```
+
+Use the same local Retraction Watch CSV columns as `library notices`. To
+check an approved list instead, replace `--notice-csv notices.csv` with
+`--notice-doi 10.5555/a --notice-doi 10.5555/b`. At most ten DOI flags are
+accepted; each distinct normalized DOI authorizes one Crossref request.
+Without either option only saved notices are read. `NoticeCoverage` refers
+to this check, not the paper's status. Inspect `NoticeReview` for gaps.
+No match, a failed check or a paper missing from a page never establishes
+clearance or withdrawal. Fix the input or connection and repeat the command;
+notice events already recorded are not duplicated. For scheduled refreshes,
+have an external timer run that same `watch run` command with absolute paths,
+the connector environment and explicit notice inputs. Serialize all writers
+for the project and check the exit status before reading the inbox.
+
+`changes` compares the latest page with each paper's last complete observation;
+partial pages never replace that baseline. `impacts` links metadata changes,
+version candidates, changed local passages and saved notice types to current
+claim IDs and digests. Follow `eventId` and `source` to the notice ledger or
+the observation pair; `priorEvidenceDigest` and `currentEvidenceDigest` are
+the two metadata hashes, cited and recomputed passage hashes, or cited and
+incoming evidence hashes for notices and related versions. `inbox` recomputes
+these rows offline for all watches and the full claim ledger. A new paper
+without an evidence link has only its saved watch names in `Topics`, not an
+inferred claim. Review the evidence yourself; no conclusions are revised.
 
 `data/watch-<WatchKey>.json` holds v1 runs keyed by name, source and query
 digest. Each run preserves all observations (`new`, `changed`, `unchanged`),

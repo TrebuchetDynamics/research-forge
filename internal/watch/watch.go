@@ -57,6 +57,10 @@ type Paper struct {
 }
 
 func Snapshot(record core.SourceRecord, rawRef string) Paper {
+	if record.Source == "wigolo" {
+		record.Metadata = maps.Clone(record.Metadata)
+		delete(record.Metadata, "status")
+	}
 	record.Identifiers.DOI = fields.NormalizeDOI(record.Identifiers.DOI)
 	p := Paper{
 		Source: record.Source, SourceID: strings.TrimSpace(record.SourceID),
@@ -120,12 +124,16 @@ func (p Paper) metadataDigest() string {
 type InboxItem struct {
 	Paper
 	PDFApproved bool
+	Topics      []string `json:",omitempty"`
 }
 type Inbox struct{ items []InboxItem }
 
 func (p Paper) validIdentity() bool {
 	if p.Source == "" {
 		return false
+	}
+	if p.ReviewStatus == "needs_review" && p.ID == p.conflictID() {
+		return true
 	}
 	if doi := fields.NormalizeDOI(p.Identifiers.DOI); doi != "" {
 		return p.ID == "doi:"+doi
@@ -187,6 +195,9 @@ type RefreshRun struct {
 	NewCount       int
 	FirstSeenCount int
 	Records        []Observation
+	Wigolo         *core.WigoloDiagnostics `json:",omitempty"`
+	NoticeCoverage string                  `json:",omitempty"`
+	NoticeReview   []string                `json:",omitempty"`
 }
 
 type History []RefreshRun
@@ -228,7 +239,9 @@ func (history History) LastSeen(search WatchedSearch) (map[string]string, error)
 			if obs.InboxAdded {
 				added++
 			}
-			seen[obs.RecordKey] = obs.MetadataDigest
+			if !run.partial() {
+				seen[obs.RecordKey] = obs.MetadataDigest
+			}
 		}
 		if first != run.FirstSeenCount || added != run.NewCount {
 			return nil, fmt.Errorf("invalid counts in %s", run.RunID)
@@ -236,6 +249,8 @@ func (history History) LastSeen(search WatchedSearch) (map[string]string, error)
 	}
 	return seen, nil
 }
+
+func (r RefreshRun) partial() bool { return r.Wigolo != nil && r.Wigolo.Status == "partial" }
 
 func Refresh(search WatchedSearch, papers []Paper, inbox *Inbox) RefreshRun {
 	return Compare(search, papers, inbox, nil)
@@ -252,14 +267,10 @@ func NewRun(search WatchedSearch) RefreshRun {
 
 func Compare(search WatchedSearch, papers []Paper, inbox *Inbox, last map[string]string) RefreshRun {
 	run := NewRun(search)
-	index := map[string]int{}
-	for i, item := range inbox.items {
-		if item.ReviewStatus != "legacy_unverified" {
-			index[item.ID] = i
-		}
-	}
+	papers = slices.Clone(papers)
+	matches := inbox.matches(papers)
 	observed := map[string]bool{}
-	for _, p := range papers {
+	for j, p := range papers {
 		if observed[p.ID] {
 			continue
 		}
@@ -269,10 +280,7 @@ func Compare(search WatchedSearch, papers []Paper, inbox *Inbox, last map[string
 		if obs.State == "new" {
 			run.FirstSeenCount++
 		}
-		if i, ok := index[p.ID]; ok {
-			inbox.items[i].Paper = p
-		} else {
-			inbox.Add(p)
+		if inbox.observe(p, matches[j], search.Name) {
 			obs.InboxAdded = true
 			run.NewCount++
 		}
@@ -282,10 +290,14 @@ func Compare(search WatchedSearch, papers []Paper, inbox *Inbox, last map[string
 }
 
 func (r RefreshRun) ProvenanceEvent() provenance.Event {
+	outputs := map[string]any{"newCount": r.NewCount, "firstSeenCount": r.FirstSeenCount, "noticeCoverage": r.NoticeCoverage}
+	if r.Wigolo != nil {
+		outputs["wigolo"] = r.Wigolo
+	}
 	return provenance.Event{
 		SchemaVersion: "1", ID: "evt_" + r.RunID, RunID: r.RunID, Timestamp: r.Timestamp,
 		Actor: "rforge", Action: "watch.refresh", Target: r.WatchedName,
 		Inputs:  map[string]any{"watch": r.WatchedName, "watchKey": r.WatchKey, "source": r.Source, "queryDigest": r.QueryDigest},
-		Outputs: map[string]any{"newCount": r.NewCount, "firstSeenCount": r.FirstSeenCount}, Warnings: []string{},
+		Outputs: outputs, Warnings: append([]string{}, r.NoticeReview...),
 	}
 }

@@ -1057,8 +1057,8 @@ func optionalHTTPEndpointCheck(name, endpoint, failureAction string) project.Hea
 }
 
 func executeWatch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
-	const usage = "usage: rforge --project <dir> watch add <name> --source <direct-source> --query <query> | watch run <name>"
-	if len(args) < 2 || opts.Project == "" || (args[0] != "add" && args[0] != "run") || (args[0] == "run" && len(args) != 2) {
+	const usage = "usage: rforge --project <dir> watch add <name> --source <direct-source|wigolo> --query <query> | watch run <name> [--notice-csv <path> | --notice-doi <doi> ... (max 10)]"
+	if len(args) < 2 || opts.Project == "" || (args[0] != "add" && args[0] != "run") {
 		return writeError(stdout, stderr, opts, 2, "usage", usage)
 	}
 	name := strings.TrimSpace(args[1])
@@ -1099,7 +1099,12 @@ func executeWatch(args []string, stdout, stderr io.Writer, opts globalOptions) i
 	} else if selected.Name == "" {
 		return writeError(stdout, stderr, opts, 1, "watch_not_found", "watched search not found")
 	}
-	connector, ok := searchConnector(selected.Source)
+	if args[0] == "run" || selected.Source == "wigolo" {
+		if message := searchBatchSourceConfigurationError(selected.Source); message != "" {
+			return writeError(stdout, stderr, opts, 1, "watch_source_unavailable", message)
+		}
+	}
+	connector, ok := paperSearchConnector(selected.Source)
 	if !ok {
 		return writeError(stdout, stderr, opts, 1, "watch_source_unavailable", "unavailable direct source: "+selected.Source)
 	}
@@ -1113,10 +1118,11 @@ func executeWatch(args []string, stdout, stderr io.Writer, opts globalOptions) i
 		fmt.Fprintln(stdout, "added watched search")
 		return 0
 	}
-	if message := searchBatchSourceConfigurationError(selected.Source); message != "" {
-		return writeError(stdout, stderr, opts, 1, "watch_source_unavailable", message)
+	inputs, valid := watchNoticeInputs(args[2:])
+	if !valid {
+		return writeError(stdout, stderr, opts, 2, "usage", usage)
 	}
-	return runWatch(selected, connector, stdout, stderr, opts)
+	return runWatch(selected, connector, inputs, stdout, stderr, opts)
 }
 
 func parseWatchAdd(args []string) (string, string, string, bool) {
@@ -1131,7 +1137,7 @@ func parseWatchAdd(args []string) (string, string, string, bool) {
 }
 func executeInbox(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) != 0 || opts.Project == "" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge inbox")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <dir> inbox")
 	}
 	lease, err := lockWatch(opts.Project)
 	if err != nil {
@@ -1143,12 +1149,17 @@ func executeInbox(args []string, stdout, stderr io.Writer, opts globalOptions) i
 		return writeError(stdout, stderr, opts, 1, "inbox_read_failed", err.Error())
 	}
 	items := inbox.List()
+	report, diagnostics, err := inboxReport(opts.Project)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_impact_failed", err.Error())
+	}
 	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{"items": items})
+		return writeJSON(stdout, 0, map[string]any{"items": items, "changes": report.Changes, "impacts": report.Impacts, "diagnostics": diagnostics})
 	}
 	for _, item := range items {
-		fmt.Fprintf(stdout, "%s\t%s\n", item.ID, item.Title)
+		fmt.Fprintf(stdout, "%s\t%s\t%s\n", item.ID, item.Title, strings.Join(item.Topics, ", "))
 	}
+	printWatchReport(stdout, report, diagnostics)
 	return 0
 }
 func executeFetch(args []string, stdout, stderr io.Writer, opts globalOptions) int {

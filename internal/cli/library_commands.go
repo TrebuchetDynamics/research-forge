@@ -853,7 +853,49 @@ func executePublicationNotices(args []string, stdout, stderr io.Writer, opts glo
 	if len(args) != 0 && (len(args) != 2 || args[1] == "" || (args[0] != "--csv" && args[0] != "--doi")) {
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library notices [--csv <path> | --doi <doi>]")
 	}
-	path := filepath.Join(opts.Project, "data", "publication-notices.jsonl")
+	if len(args) > 0 {
+		if args[0] == "--doi" && library.NoticeDOI(args[1]) == "" {
+			return writeError(stdout, stderr, opts, 2, "invalid_doi", "invalid DOI: supply a DOI, not an arbitrary URL or malformed path")
+		}
+		lease, err := lockIdentity(opts.Project)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
+		}
+		defer lease.Close()
+	}
+	check, err := checkNotices(opts.Project, args)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "publication_notices_failed", err.Error())
+	}
+	code := 0
+	if check.failed {
+		code = 1
+	}
+	if opts.JSON {
+		return writeJSON(stdout, code, check)
+	}
+	fmt.Fprintf(stdout, "Publication notices (coverage: %s, result: %s)\n", check.Coverage, check.Result)
+	for _, n := range check.Notices {
+		fmt.Fprintf(stdout, "%s %s %s %s (%s)\n", n.Date, n.OriginalDOI, n.Type, n.NoticeID, n.Source)
+	}
+	for _, msg := range check.Review {
+		fmt.Fprintln(stderr, "Review:", msg)
+	}
+	return code
+}
+
+type noticeCheck struct {
+	Result   string                      `json:"result"`
+	Coverage string                      `json:"coverage"`
+	Notices  []library.PublicationNotice `json:"notices"`
+	Evidence []library.PublicationNotice `json:"evidence"`
+	Review   []string                    `json:"review"`
+	failed   bool
+}
+
+// Mutating callers hold the project writer lease and validate DOIs before dispatch.
+func checkNotices(project string, args []string) (noticeCheck, error) {
+	path := filepath.Join(project, "data", "publication-notices.jsonl")
 	var observations []library.PublicationNotice
 	review := []string{}
 	coverage := "unknown"
@@ -867,9 +909,6 @@ func executePublicationNotices(args []string, stdout, stderr io.Writer, opts glo
 			rows, checkErr = library.ReadRetractionWatch(args[1])
 		} else {
 			doi := library.NoticeDOI(args[1])
-			if doi == "" {
-				return writeError(stdout, stderr, opts, 2, "invalid_doi", "invalid DOI: supply a DOI, not an arbitrary URL or malformed path")
-			}
 			inputs = map[string]any{"source": "crossref", "doi": doi}
 			baseURL := os.Getenv("RFORGE_CROSSREF_URL")
 			if baseURL == "" {
@@ -881,14 +920,9 @@ func executePublicationNotices(args []string, stdout, stderr io.Writer, opts glo
 			})
 			rows, checkErr = sources.NewCrossrefConnector(client).PublicationNotices(context.Background(), doi)
 		}
-		lease, err := lockIdentity(opts.Project)
+		papers, err := library.ExistingStore(filepath.Join(project, "data", "library.json")).Snapshot()
 		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
-		}
-		defer lease.Close()
-		papers, err := library.ExistingStore(filepath.Join(opts.Project, "data", "library.json")).Snapshot()
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "library_read_failed", err.Error())
+			return noticeCheck{}, fmt.Errorf("library: %w", err)
 		}
 		observations, review = library.MatchPublicationNotices(papers, rows)
 		coverage = "incomplete"
@@ -907,30 +941,16 @@ func executePublicationNotices(args []string, stdout, stderr io.Writer, opts glo
 		}
 		commit = func() error {
 			now := time.Now().UTC()
-			return provenance.AppendAtomic(opts.Project, provenance.Event{
+			return provenance.AppendAtomic(project, provenance.Event{
 				SchemaVersion: "1", ID: fmt.Sprintf("evt_%d_notices", now.UnixNano()), Timestamp: now.Format(time.RFC3339),
-				Actor: "rforge", Action: "library.notices", Target: opts.Project, Inputs: inputs,
+				Actor: "rforge", Action: "library.notices", Target: project, Inputs: inputs,
 				Outputs: map[string]any{"result": result, "coverage": coverage, "evidence": observations}, Warnings: review,
 			})
 		}
 	}
 	history, err := library.PublicationHistory(path, observations, commit)
 	if err != nil {
-		return writeError(stdout, stderr, opts, 1, "publication_notices_failed", err.Error())
+		return noticeCheck{}, err
 	}
-	code := 0
-	if checkErr != nil {
-		code = 1
-	}
-	if opts.JSON {
-		return writeJSON(stdout, code, map[string]any{"result": result, "coverage": coverage, "notices": history, "evidence": observations, "review": review})
-	}
-	fmt.Fprintf(stdout, "Publication notices (coverage: %s, result: %s)\n", coverage, result)
-	for _, n := range history {
-		fmt.Fprintf(stdout, "%s %s %s %s (%s)\n", n.Date, n.OriginalDOI, n.Type, n.NoticeID, n.Source)
-	}
-	for _, msg := range review {
-		fmt.Fprintln(stderr, "Review:", msg)
-	}
-	return code
+	return noticeCheck{Result: result, Coverage: coverage, Notices: history, Evidence: observations, Review: review, failed: checkErr != nil}, nil
 }
