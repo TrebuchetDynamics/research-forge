@@ -338,3 +338,11 @@ func TestKnownItemInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggestExpansionsLabelsLocalHeuristic(t *testing.T) {
+	var out, stderr bytes.Buffer
+	code := Execute([]string{"protocol", "suggest-expansions", "--question", "Rain?", "--source-text", "Urban rainfall patterns"}, &out, &stderr)
+	if code != 0 || !strings.Contains(out.String(), "keyword-frequency: rainfall") || strings.Contains(out.String(), "llm:") {
+		t.Fatalf("code %d: %s %s", code, &out, &stderr)
+	}
+}

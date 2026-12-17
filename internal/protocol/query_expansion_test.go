@@ -102,3 +102,15 @@ func TestSeedDocumentFrequency(t *testing.T) {
 		t.Fatalf("%+v %v", single, err)
 	}
 }
+
+func TestOverlappingExpansionTermsKeepProvenance(t *testing.T) {
+	p, _ := CompileSourcePlanFromQuestion(QuestionInput{Question: "Weather?"})
+	var approved []QueryExpansionSuggestion
+	for _, term := range []string{"rainfall", "rain"} {
+		approved = append(approved, QueryExpansionSuggestion{ID: term, SuggestedTerm: term, ReviewerApproved: true, SourceTextLinks: []SourceTextLink{{ID: term, Text: term}}})
+	}
+	got, err := ApplyApprovedQueryExpansions(p, approved)
+	if err != nil || len(got.QueryExpansionProvenance) < 2 || got.QueryExpansionProvenance[1].SuggestionID != "rain" {
+		t.Fatalf("missing separate provenance for rain: %v", err)
+	}
+}

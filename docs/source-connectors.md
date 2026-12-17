@@ -41,7 +41,7 @@ import or network request runs during planning. Omit `--concepts` for the legacy
 | Crossref and Semantic Scholar relevance `query`, Wigolo `papers` | Plain text, one choice per concept. Neither Boolean grouping nor exact phrases are guaranteed. Up to eight variants per source in input order (last concept varies fastest), with a truncation warning if more exist. |
 
 Use unique concept and suggestion IDs and single-line literal terms without
-backslashes or double quotes. Omit `field` or use `all` for default search;
+NUL, backslashes or double quotes. Omit `field` or use `all` for default search;
 other fields produce a warning and do not restrict the query. Only expansions
 with explicit `reviewerApproved: true` and a source link with nonblank `id`
 and `text` enter the plan. Each accepted suggestion has its own provenance.

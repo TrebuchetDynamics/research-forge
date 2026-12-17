@@ -149,8 +149,8 @@ func CompileDiscoveryPlan(question string, concepts []SearchConcept) (DiscoveryP
 	seenConcept, seenSuggestion := map[string]bool{}, map[string]bool{}
 	for i, c := range concepts {
 		id, term := strings.TrimSpace(c.ID), strings.TrimSpace(c.Term)
-		if id == "" || seenConcept[id] || term == "" || strings.ContainsAny(term, "\"\\\r\n") {
-			return DiscoveryPlan{}, fmt.Errorf("concept %d requires a unique id and a single-line term without double quotes or backslashes", i+1)
+		if id == "" || seenConcept[id] || term == "" || strings.ContainsAny(term, "\"\\\r\n\x00") {
+			return DiscoveryPlan{}, fmt.Errorf("concept %d requires a unique id and a single-line term without NUL, double quotes or backslashes", i+1)
 		}
 		seenConcept[id] = true
 		base.ConceptIDs = append(base.ConceptIDs, id)
@@ -164,8 +164,8 @@ func CompileDiscoveryPlan(question string, concepts []SearchConcept) (DiscoveryP
 				continue
 			}
 			sid, synonym := strings.TrimSpace(s.ID), strings.TrimSpace(s.SuggestedTerm)
-			if sid == "" || seenSuggestion[sid] || synonym == "" || strings.ContainsAny(synonym, "\"\\\r\n") {
-				return DiscoveryPlan{}, fmt.Errorf("%s: approved expansion requires a unique id and a single-line term without double quotes or backslashes", id)
+			if sid == "" || seenSuggestion[sid] || synonym == "" || strings.ContainsAny(synonym, "\"\\\r\n\x00") {
+				return DiscoveryPlan{}, fmt.Errorf("%s: approved expansion requires a unique id and a single-line term without NUL, double quotes or backslashes", id)
 			}
 			seenSuggestion[sid] = true
 			base.SuggestionIDs = append(base.SuggestionIDs, sid)

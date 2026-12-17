@@ -114,7 +114,7 @@ func executeSuggestExpansions(args []string, stdout, stderr io.Writer, opts glob
 	}
 	fmt.Fprintln(stdout, "Query expansion suggestions:")
 	for _, suggestion := range suggestions {
-		fmt.Fprintf(stdout, "- %s: %s\n", suggestion.Assistant, suggestion.SuggestedTerm)
+		fmt.Fprintf(stdout, "- %s: %s\n", suggestion.ExtractionMethod, suggestion.SuggestedTerm)
 		fmt.Fprintf(stdout, "  Source text links: %d\n", len(suggestion.SourceTextLinks))
 		fmt.Fprintln(stdout, "  Reviewer approval required before source plan changes: true")
 	}

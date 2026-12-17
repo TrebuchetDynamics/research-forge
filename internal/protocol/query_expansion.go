@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -108,11 +109,12 @@ func ApplyApprovedQueryExpansions(plan SourcePlan, suggestions []QueryExpansionS
 			if !s.ReviewerApproved {
 				return SourcePlan{}, fmt.Errorf("query expansion %s requires reviewer approval before source plan changes", s.ID)
 			}
-			if entry.Query == "" || strings.Contains(entry.Query, term) {
+			quoted := quoteTerm(term)
+			if entry.Query == "" || slices.Contains(strings.Split(entry.Query, " AND "), quoted) {
 				continue
 			}
 			before := entry.Query
-			entry.Query += " AND " + quoteTerm(term)
+			entry.Query += " AND " + quoted
 			entry.CLICommand = "rforge search --source " + entry.Source + " --query " + shellQuote(entry.Query)
 			updated.QueryExpansionProvenance = append(updated.QueryExpansionProvenance, QueryExpansionProvenance{
 				SuggestionID: s.ID, Term: term, BeforeQuery: before, AfterQuery: entry.Query,

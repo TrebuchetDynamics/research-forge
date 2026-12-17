@@ -68,3 +68,9 @@ func TestDiscoveryVariantsTruncate(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoveryRejectsNULInQueryArgument(t *testing.T) {
+	if _, err := CompileDiscoveryPlan("Rain?", []SearchConcept{{ID: "water", Term: "heavy\x00rain"}}); err == nil {
+		t.Fatal("NUL cannot be passed to --query")
+	}
+}
