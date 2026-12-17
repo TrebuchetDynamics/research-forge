@@ -41,6 +41,7 @@ func TestWigoloCLISearch(t *testing.T) {
 		{"max", []string{"--limit", "20", "--query", "solar cells"}, "", partial, 20, 0, "partial"},
 		{"min", []string{"web", "--query", "solar cells", "--limit", "1"}, "", empty, 1, 0, "empty"},
 		{"partial text", []string{"--query", "solar cells"}, "", partial, 5, 0, ranked},
+		{"control characters text", []string{"web", "--query", "solar cells"}, "", strings.Replace(ok, "Zenith", `Zenith\nGrid\u001b[2J`, 1), 5, 0, "Zenith Grid [2J\thttps://zenith.test\n"},
 		{"empty text", []string{"web", "--query", "solar cells"}, "", empty, 5, 0, "No web results"},
 		{"offline", []string{"--query", "solar cells"}, "offline", "", 0, 1, "wigolo_engine_failed"},
 		{"unconfigured", []string{"--query", "solar"}, "unset", "", 0, 2, "usage"},

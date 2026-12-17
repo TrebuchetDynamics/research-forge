@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
@@ -53,8 +54,15 @@ func executeWebSearch(args []string, stdout, stderr io.Writer, opts globalOption
 	case "empty":
 		fmt.Fprintln(stdout, "No web results.")
 	}
+	// Keep untrusted web content on one line without terminal control sequences.
+	clean := func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}
 	for _, hit := range result.Results {
-		fmt.Fprintf(stdout, "%s\t%s\n", hit.Title, hit.URL)
+		fmt.Fprintf(stdout, "%s\t%s\n", strings.Map(clean, hit.Title), strings.Map(clean, hit.URL))
 	}
 	return 0
 }
