@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/documents"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
+	"github.com/TrebuchetDynamics/research-forge/internal/search"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
@@ -294,9 +296,60 @@ func paperSources(paper library.PaperRecord) []string {
 	return sources
 }
 
+func executeIdentityReview(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	var papers []library.PaperRecord
+	if len(args) == 1 && args[0] == "--review" {
+		if opts.Project == "" {
+			return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for library review")
+		}
+		// Store.List migrates legacy record IDs. Review must not change the source.
+		data, err := os.ReadFile(filepath.Join(opts.Project, "data", "library.json"))
+		if err == nil {
+			err = json.Unmarshal(data, &papers)
+		}
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_read_failed", err.Error())
+		}
+	} else if len(args) == 2 && args[0] == "--batch" && strings.TrimSpace(args[1]) != "" {
+		state, _, err := search.ReadBatchState(args[1])
+		path := filepath.Join(args[1], "results.jsonl")
+		if err == nil {
+			_, err = os.Stat(path)
+		}
+		if err == nil {
+			papers, err = search.LoadCheckpointResults(path, state.ResultCount)
+		}
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "results_read_failed", err.Error())
+		}
+	} else {
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-resolve [--review] | rforge library identity-resolve --batch <dir>")
+	}
+	groups := library.ReviewGroups(papers)
+	if opts.JSON {
+		return writeJSON(stdout, 0, map[string]any{"groups": groups})
+	}
+	fmt.Fprintln(stdout, "Identity review:")
+	for _, g := range groups {
+		fmt.Fprintf(stdout, "- %s %s records=%v: %s\n", g.ID, g.MatchKind, g.RecordIndexes, strings.Join(g.Reasons, "; "))
+		for _, ref := range g.SourceRefs {
+			if ref.Source != "" || ref.RawPayloadRef != "" {
+				fmt.Fprintf(stdout, "  source=%s raw=%s\n", ref.Source, ref.RawPayloadRef)
+			}
+		}
+		for _, c := range g.Candidates {
+			fmt.Fprintf(stdout, "  %s %s titleJaccard=%.3f authorOverlap=%.3f: %s\n", c.MatchKind, c.RelatedID, c.TitleJaccard, c.AuthorOverlap, c.Reason)
+		}
+	}
+	return 0
+}
+
 func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library <list|identity-resolve|reference-manager-matrix|jabref-quality|refresh-doi|import-crossref-refs>")
+	}
+	if args[0] == "identity-resolve" && len(args) > 1 {
+		return executeIdentityReview(args[1:], stdout, stderr, opts)
 	}
 	if opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for library commands")
@@ -366,9 +419,6 @@ func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions)
 	case "identity-decision":
 		return executeIdentityDecision(args[1:], stdout, stderr, opts, store)
 	case "identity-resolve":
-		if len(args) != 1 {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-resolve")
-		}
 		papers, err := store.List()
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", fmt.Sprintf("list library: %v", err))
