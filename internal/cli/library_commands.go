@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"os"
@@ -522,8 +523,11 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "identity_decision_log_failed", err.Error())
 		}
-		decision, ok := findIdentityDecision(log.Decisions, values["--id"])
-		if !ok {
+		decision, matches := findIdentityDecision(log.Decisions, values["--id"])
+		if matches > 1 {
+			return writeError(stdout, stderr, opts, 1, "identity_decision_ambiguous", fmt.Sprintf("ambiguous identity decision ID %q: review the decision log and record a new decision", values["--id"]))
+		}
+		if matches == 0 {
 			return writeError(stdout, stderr, opts, 1, "identity_decision_not_found", values["--id"])
 		}
 		papers, err := store.List()
@@ -562,7 +566,7 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 	if !ok {
 		return writeError(stdout, stderr, opts, 2, "invalid_identity_decision_indexes", "after indexes must reference existing records")
 	}
-	decision := library.IdentityDecision{ID: "identity-decision-" + time.Now().UTC().Format("20060102T150405Z"), ClusterID: values["--cluster"], Action: values["--action"], Reviewer: values["--reviewer"], Reason: values["--reason"], Reversible: true, Before: before, After: after}
+	decision := library.IdentityDecision{ID: "identity-decision-" + rand.Text(), ClusterID: values["--cluster"], Action: values["--action"], Reviewer: values["--reviewer"], Reason: values["--reason"], Reversible: true, Before: before, After: after}
 	var provenanceErr error
 	transactionErr := library.AppendIdentityDecisionThen(identityDecisionLogPath(opts.Project), decision, func() error {
 		provenanceErr = recordDuplicateEvent(opts.Project, "identity."+decision.Action+".approved", map[string]any{"clusterId": decision.ClusterID, "reason": decision.Reason}, map[string]any{"reversible": true, "before": len(before), "after": len(after)})
@@ -581,13 +585,16 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 	return 0
 }
 
-func findIdentityDecision(decisions []library.IdentityDecision, id string) (library.IdentityDecision, bool) {
+func findIdentityDecision(decisions []library.IdentityDecision, id string) (library.IdentityDecision, int) {
+	var match library.IdentityDecision
+	matches := 0
 	for _, decision := range decisions {
 		if decision.ID == id {
-			return decision, true
+			match = decision
+			matches++
 		}
 	}
-	return library.IdentityDecision{}, false
+	return match, matches
 }
 
 func identityDecisionLogPath(projectPath string) string {
