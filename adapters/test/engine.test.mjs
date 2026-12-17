@@ -189,3 +189,12 @@ test('host termination during preflight reaps the engine before exiting', { time
   await exited;
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
+
+test('published discovery workflow requires human approval and keeps follow-ups offline', async () => {
+  for (const prefix of ['', 'adapters/', 'hermes-plugin/']) {
+    const skill = await readFile(new URL(`../../${prefix}skills/research-forge/SKILL.md`, import.meta.url), 'utf8');
+    assert.match(skill, /search discover --plan .*--preview/);
+    assert.match(skill, /--seeds .*--approve-plan .*--approve-run /);
+    assert.match(skill, /next-draft\.json/);
+  }
+});
