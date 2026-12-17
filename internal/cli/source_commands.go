@@ -1139,6 +1139,9 @@ func acquisitionQueuePath(project string) string {
 }
 
 func executeSearch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	if len(args) > 0 && args[0] == "patents" {
+		return executePatentSearch(args[1:], stdout, stderr, opts)
+	}
 	if len(args) > 0 && args[0] == "import" {
 		return executeSearchImport(args[1:], stdout, stderr, opts)
 	}

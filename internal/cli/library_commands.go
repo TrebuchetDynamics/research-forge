@@ -300,6 +300,9 @@ func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions)
 	if opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for library commands")
 	}
+	if args[0] == "patents" {
+		return executePatentList(args[1:], stdout, stderr, opts)
+	}
 	store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "library_open_failed", fmt.Sprintf("open library: %v", err))

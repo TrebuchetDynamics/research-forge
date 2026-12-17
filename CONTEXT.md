@@ -32,6 +32,12 @@ An actionable summary of Research project invariants such as project manifest, W
 
 The audit trail that records where research data came from, which actions were taken, which tools and parameters were used, and which source material supports claims.
 
+### Source and query pair
+
+One source identifier and the exact query text recorded in a search batch checkpoint. Two queries can have the same simplified filename text and still identify different pairs. See [ADR 0012](docs/adr/0012-search-resume.md).
+
+_Avoid:_ "filename" or "query position" as the identity of a pair.
+
 ### Paper record
 
 A normalized scholarly metadata entry for a paper or preprint, preserving identifiers, source-specific metadata, and source provenance.
@@ -54,7 +60,7 @@ A stable, citable unit of parsed document text that can support retrieval result
 
 ### Title/abstract screening decision
 
-An include, exclude, or uncertain judgment made on a paper's **title and abstract metadata alone**, before any full-text PDF is acquired. The first and primary screening stage. Records that survive this stage proceed to full-text acquisition; excluded records are never downloaded.
+An include, exclude, or uncertain judgment made on a paper's **title and abstract metadata alone**, before any full-text PDF is acquired. Under [ADR 0011](docs/adr/0011-pdf-inclusion.md), only an explicit `include` qualifies a paper for default PDF acquisition. An unscreened paper has no decision.
 
 _Avoid:_ "screening decision" alone (ambiguous about stage), "pre-screening"
 
@@ -86,7 +92,9 @@ A structured extracted value or claim that is linked to exact source support suc
 
 ### Analysis run
 
-A reproducible statistical execution over accepted evidence, including inputs, model settings, scripts or notebooks, tool versions, outputs, warnings, and checksums.
+A reproducible statistical execution over accepted evidence, including inputs, model settings, scripts or notebooks, tool versions, outputs, warnings, and checksums. A successful run requires the engine to calculate results from those inputs. See [ADR 0010](docs/adr/0010-analysis-execution.md).
+
+_Avoid:_ "successful analysis run" for simulated output from a test or demonstration.
 
 ### Meta-analysis spine
 

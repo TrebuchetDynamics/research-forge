@@ -3998,6 +3998,18 @@ func helpSections() []helpSection {
 					Usage:       "rforge search --source <source> --query <q> [--from-year YYYY] [--to-year YYYY] [--open-access true|false]",
 					Description: "Single-source search (openalex, arxiv, crossref, semantic-scholar, europepmc, pubmed, and 38 more).",
 				},
+				{
+					Usage:       "rforge search patents --query <query> [--open]",
+					Description: "Print a Google Patents search URL; --open launches your browser. No API key or automated crawling.",
+				},
+				{
+					Usage:       "rforge --project <path> search patents import --csv <file> --query <query>",
+					Description: "Import a downloaded Google Patents CSV into a separate patent store with raw CSV and provenance.",
+				},
+				{
+					Usage:       "rforge --project <path> library patents",
+					Description: "List imported patent publications. Use --json for metadata and source references.",
+				},
 			},
 		},
 		{

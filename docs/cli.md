@@ -13,6 +13,7 @@ Core commands:
 - `rforge search batch --queries <queries.txt> --sources all|scholarly-fast|biomedical|preprints|datasets|open|oa|openalex,crossref,... --out <dir> [--query <query>] [--limit N] [--depth quick|standard|comprehensive] [--max-requests N] [--dedupe doi,title] [--continue-on-error] [--stats] [--resume]` runs bounded multi-query/multi-source sweeps (see [search budgets](#search-budgets-and-stop-reasons)), writes raw per-source files plus `results.jsonl`, DOI/title `results-deduped.jsonl`, `results.md`, `manifest.json`, optional `search-stats.txt`, `failures.jsonl`, and an incremental `batch-state.json` checkpoint so agents do not need shell loops for resumable literature scouting. The checkpoint records every completed (query, source) pair after each network call; an interrupted sweep (SIGINT/SIGTERM/timeout — exit 130/143) keeps its partial results in the topic dir, and re-running the same command with `--resume` skips completed pairs, retries failed ones, and completes never-run ones. `rforge search stats --dir <dir>` reports checkpoint progress (`completed/failed/pending`) and prints the exact resume command when work remains
 - `rforge search import --source openalex --query <query> --pages N [--limit N] [--filter source-filter] [--preset systematic-review|open-access-review|recent-domain-map] [--from-year YYYY] [--to-year YYYY] [--type article] [--open-access true|false] [--concept C41008148] [--resume-state state.json]`
 - `rforge search related --source openalex --paper <work-id> [--limit N]`
+- `rforge search patents --query <query> [--open]`, `rforge --project <path> search patents import --csv <file> --query <query>`, and `rforge --project <path> library patents` support [keyless, browser-assisted patent search](#patent-search-without-an-api-key)
 - `rforge citations build --research-dir <dir> [--scope downloaded|discovered] [--out <file>]` builds a numbered bibliography across immediate topic directories; default scope is PDF-backed `downloaded`, while `discovered` is explicitly unscreened and local-only (see [bibliography scopes](#bibliography-scopes))
 - `rforge citations expand --source semantic-scholar|openalex|crossref --paper <id> --direction references|citations|both --depth N [--max-records N --max-api-calls N --retry-budget N --resume-cursor <cursor> --dry-run] --out <file> [--run-state <semantic-run.json>] [--import-library]` expands citation graphs; dry-run emits a budget estimate before live expansion, and Semantic Scholar run-state files record quota/resume fields, API field restrictions, and graph budget controls
 - `rforge citations import-bibliography (--parsed <parsed.json>|--parsed-dir <dir>) --out <graph.json> --report <report.json> [--evidence <evidence.json>]` imports parsed bibliography references as citation-graph edges across one or many parsed documents and links citation spans back to passages and accepted report evidence support
@@ -112,6 +113,61 @@ Workflow configuration and provenance:
 - Successful `paper`, `rank`, `brief`, `compare`, `lit`, `note`, `history search`, `replicate`, and `draft` runs with the global prefix `rforge --project <path> ...` append a `cli.command` event to `provenance/events.jsonl`; append failures return nonzero instead of reporting success ([dispatch](../internal/cli/workflow_command.go)).
 - `lit` and `replicate` outputs include generation timestamps; remote metadata may also change between runs, so their outputs are not promised to be byte-reproducible.
 - Validate rank sidecars with `rforge provenance validate <file>.provenance.json` ([rank output](../internal/cli/rank_command.go), [validator](../internal/cli/provenance_command.go)).
+
+## Patent search without an API key
+
+Use Google Patents in your browser, then import its search-result CSV:
+
+```sh
+rforge search patents --query "solid state battery" --open
+# Download the search results as CSV in your browser.
+rforge --project ./my-research search patents import \
+  --csv ./patents.csv --query "solid state battery"
+rforge --project ./my-research --json library patents
+```
+
+Without `--open`, the search command only prints the URL and import instructions.
+This also works on a headless host. `--open` launches the default browser through
+`xdg-open` on Linux, `open` on macOS, or `rundll32` on Windows. If launch fails,
+the command returns an error with the URL for manual use. With `--json`, it returns
+the URL and launch status. Explicit `--open` still launches the browser.
+
+No API key is needed. ResearchForge does not crawl Google Patents or call its
+undocumented search endpoint. Opening the URL sends the query to Google through
+your browser. CSV import and `library patents` are offline.
+
+The importer accepts UTF-8 CSV with `id` and `title` columns, an optional BOM,
+and an optional `search URL:` preamble. Column names are case-insensitive.
+It preserves assignees, inventor/author text, priority dates, filing/creation
+dates, publication dates, grant dates, result links, and additional columns.
+Dates must be empty or use `YYYY-MM-DD`. Missing result links are derived from
+the publication number. Missing metadata is not inferred from other records.
+Malformed CSV or invalid records reject the whole import.
+
+Files under the project directory:
+
+- `data/patents.json`: patent publications, separate from the paper library.
+- `raw/patents-<sha256>.csv`: the exact imported CSV bytes.
+- `provenance/events.jsonl`: import query, source filename, checksum, engine
+  version, timestamp, and counts.
+
+Each publication also has source references with the raw CSV path, checksum,
+query, one-based data-record number, and import time. Import time is not the
+original retrieval time. The supplied query is user-declared. Any search URL
+from the CSV preamble is retained separately.
+
+Deduplication uses the publication number with hyphens removed and letters
+uppercased. Different publications with the same title stay separate, including
+applications and grants. Patent families are not merged. On repeat publications,
+existing metadata stays unchanged and new source references are added.
+The raw CSV retains conflicting metadata. If provenance cannot be saved, the
+patent-store and raw-file changes are rolled back. Run imports one at a time
+per project.
+
+This workflow does not join `search batch`, paper ranking, bibliography generation,
+or the paper library UI. It does not download patent PDFs, assess legal status,
+or establish exhaustive coverage. Google can change its export format. Review
+source terms and query privacy before browser use or sharing saved files.
 
 ## Bibliography scopes
 
