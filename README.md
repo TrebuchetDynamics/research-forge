@@ -15,6 +15,19 @@ project records the decisions that need human approval.
 [Documentation](./docs/README.md) ·
 [Releases](https://github.com/TrebuchetDynamics/research-forge/releases)
 
+## Install with agent skills
+
+Run this in Bash to install `rforge` and the six public research skills for
+your user. The installer detects Claude Code, Codex, Pi, Pi-Bolt and Hermes
+on your `PATH` and configures each available host.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/research-forge/main/install.sh | bash
+```
+
+From a checkout, run `./install.sh --dry-run` to preview changes or
+`./install.sh --menu` to choose hosts. Restart your agent after installation.
+
 ## Quick start
 
 This walkthrough asks **what has been published about phononic thermal diodes?**
@@ -158,7 +171,7 @@ for the complete workflow and offline package audit/replay commands.
 
 ## Use it from an agent
 
-Native integrations are available for **Claude Code, Codex, Pi and Hermes**.
+Native integrations are available for **Claude Code, Codex, Pi, Pi-Bolt and Hermes**.
 They expose research skills and engine tools without changing host approvals,
 permissions or schedules. The CLI-only install above does not install them.
 

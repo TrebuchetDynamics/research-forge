@@ -2,7 +2,7 @@
 
 `install.sh` is the single installation entry point. It installs ResearchForge
 for the **current user**: the `rforge` engine, the public agent skills, and the
-native Claude Code, Codex, Pi and Hermes integrations. Nothing is installed
+native Claude Code, Codex, Pi, Pi-Bolt and Hermes integrations. Nothing is installed
 system-wide, no step needs `sudo`, and no unrelated host configuration is
 changed.
 
@@ -30,6 +30,7 @@ is available on this machine.
 | Claude Code | `claude` | Claude's user plugin scope | `claude plugin marketplace add` + `claude plugin install` |
 | Codex | `codex` | Codex's user plugin scope | `codex plugin marketplace add` + `codex plugin add` |
 | Pi | `pi` | Pi user packages | `pi install git:github.com/TrebuchetDynamics/research-forge` |
+| Pi-Bolt | `pi-bolt` | Pi user packages | `pi-bolt install git:github.com/TrebuchetDynamics/research-forge` |
 | Hermes | `hermes` | Current Hermes profile | `hermes plugins install` + `hermes plugins enable` |
 
 Only the six public research skills are installed. The repository's developer
@@ -38,6 +39,11 @@ Only the six public research skills are installed. The repository's developer
 After installing a host integration, open a new host session so it discovers the
 skills. Available components are installed by default; a host whose CLI is absent
 is reported as skipped and does not fail the run.
+
+Pi and Pi-Bolt normally share the same user packages. When both are selected,
+the installer checks the second host and skips a redundant installation or
+update. To use Pi-Bolt alone, run `./install.sh --only binary,pi-bolt`.
+The installer also accepts `pibolt` as a component name and executable.
 
 ## Choose by intent
 
@@ -136,6 +142,7 @@ the rest as `not installed`. Each host uses its own supported upgrade command:
 | `claude` | `claude plugin marketplace update` + `claude plugin update` |
 | `codex` | `codex plugin marketplace upgrade` + re-add the plugin |
 | `pi` | `pi update git:github.com/TrebuchetDynamics/research-forge` |
+| `pi-bolt` | `pi-bolt update git:github.com/TrebuchetDynamics/research-forge` |
 | `hermes` | `hermes plugins update research-forge` |
 
 Reinstalling without `update` is also safe: it is idempotent and reports
@@ -150,7 +157,7 @@ Reinstalling without `update` is also safe: it is idempotent and reports
 
 `--dry-run` prints every command it would run and changes nothing: no files, no
 host plugin state, no configuration. Detection commands (`claude plugin list`,
-`pi list`, `hermes profile show NAME`, `hermes plugins list --plain --no-bundled`,
+`pi list`, `pi-bolt list`, `hermes profile show NAME`, `hermes plugins list --plain --no-bundled`,
 …) are read-only and do still run so the plan is accurate. A failed Hermes
 preflight also fails a dry-run; a plan is not an installation or runtime check.
 
@@ -259,19 +266,20 @@ rforge capabilities --json      # build and command contracts
 claude plugin list              # contains research-forge
 codex plugin list               # contains research-forge
 pi list                         # contains the research-forge package
+pi-bolt list                    # same package when sharing Pi settings
 hermes plugins list --plain --no-bundled # exact research-forge row, enabled
 ls ~/.agents/skills             # the six public skills
 ```
 
 ## Avoid duplicate skills
 
-Installing the generic `skills` component next to the **Pi package** would make Pi
-discover every skill twice, because Pi reads `~/.agents/skills` as well as its
-packages. The installer detects that and reports `skills` as skipped, pointing at
-the package as the single source.
+Pi and Pi-Bolt read both `~/.agents/skills` and their installed packages. If
+either host already lists ResearchForge as a user package, the installer skips
+the generic `skills` copy. On a fresh install, use `./install.sh --skip skills`
+if you only need the native integrations and the engine.
 
 A standalone copy left over from an earlier curl install can shadow a plugin in
-the same host. For Claude Code, Codex and Pi, the installer detects such legacy
+the same host. For Claude Code, Codex, Pi and Pi-Bolt, the installer detects such legacy
 copies (`~/.claude/skills/research-forge`, `~/.codex/skills/…`,
 `~/.pi/agent/skills/…`) and moves them to `<name>.bak` instead of deleting them.
 Existing copies are never overwritten without a backup. Hermes standalone skills
@@ -293,6 +301,7 @@ claude plugin marketplace remove research-forge
 codex plugin remove research-forge@research-forge
 codex plugin marketplace remove research-forge
 
+# Run once per shared package store using pi or pi-bolt.
 pi remove git:github.com/TrebuchetDynamics/research-forge
 
 hermes plugins disable research-forge
@@ -311,7 +320,7 @@ commands.
 | `binary` fails: `checksum mismatch` | The download was corrupted or the release is inconsistent; rerun, then report it if it persists. Nothing was installed. |
 | `--dry-run` reports a host `not found` | That host's CLI is not on `PATH`; install it or select other components with `--only`. |
 | A host component fails while others install | Components are independent; rerun the failed one with `--only`, or `./install.sh update`. |
-| Skills appear twice in a host | Inspect legacy standalone copies. Claude Code, Codex and Pi installs move them to `.bak`; Hermes installs preserve them. For Hermes, inspect the selected profile/home and manually back up or move a conflicting copy only after reviewing its customizations. |
+| Skills appear twice in a host | Inspect legacy standalone copies. Claude Code, Codex, Pi and Pi-Bolt installs move them to `.bak`; Hermes installs preserve them. For Hermes, inspect the selected profile/home and manually back up or move a conflicting copy only after reviewing its customizations. |
 | `rforge` not found after install | `~/.local/bin` is not on `PATH`; add the `export PATH=…` line printed by the installer. |
 
 ## Development

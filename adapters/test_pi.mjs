@@ -38,3 +38,20 @@ test('Pi remains passive until an explicit workflow command loads its skill', as
     }
   }
 });
+
+test('standalone Pi-Bolt launches the MCP adapter with Node', () => {
+  const node = process.execPath;
+  const servers = [];
+  try {
+    process.execPath = '/opt/pi-bolt/pi';
+    register({
+      registerMcpServer: (name, config) => servers.push({ name, ...config }),
+      registerCommand() {},
+    });
+  } finally {
+    process.execPath = node;
+  }
+  assert.deepEqual(servers, [{ name: 'rforge', command: 'node',
+    args: [fileURLToPath(new URL('./mcp.mjs', import.meta.url))],
+  }]);
+});
