@@ -212,7 +212,10 @@ func draftFromSearchDir(searchDir, outFile string, stdout, stderr io.Writer, opt
 		topic = manifest.Queries[0]
 	}
 
-	papers, _ := readBriefPaperResults(searchDir)
+	papers, err := readBriefPaperResults(searchDir)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "draft_results_read_failed", err.Error())
+	}
 
 	var sb strings.Builder
 	sb.WriteString("# Research Note\n\n")

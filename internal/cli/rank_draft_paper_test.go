@@ -280,3 +280,73 @@ func TestReplicateRejectsEmptyIdentifier(t *testing.T) {
 		t.Errorf("replicated a paper from an empty identifier: %s", stdout.String())
 	}
 }
+
+func TestDraftSearchResultsReadFailure(t *testing.T) {
+	for _, kind := range []string{"missing", "directory"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFixtureSearchDir(t, dir, "scaling", nil)
+			results := filepath.Join(dir, "results-deduped.jsonl")
+			if err := os.Remove(results); err != nil {
+				t.Fatal(err)
+			}
+			if kind == "directory" {
+				if err := os.Mkdir(results, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, readErr := os.ReadFile(results)
+			if readErr == nil {
+				t.Fatal("expected unreadable results fixture")
+			}
+			note := filepath.Join(dir, "note.md")
+			parent := filepath.Join(dir, "new")
+			const prior = "# Reviewed notes\n"
+			if err := os.WriteFile(note, []byte(prior), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{note, filepath.Join(parent, "note.md"), ""} {
+				args := []string{"draft", "--search-dir", dir}
+				if path != "" {
+					args = append(args, "--out", path)
+				}
+				var out, stderr bytes.Buffer
+				if code := Execute(args, &out, &stderr); code != 1 || out.Len() != 0 || !strings.Contains(stderr.String(), readErr.Error()) {
+					t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, &out, &stderr)
+				}
+				out.Reset()
+				stderr.Reset()
+				code := Execute(append([]string{"--json"}, args...), &out, &stderr)
+				var resp struct {
+					OK    bool
+					Error struct{ Code, Message string }
+				}
+				if err := json.Unmarshal(out.Bytes(), &resp); err != nil || code != 1 || resp.OK || resp.Error.Code != "draft_results_read_failed" || !strings.Contains(resp.Error.Message, readErr.Error()) {
+					t.Errorf("--json %v: exit %d, stdout %q, stderr %q", args, code, &out, &stderr)
+				}
+			}
+			if got, err := os.ReadFile(note); err != nil || string(got) != prior {
+				t.Errorf("prior note changed: %q (%v)", got, err)
+			}
+			if _, err := os.Stat(parent); !os.IsNotExist(err) {
+				t.Errorf("expected absent output parent, got %v", err)
+			}
+		})
+	}
+}
+
+func TestDraftReadableSearchResults(t *testing.T) {
+	dir := t.TempDir()
+	for _, papers := range [][]map[string]any{nil, {{"title": "First"}, {"title": "Second"}}} {
+		writeFixtureSearchDir(t, dir, "scaling", papers)
+		var out, stderr bytes.Buffer
+		if code := Execute([]string{"draft", "--search-dir", dir}, &out, &stderr); code != 0 {
+			t.Fatalf("exit %d: %s", code, &stderr)
+		}
+		_, table, found := strings.Cut(out.String(), "|-------|------|----|")
+		rows, _, _ := strings.Cut(table, "\n\n")
+		if !found || strings.Count(rows, "\n| ") != len(papers) {
+			t.Errorf("expected %d paper rows, got %q", len(papers), rows)
+		}
+	}
+}
