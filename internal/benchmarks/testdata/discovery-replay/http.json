@@ -1,0 +1,13 @@
+{
+  "variant": "drizzle", "seed": "seed",
+  "responses": {
+      "cr-rain": {"request": "GET /works?query=rain&rows=25", "statuses": [503, 200], "body": {"message": {"items": [{"DOI": "10.9999/noise-a", "title": ["Cloud survey noise-a"]}, {"DOI": "10.9999/noise-b", "title": ["Cloud survey noise-b"]}, {"DOI": "10.9999/noise-c", "title": ["Cloud survey noise-c"]}, {"DOI": "10.9999/noise-d", "title": ["Cloud survey noise-d"]}, {"DOI": "10.9999/noise-e", "title": ["Cloud survey noise-e"]}, {"DOI": "10.9999/noise-f", "title": ["Cloud survey noise-f"]}, {"DOI": "10.9999/noise-g", "title": ["Cloud survey noise-g"]}, {"DOI": "10.9999/noise-h", "title": ["Cloud survey noise-h"]}, {"DOI": "10.9999/noise-i", "title": ["Cloud survey noise-i"]}, {"DOI": "10.9999/noise-j", "title": ["Cloud survey noise-j"]}, {"DOI": "10.9999/overlap", "title": ["Cloud survey overlap"]}]}}},
+      "cr-drizzle": {"request": "GET /works?query=drizzle&rows=25", "statuses": [200], "body": {"message": {"items": [{"DOI": "10.9999/vapor", "title": ["Cloud survey vapor"]}]}}},
+      "ss-rain": {"request": "GET /graph/v1/paper/search?fields=paperId%2Ctitle%2Cabstract%2Cyear%2CpublicationDate%2Cvenue%2Curl%2CisOpenAccess%2CopenAccessPdf%2CexternalIds&limit=25&query=rain", "statuses": [200], "body": {"data": [{"paperId": "seed", "title": "Cloud survey overlap", "externalIds": {"DOI": "10.9999/overlap"}}]}},
+      "web-rain": {"request": "POST /v1/search {\"category\":\"papers\",\"max_results\":20,\"query\":\"rain\",\"read\":0,\"search_depth\":\"balanced\"}", "statuses": [200], "body": {"status": "ok", "results": [{"title": "Harbor mist", "url": "https://doi.org/10.9999/mist"}]}},
+      "ss-drizzle": {"request": "GET /graph/v1/paper/search?fields=paperId%2Ctitle%2Cabstract%2Cyear%2CpublicationDate%2Cvenue%2Curl%2CisOpenAccess%2CopenAccessPdf%2CexternalIds&limit=25&query=drizzle", "statuses": [200], "body": {"data": []}},
+      "web-drizzle": {"request": "POST /v1/search {\"category\":\"papers\",\"max_results\":20,\"query\":\"drizzle\",\"read\":0,\"search_depth\":\"balanced\"}", "statuses": [200], "body": {"status": "empty", "reason": "no_results", "results": []}},
+      "references": {"request": "GET /graph/v1/paper/seed/references?fields=paperId%2Ctitle%2Cabstract%2Cyear%2Cvenue%2Curl%2CisOpenAccess%2CopenAccessPdf%2CexternalIds&limit=25", "statuses": [200], "body": {"data": []}},
+      "citations": {"request": "GET /graph/v1/paper/seed/citations?fields=paperId%2Ctitle%2Cabstract%2Cyear%2Cvenue%2Curl%2CisOpenAccess%2CopenAccessPdf%2CexternalIds&limit=25", "statuses": [200], "body": {"data": [{"citingPaper": {"paperId": "dew", "title": "Hilltop dew"}}]}}
+  }
+}

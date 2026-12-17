@@ -2697,8 +2697,12 @@ func paperSearchConnector(source string) (sourceConnector, bool) {
 }
 
 func batchPaperSearch(limit int) func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
+	return batchSearchWith(limit, paperSearchConnector)
+}
+
+func batchSearchWith(limit int, lookup func(string) (sourceConnector, bool)) func(context.Context, string, string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
 	return func(ctx context.Context, source, query string) ([]library.PaperRecord, *sources.WigoloDiagnostics, error) {
-		connector, ok := paperSearchConnector(source)
+		connector, ok := lookup(source)
 		if !ok {
 			return nil, nil, fmt.Errorf("unknown source")
 		}

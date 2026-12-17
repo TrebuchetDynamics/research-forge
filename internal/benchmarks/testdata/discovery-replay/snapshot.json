@@ -1,0 +1,16 @@
+{
+  "version": 1, "split": "dev",
+  "policy": {"protocol": "discovery-v1", "sources": ["crossref", "semantic-scholar", "wigolo"], "request_limit": 8},
+  "questions": [{"question_id": "clouds", "family": "weather", "input": "rain",
+    "captures": {
+      "cr-rain": {"source": "crossref", "ids": ["noise-a", "noise-b", "noise-c", "noise-d", "noise-e", "noise-f", "noise-g", "noise-h", "noise-i", "noise-j", "overlap"]},
+      "cr-drizzle": {"source": "crossref", "ids": ["vapor"]},
+      "ss-rain": {"source": "semantic-scholar", "ids": ["seed"]},
+      "web-rain": {"source": "wigolo", "ids": ["mist"]},
+      "ss-drizzle": {"source": "semantic-scholar", "ids": []},
+      "web-drizzle": {"source": "wigolo", "ids": []},
+      "references": {"source": "semantic-scholar", "ids": []},
+      "citations": {"source": "semantic-scholar", "ids": ["dew"]}
+    }
+  }]
+}

@@ -110,7 +110,7 @@ func executeBenchmarkEngine(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-const discoveryUsage = "rforge benchmark discovery --snapshot <json> --scorer <private.json> --baseline <json> --candidate <json> [--lock <sha256>]"
+const discoveryUsage = "rforge benchmark discovery --snapshot <json> --scorer <private.json> (--baseline <json> --candidate <json> [--lock <sha256>] | --replay <http.json>)"
 
 func executeBenchmarkDiscovery(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("discovery", flag.ContinueOnError)
@@ -120,11 +120,20 @@ func executeBenchmarkDiscovery(args []string, stdout, stderr io.Writer) int {
 	baseline := flags.String("baseline", "", "")
 	candidate := flags.String("candidate", "", "")
 	lock := flags.String("lock", "", "")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *snapshot == "" || *scorer == "" || *baseline == "" || *candidate == "" {
+	replay := flags.String("replay", "", "")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *snapshot == "" || *scorer == "" ||
+		*replay == "" && (*baseline == "" || *candidate == "") ||
+		*replay != "" && (*baseline != "" || *candidate != "" || *lock != "") {
 		fmt.Fprintln(stderr, "usage:", discoveryUsage)
 		return 2
 	}
-	report, err := benchmarks.CompareDiscovery(*snapshot, *scorer, *baseline, *candidate, *lock)
+	var report []byte
+	var err error
+	if *replay != "" {
+		report, err = benchmarks.ReplayDiscovery(*snapshot, *scorer, *replay, replayDiscoveryArm)
+	} else {
+		report, err = benchmarks.CompareDiscovery(*snapshot, *scorer, *baseline, *candidate, *lock)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "benchmark discovery:", err)
 		return 1

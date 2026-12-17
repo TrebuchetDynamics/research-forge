@@ -18,6 +18,7 @@ import (
 type Wigolo struct {
 	endpoint string
 	token    string
+	client   *http.Client
 }
 
 // NewWigoloFromEnv accepts only a literal loopback address, never a DNS name.
@@ -27,7 +28,18 @@ func NewWigoloFromEnv() *Wigolo {
 	if !ok || err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" || addr.Port() == 0 {
 		return nil
 	}
-	return &Wigolo{endpoint: "http://" + addr.String() + "/v1/search", token: os.Getenv("RFORGE_WIGOLO_TOKEN")}
+	return &Wigolo{client: wigoloHTTP, endpoint: "http://" + addr.String() + "/v1/search", token: os.Getenv("RFORGE_WIGOLO_TOKEN")}
+}
+
+// NewReplayWigoloPaperConnector uses only the supplied recording, without
+// environment credentials, redirects or a default transport fallback.
+func NewReplayWigoloPaperConnector(rt http.RoundTripper) *WigoloPaperConnector {
+	if rt == nil {
+		return NewWigoloPaperConnector(nil)
+	}
+	client := *wigoloHTTP
+	client.Transport = rt
+	return NewWigoloPaperConnector(&Wigolo{endpoint: "http://wigolo.invalid/v1/search", client: &client})
 }
 
 // No environment proxy, redirect follow-up, or retrying scholarly transport.
@@ -55,7 +67,7 @@ func (w *Wigolo) Search(ctx context.Context, q core.WebQuery) (core.WebResponse,
 	if w.token != "" {
 		req.Header.Set("Authorization", "Bearer "+w.token)
 	}
-	resp, err := wigoloHTTP.Do(req)
+	resp, err := w.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return zero, ctx.Err()
