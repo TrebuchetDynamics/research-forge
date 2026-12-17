@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
 )
@@ -111,5 +113,119 @@ func TestExecuteLibraryIdentityDecisionApplyPreservesUnrelatedLibraryRecords(t *
 	}
 	if !titles["Unrelated Paper 1"] || !titles["Unrelated Paper 2"] {
 		t.Fatalf("identity-decision apply dropped unrelated library records: %#v", papers)
+	}
+}
+
+func identityDecisionFixture(t *testing.T) (string, library.Store, []library.PaperRecord) {
+	t.Helper()
+	project := t.TempDir()
+	store, err := library.OpenStore(filepath.Join(project, "data", "library.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var papers []library.PaperRecord
+	for _, title := range []string{"A1", "A2", "B1", "B2"} {
+		paper, err := library.NewPaperRecord(library.PaperRecordInput{Title: title, Identifiers: library.Identifiers{DOI: "10.1000/" + title}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		papers = append(papers, paper)
+	}
+	if err := store.ReplaceAll(papers); err != nil {
+		t.Fatal(err)
+	}
+	return project, store, papers
+}
+
+func TestIdentityDecisionSameSecond(t *testing.T) {
+	project, store, _ := identityDecisionFixture(t)
+	var first, second string
+	// The bubble clock stays fixed across both synchronous record commands.
+	synctest.Test(t, func(t *testing.T) {
+		record := func(cluster, before, after string) string {
+			out := mustRunCLI(t, "--json", "--project", project, "library", "identity-decision", "record", "--action", "merge", "--cluster", cluster, "--reason", "reviewed", "--before-indexes", before, "--after-indexes", after)
+			var env struct {
+				Data struct{ Decision library.IdentityDecision }
+			}
+			if err := json.Unmarshal(out, &env); err != nil {
+				t.Fatal(err)
+			}
+			return env.Data.Decision.ID
+		}
+		first = record("cluster-1", "0,1", "0")
+		second = record("cluster-2", "2,3", "2")
+	})
+	log, err := library.ReadIdentityDecisionLog(identityDecisionLogPath(project))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(log.Decisions) != 2 || log.Decisions[0].ID != first || log.Decisions[1].ID != second {
+		t.Fatalf("stored decisions do not match returned IDs %q and %q", first, second)
+	}
+	if first == second || !strings.HasPrefix(first, "identity-decision-") || !strings.HasPrefix(second, "identity-decision-") {
+		t.Errorf("expected distinct prefixed IDs, got %q and %q", first, second)
+	}
+	mustRunCLI(t, "--project", project, "library", "identity-decision", "apply", "--id", second)
+	papers, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(papers) != 3 || papers[0].Title != "A1" || papers[1].Title != "A2" || papers[2].Title != "B1" {
+		t.Fatalf("applying second decision should keep A1, A2, B1; got %+v", papers)
+	}
+}
+
+func TestIdentityDecisionHistoricalIDs(t *testing.T) {
+	project, store, papers := identityDecisionFixture(t)
+	path := identityDecisionLogPath(project)
+	const duplicate = "identity-decision-20260101T000000Z"
+	for _, d := range []library.IdentityDecision{
+		{ID: duplicate, ClusterID: "a", Action: "merge", Before: papers[:2], After: papers[:1]},
+		{ID: "legacy", ClusterID: "a", Action: "merge", Before: papers[:2], After: papers[:1]},
+		{ID: duplicate, ClusterID: "b", Action: "merge", Before: papers[2:], After: papers[2:3]},
+	} {
+		if err := library.AppendIdentityDecision(path, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	libraryPath := filepath.Join(project, "data", "library.json")
+	beforeLibrary, beforeLog := readFileForCLITest(t, libraryPath), readFileForCLITest(t, path)
+	for _, tc := range []struct{ id, code string }{
+		{duplicate, ""}, {duplicate, "identity_decision_ambiguous"}, {"missing", "identity_decision_not_found"},
+	} {
+		args := []string{"--project", project, "library", "identity-decision", "apply", "--id", tc.id}
+		if tc.code != "" {
+			args = append([]string{"--json"}, args...)
+		}
+		var stdout, stderr bytes.Buffer
+		if exit := Execute(args, &stdout, &stderr); exit != 1 {
+			t.Fatalf("apply %s: exit %d, want 1", tc.id, exit)
+		}
+		message := stderr.String()
+		if tc.code != "" {
+			var env struct {
+				OK    bool
+				Error struct{ Code, Message string }
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &env); err != nil || env.OK || env.Error.Code != tc.code {
+				t.Fatalf("want %s, got %s", tc.code, stdout.String())
+			}
+			message = env.Error.Message
+		}
+		if tc.id == duplicate && (!strings.Contains(message, "ambiguous") || !strings.Contains(message, duplicate)) {
+			t.Fatalf("unclear error: %s", message)
+		}
+		if readFileForCLITest(t, libraryPath) != beforeLibrary || readFileForCLITest(t, path) != beforeLog {
+			t.Fatal("failed apply changed library or log")
+		}
+	}
+	out := mustRunCLI(t, "--json", "--project", project, "library", "identity-decision", "log")
+	if bytes.Count(out, []byte(duplicate)) != 2 {
+		t.Fatal("expected both ambiguous decisions in log")
+	}
+	mustRunCLI(t, "--project", project, "library", "identity-decision", "apply", "--id", "legacy")
+	remaining, err := store.List()
+	if err != nil || len(remaining) != 3 || remaining[1].Title != "B1" {
+		t.Fatalf("legacy merge: %v, %v", remaining, err)
 	}
 }
