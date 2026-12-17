@@ -205,3 +205,16 @@ var screeningStopWords = map[string]bool{
 	"and": true, "are": true, "for": true, "from": true, "into": true, "the": true, "this": true, "with": true,
 	"using": true, "review": true, "study": true, "paper": true,
 }
+
+func rankReplayCandidates(records []ScreeningRecord, prefix []ReplayDecision, stage Stage) []string {
+	events := make([]DecisionEvent, len(prefix))
+	for i, d := range prefix {
+		events[i] = DecisionEvent{PaperID: d.PaperID, Decision: d.Decision, Stage: stage}
+	}
+	ranked := PrioritizeBalancedRecords(records, events, stage, DefaultBalancedPolicies()[0])
+	ids := make([]string, len(ranked))
+	for i, r := range ranked {
+		ids[i] = r.ID
+	}
+	return ids
+}
