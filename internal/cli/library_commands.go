@@ -349,8 +349,12 @@ func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions)
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", fmt.Sprintf("list library: %v", err))
 		}
 		conflicts := library.DetectIdentityConflicts(library.ResolveIdentityClusters(papers), papers)
-		for _, conflict := range conflicts {
-			_ = library.AppendIdentityConflict(identityDecisionLogPath(opts.Project), conflict)
+		path := identityDecisionLogPath(opts.Project)
+		for i, conflict := range conflicts {
+			if err := library.AppendIdentityConflict(path, conflict); err != nil {
+				return writeError(stdout, stderr, opts, 1, "identity_conflict_record_failed",
+					fmt.Sprintf("saved %d of %d identity conflicts to %s: %v", i, len(conflicts), path, err))
+			}
 		}
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"conflicts": conflicts})
