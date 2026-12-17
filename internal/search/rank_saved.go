@@ -95,6 +95,13 @@ func RankSavedDiscovery(dir string) (RankedDiscovery, error) {
 	return rankSnapshot(dir, result, papers)
 }
 
+// ValidateDiscoveryPrefix checks the saved traces before resume can spend more requests.
+func ValidateDiscoveryPrefix(dir string, pairs []BatchPair, papers []library.PaperRecord) error {
+	result := RankedDiscovery{Pairs: pairs, Sources: map[string]SourceYield{}, Checksums: map[string]string{}}
+	_, err := result.assignPositions(dir, papers)
+	return err
+}
+
 // RankDiscoveryPrefix ranks committed pairs even when the discovery round stopped early.
 func RankDiscoveryPrefix(dir string, state BatchState) (RankedDiscovery, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "results.jsonl"))

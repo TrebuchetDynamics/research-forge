@@ -183,6 +183,18 @@ func TestDiscoveryRound(t *testing.T) {
 				}
 				args[len(args)-1] = preview.Data.RunDigest
 				args[12] = cap
+				// A damaged trace cannot be ranked. Do not spend the remaining
+				// budget before telling the reviewer which file to restore.
+				raw := filepath.Join(out, "raw", "pair-0001.txt")
+				if err := os.Remove(raw); err != nil {
+					t.Fatal(err)
+				}
+				if got := run(false, "--resume"); !strings.Contains(got, "pair-0001.txt") || history() != "dry,rain" {
+					t.Fatal(got, history())
+				}
+				if err := os.WriteFile(raw, nil, 0644); err != nil {
+					t.Fatal(err)
+				}
 				for range 2 {
 					got := run(true, "--resume")
 					if !strings.Contains(got, `"stop_reason":"budget_exhausted"`) || !strings.Contains(got, `"requests_used":4`) {
@@ -205,7 +217,12 @@ func TestDiscoveryRound(t *testing.T) {
 			if name == "recovery" {
 				return
 			}
-			run(true, "--resume")
+			resumed := run(true, "--resume")
+			for _, result := range []string{got, resumed} {
+				if !strings.Contains(result, `"unique_records":3`) {
+					t.Fatal("coverage should include citation records before and after resume", result)
+				}
+			}
 			if history() != "dry,rain,/graph/v1/paper/S1/references,/graph/v1/paper/S1/references,/graph/v1/paper/S1/citations" {
 				t.Fatal(history())
 			}

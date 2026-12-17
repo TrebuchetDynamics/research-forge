@@ -278,6 +278,9 @@ func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[str
 	if err != nil {
 		return err
 	}
+	if err := search.ValidateDiscoveryPrefix(dir, m.Completed, papers); err != nil {
+		return fmt.Errorf("restore discovery checkpoint files before resuming: %w", err)
+	}
 	var prefix bytes.Buffer
 	for _, p := range papers {
 		if err := writeJSONLine(&prefix, p); err != nil {
@@ -303,6 +306,7 @@ func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[str
 				return "", err
 			}
 		}
+		papers = append(papers, records...)
 		return raw, file.Sync()
 	}
 	ctx = transport.WithRetryObserver(ctx, func() { m.HTTPRetries++ })
@@ -321,6 +325,11 @@ func (m *discoveryManifest) run(ctx context.Context, dir string, planned map[str
 		if err := m.expand(ctx, directions, hooks); err != nil {
 			return err
 		}
+	}
+	// RunBatch computes coverage over the entire saved prefix on resume.
+	// Include newly appended citation hits on the first run as well.
+	if len(m.Edges) > 0 {
+		m.Coverage.UniqueRecords = len(search.DedupePapers(papers))
 	}
 	ranked, err := search.RankDiscoveryPrefix(dir, m.BatchState)
 	if err != nil {
