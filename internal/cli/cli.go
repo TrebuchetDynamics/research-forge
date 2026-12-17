@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -2891,9 +2892,13 @@ func loadOptionalParsedDocuments(project string) ([]parsing.ParsedDocument, erro
 }
 
 func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) int {
-	// Dir-based CSV workflow — works without a project.
+	// Local file workflows work without a project.
 	if len(args) >= 1 {
 		switch args[0] {
+		case "sensitivity":
+			if screenDirHasFlag(args[1:], "--simulate") {
+				return executeScreenReplay(args[1:], stdout, stderr, opts)
+			}
 		case "queue":
 			if screenDirHasFlag(args[1:], "--dir") {
 				return executeScreenDirQueue(args[1:], stdout, stderr, opts)
@@ -3075,7 +3080,7 @@ func executeScreen(args []string, stdout, stderr io.Writer, opts globalOptions) 
 	case "sensitivity":
 		stage, relevant, targets, outPath, ok := parseScreenSensitivity(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge screen sensitivity --stage <stage> --relevant <paper-id> --out <report.json> [--target-recall 0.95]")
+			return writeError(stdout, stderr, opts, 2, "usage", screenSensitivityUsage)
 		}
 		_, events, err := loadScreening(opts.Project)
 		if err != nil {
@@ -3470,6 +3475,73 @@ func parseScreenStopping(args []string) (screening.Stage, float64, bool) {
 		target = parsed
 	}
 	return screening.Stage(values["--stage"]), target, values["--stage"] != ""
+}
+
+const screenSensitivityUsage = "usage: rforge screen sensitivity --stage <stage> --out <report.json> (--relevant <paper-id> [--target-recall 0.95] | --simulate <corpus.json> --seed <integer> [--initial <paper-id>]...)"
+
+func executeScreenReplay(args []string, stdout, stderr io.Writer, opts globalOptions) int {
+	usage := func() int { return writeError(stdout, stderr, opts, 2, "usage", screenSensitivityUsage) }
+	values := map[string]string{}
+	initial := []string{}
+	for len(args) > 0 {
+		if len(args) < 2 || args[1] == "" {
+			return usage()
+		}
+		switch args[0] {
+		case "--initial":
+			initial = append(initial, args[1])
+		case "--simulate", "--stage", "--seed", "--out":
+			if values[args[0]] != "" {
+				return usage()
+			}
+			values[args[0]] = args[1]
+		default:
+			return usage()
+		}
+		args = args[2:]
+	}
+	seed, err := strconv.ParseInt(values["--seed"], 10, 64)
+	in, out := values["--simulate"], values["--out"]
+	if err != nil || in == "" || out == "" || values["--stage"] == "" {
+		return usage()
+	}
+	tracePath := out + ".trace.json"
+	source, err := os.Stat(in)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "screen_replay_failed", err.Error())
+	}
+	for _, path := range []string{out, tracePath} {
+		existing, err := os.Stat(path)
+		name := filepath.Base(path)
+		if name == filepath.Base(screenEventsPath(opts.Project)) || name == "screening.jsonl" || (err == nil && os.SameFile(source, existing)) {
+			return writeError(stdout, stderr, opts, 2, "usage", "choose a distinct output path, not the corpus or review decisions")
+		}
+	}
+	var corpus []screening.LabelledRecord
+	if err := readJSONFile(in, &corpus); err != nil {
+		return writeError(stdout, stderr, opts, 1, "screen_replay_failed", err.Error())
+	}
+	report, trace, err := screening.ReplayScreening(corpus, screening.Stage(values["--stage"]), seed, initial)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "screen_replay_failed", err.Error())
+	}
+	traceFile, err := jsonFileOutput(tracePath, trace)
+	if err == nil {
+		report.TraceHash = fmt.Sprintf("sha256:%x", sha256.Sum256(traceFile.Data))
+		var summary filetxn.Output
+		summary, err = jsonFileOutput(out, report)
+		if err == nil {
+			err = filetxn.ReplaceAll([]filetxn.Output{traceFile, summary})
+		}
+	}
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "screen_replay_write_failed", err.Error())
+	}
+	if opts.JSON {
+		return writeJSON(stdout, 0, map[string]any{"sensitivity": report, "path": out, "tracePath": tracePath})
+	}
+	fmt.Fprintf(stdout, "wrote screening replay to %s and %s\n", out, tracePath)
+	return 0
 }
 
 func parseScreenSensitivity(args []string) (screening.Stage, []string, []float64, string, bool) {

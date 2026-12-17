@@ -187,3 +187,60 @@ func sensitivityScore(sim RecallEffortSimulation) float64 {
 	}
 	return last - penalty
 }
+
+type ReplayReport struct {
+	SchemaVersion string                   `json:"schemaVersion"`
+	Stage         Stage                    `json:"stage"`
+	Seed          int64                    `json:"seed"`
+	InitialIDs    []string                 `json:"initialIds"`
+	TotalRecords  int                      `json:"totalRecords"`
+	TotalRelevant int                      `json:"totalRelevant"`
+	InputHash     string                   `json:"inputHash"`
+	LabelHash     string                   `json:"labelHash"`
+	TraceHash     string                   `json:"traceHash"`
+	Policies      map[string]ReplayMetrics `json:"policies"`
+}
+
+type ReplayMetrics struct {
+	Targets []ReplayTarget `json:"targets"`
+}
+
+type ReplayTarget struct {
+	TargetRecall                       float64  `json:"targetRecall"`
+	Screened                           *int     `json:"screened"`
+	WorkloadSaved                      *float64 `json:"workloadSaved"`
+	AbsoluteScreenedDifferenceVsRandom *int     `json:"absoluteScreenedDifferenceVsRandom"`
+	AbsoluteWorkloadDifferenceVsRandom *float64 `json:"absoluteWorkloadDifferenceVsRandom"`
+}
+
+func replayEffort(steps []ReplayStep, seeds int, target float64) int {
+	for _, step := range steps {
+		if step.Screened >= seeds && step.KnownRecall != nil && *step.KnownRecall >= target {
+			return step.Screened
+		}
+	}
+	return 0
+}
+
+func replayMetrics(trace ReplayTrace, seeds int) map[string]ReplayMetrics {
+	results := map[string]ReplayMetrics{}
+	for policy, steps := range trace {
+		var metrics ReplayMetrics
+		for _, target := range []float64{.9, .95, 1} {
+			point := ReplayTarget{TargetRecall: target}
+			if cost := replayEffort(steps, seeds, target); cost > 0 {
+				base := replayEffort(trace["random"], seeds, target)
+				diff := max(cost, base) - min(cost, base)
+				saved := 1 - float64(cost)/float64(len(steps))
+				fraction := float64(diff) / float64(len(steps))
+				point.Screened = &cost
+				point.WorkloadSaved = &saved
+				point.AbsoluteScreenedDifferenceVsRandom = &diff
+				point.AbsoluteWorkloadDifferenceVsRandom = &fraction
+			}
+			metrics.Targets = append(metrics.Targets, point)
+		}
+		results[policy] = metrics
+	}
+	return results
+}
