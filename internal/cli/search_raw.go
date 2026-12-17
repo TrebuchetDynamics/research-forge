@@ -17,7 +17,7 @@ type searchRawPlan struct {
 }
 
 // Plan once, in dispatch order, so rollback covers exactly the files we write.
-// For Wigolo, even fresh sweeps may only replace the same pair’s known output.
+// For mixed or Wigolo sweeps, even fresh sweeps may only replace the same pair’s known output.
 func planSearchRaw(out string, state searchBatchState, resume bool, pending []searchBatchFailure) (searchRawPlan, error) {
 	plan := searchRawPlan{byPair: map[string]string{}}
 	dir := filepath.Join(out, "raw")
@@ -34,17 +34,13 @@ func planSearchRaw(out string, state searchBatchState, resume bool, pending []se
 			return plan, err
 		}
 		for _, entry := range entries {
-			if resume || strings.HasPrefix(entry.Name(), "search-wigolo-") {
-				existing[entry.Name()] = entry
-			}
+			existing[entry.Name()] = entry
 		}
 	}
 	owners := map[string]string{}
 	for _, pair := range state.Completed {
 		if !resume {
-			if pair.Source == "wigolo" {
-				owners[pair.RawFile] = search.PairKey(pair.Source, pair.Query)
-			}
+			owners[pair.RawFile] = search.PairKey(pair.Source, pair.Query)
 			continue
 		}
 		path := pair.RawFile
@@ -73,7 +69,7 @@ func planSearchRaw(out string, state searchBatchState, resume bool, pending []se
 			return reserved[name] || (existing[name] != nil && owners[filepath.Join("raw", name)] != key)
 		}
 		var placeholder string
-		if pending != nil {
+		if pending != nil && source != "wigolo" {
 			placeholder = searchRetryPlaceholder(existing, source, slug)
 		}
 		if placeholder != "" && !reserved[placeholder] {

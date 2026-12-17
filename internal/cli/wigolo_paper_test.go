@@ -152,6 +152,14 @@ func TestWigoloBatchConfiguration(t *testing.T) {
 	if state.RequestsUsed != 0 || len(state.Failures) != 1 || !state.Failures[0].Skipped {
 		t.Fatal(state)
 	}
+	var buf bytes.Buffer
+	if Execute([]string{"search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir}, &buf, &buf) != 0 {
+		t.Fatal(buf.String())
+	}
+	state = readBatchState(t, dir)
+	if state.RequestsUsed != 0 || len(state.Failures) != 1 || !state.Failures[0].Skipped {
+		t.Fatal(state, buf.String())
+	}
 }
 
 func TestWigoloBatchRetryRefresh(t *testing.T) {
@@ -161,7 +169,14 @@ func TestWigoloBatchRetryRefresh(t *testing.T) {
 		t.Fatal(code, out, msg)
 	}
 	var buf bytes.Buffer
-	if Execute([]string{"search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir}, &buf, &buf) != 0 {
+	endpoint := os.Getenv("RFORGE_WIGOLO_URL")
+	t.Setenv("RFORGE_WIGOLO_URL", "")
+	retry := []string{"search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir}
+	if Execute(retry, &buf, &buf) != 0 || readBatchState(t, dir).RequestsUsed != 1 {
+		t.Fatal(buf.String())
+	}
+	t.Setenv("RFORGE_WIGOLO_URL", endpoint)
+	if Execute(retry, &buf, &buf) != 0 {
 		t.Fatal(buf.String())
 	}
 	state := readBatchState(t, dir)
@@ -209,5 +224,61 @@ func TestWigoloBatchRawCollision(t *testing.T) {
 	pairs := readBatchState(t, dir).Completed
 	if b, err := os.ReadFile(unrelated); err != nil || string(b) != "unrelated" || len(pairs) != 2 || pairs[0].RawFile == pairs[1].RawFile || pairs[0].Records != 2 || pairs[1].Records != 0 || calls.Load() != 2 {
 		t.Fatal(string(b), err, pairs)
+	}
+}
+
+func TestWigoloBatchRefreshRetryEvidence(t *testing.T) {
+	calls := paperEndpoint(t, false)
+	dir := t.TempDir()
+	raw := filepath.Join(dir, "raw")
+	if err := os.Mkdir(raw, 0755); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := filepath.Join(raw, "search-openalex-001-dust.txt")
+	if err := os.WriteFile(unrelated, []byte("unrelated"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var directCalls atomic.Int32
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if directCalls.Add(1) == 2 {
+			w.WriteHeader(400)
+			return
+		}
+		fmt.Fprint(w, `{"results":[]}`)
+	}))
+	defer direct.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", direct.URL)
+	if code, _, msg := runSearchBatch(t, "--sources", "wigolo,openalex", "--query", "dust?", "--out", dir); code != 0 {
+		t.Fatal(msg)
+	}
+	var buf bytes.Buffer
+	if Execute([]string{"search", "refresh", "--dir", dir}, &buf, &buf) != 0 {
+		t.Fatal(buf.String())
+	}
+	if Execute([]string{"search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir}, &buf, &buf) != 0 {
+		t.Fatal(buf.String())
+	}
+	if b, err := os.ReadFile(unrelated); err != nil || string(b) != "unrelated" {
+		t.Errorf("overwrote unrelated raw: %q %v", b, err)
+	}
+	var m searchBatchManifest
+	if err := readJSONFile(filepath.Join(dir, "manifest.json"), &m); err != nil || m.RequestsUsed != 1 || calls.Load() != 2 || directCalls.Load() != 3 || len(m.Diagnostics) != 1 || m.Diagnostics[0].Wigolo.Discarded != 2 {
+		t.Fatal(m, err, buf.String())
+	}
+}
+
+func TestWigoloBatchResumeRejectsPDFs(t *testing.T) {
+	paperEndpoint(t, false)
+	dir := t.TempDir()
+	if code, _, msg := runSearchBatch(t, "--sources", "wigolo", "--query", "dust?", "--out", dir); code != 0 {
+		t.Fatal(msg)
+	}
+	var calls atomic.Int32
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); fmt.Fprint(w, `{"results":[]}`) }))
+	defer direct.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", direct.URL)
+	var buf bytes.Buffer
+	if Execute([]string{"--project", t.TempDir(), "search", "batch", "--resume", "--sources", "openalex", "--query", "dust?", "--out", dir, "--fetch-pdfs"}, &buf, &buf) == 0 || !strings.Contains(buf.String(), "wigolo") || calls.Load() != 0 {
+		t.Fatal(buf.String(), calls.Load())
 	}
 }

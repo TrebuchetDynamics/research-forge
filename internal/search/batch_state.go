@@ -88,7 +88,7 @@ func (s *BatchState) ClearFailure(source, query string) {
 // Resume retains cumulative usage, coverage and unattempted failures. Old
 // checkpoints infer a minimum usage from their attempted pairs.
 func (s *BatchState) Resume(queries, sources []string, limit int) {
-	if s.RequestsUsed == 0 {
+	if s.RequestsUsed == 0 && s.ResultCount == nil {
 		s.RequestsUsed = len(s.Completed)
 		for _, f := range s.Failures {
 			if !f.Skipped {

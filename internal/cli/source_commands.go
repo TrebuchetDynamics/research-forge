@@ -1348,6 +1348,10 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		return writeFailure("search_batch_state_read_failed", stateErr.Error())
 	}
 	resuming := batch.Resume && stateExists
+	// Changing the active sources does not remove prior records from deduped.
+	if resuming && batch.FetchPDFs && len(batchDiagnostics(priorState.Completed)) != 0 {
+		return writeFailure("usage", "--fetch-pdfs is not supported for wigolo batches")
+	}
 	budget, _ := search.DepthBudget(batch.Depth)
 	if resuming && priorState.Budget.Depth != "" && batch.Depth == "" {
 		budget = priorState.Budget
@@ -2069,6 +2073,16 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_resume_results_read_failed", err.Error())
 	}
+	var manifest searchBatchManifest
+	manifestExists := readJSONFile(filepath.Join(outDir, "manifest.json"), &manifest) == nil && manifest.SchemaVersion == "1"
+	// Refresh removes the checkpoint. Its completed Wigolo pairs still own
+	// their raw files, but refresh calls do not count toward retry usage.
+	if !stateExists && manifestExists && (len(manifest.Diagnostics) > 0 || slices.Contains(manifest.Sources, "wigolo")) {
+		state.Completed = manifest.Diagnostics
+		state.BatchProgress = manifest.BatchProgress
+		count := len(priorPapers)
+		state.ResultCount = &count
+	}
 	limit := searchResumeLimit(outDir)
 	raw, err := planSearchRaw(outDir, state, true, pending)
 	if err != nil {
@@ -2078,8 +2092,6 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if stateExists {
 		relativePaths = append(relativePaths, searchBatchStateFile)
 	}
-	var manifest searchBatchManifest
-	manifestExists := readJSONFile(filepath.Join(outDir, "manifest.json"), &manifest) == nil && manifest.SchemaVersion == "1"
 	if manifestExists {
 		relativePaths = append(relativePaths, "manifest.json")
 	}
@@ -2112,7 +2124,15 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 
 	results, newFailures := 0, 0
 	originalState := state
-	for _, f := range pending {
+	for i, f := range pending {
+		if f.Source == "wigolo" && f.Query != "" {
+			message := searchBatchSourceConfigurationError(f.Source)
+			f.Skipped = message != ""
+			if f.Skipped {
+				f.Error = message
+			}
+			pending[i] = f
+		}
 		state.RecordFailure(f)
 	}
 	state.Limit = limit

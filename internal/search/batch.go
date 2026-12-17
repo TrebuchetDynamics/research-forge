@@ -207,11 +207,21 @@ func RetryBatch(ctx context.Context, s *BatchState, prior []library.PaperRecord,
 	}
 	h.onlyPairs = map[string]bool{}
 	for _, f := range pending {
+		if f.Skipped {
+			continue
+		}
 		s.Queries = add(s.Queries, f.Query)
 		s.Sources = add(s.Sources, f.Source)
 		h.onlyPairs[PairKey(f.Source, f.Query)] = true
 	}
 	s.Resume(s.Queries, s.Sources, s.Limit)
+	// Source-level skips have no query to retry. Keep the repair hint
+	// until a configured batch --resume can run the original worklist.
+	for _, f := range pending {
+		if f.Skipped {
+			s.RecordFailure(f)
+		}
+	}
 	if s.Budget.Depth == "" {
 		s.Budget, _ = DepthBudget("")
 	}
