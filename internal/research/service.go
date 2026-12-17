@@ -29,6 +29,7 @@ type BuildInfo struct {
 // Service runs research operations independently of any command or transport.
 // Connector is required for Rank; Now and Build may be omitted for local use.
 type Service struct {
+	Web       WebConnector
 	Connector func(string) (SearchConnector, bool)
 	Now       func() time.Time
 	Build     BuildInfo
