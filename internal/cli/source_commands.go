@@ -86,17 +86,12 @@ type stagedOutputTransaction struct {
 	removed    map[string]bool
 }
 
-func beginSearchBatchOutputTransaction(outDir string, queries, sources []string, writeStats bool) (*stagedOutputTransaction, error) {
+func beginSearchBatchOutputTransaction(outDir string, raw searchRawPlan, writeStats bool) (*stagedOutputTransaction, error) {
 	relativePaths := []string{"results.jsonl", "results-deduped.jsonl", "failures.jsonl", "results.md", "manifest.json", searchBatchStateFile}
 	if writeStats {
 		relativePaths = append(relativePaths, "search-stats.txt")
 	}
-	for qi, query := range queries {
-		for _, source := range sources {
-			relativePaths = append(relativePaths, filepath.Join("raw", fmt.Sprintf("search-%s-%03d-%s.txt", source, qi+1, slugifySearchBatch(query))))
-		}
-	}
-	return beginStagedOutputTransaction(outDir, relativePaths)
+	return beginStagedOutputTransaction(outDir, append(relativePaths, raw.paths...))
 }
 
 func beginStagedOutputTransaction(outDir string, relativePaths []string) (*stagedOutputTransaction, error) {
@@ -1333,7 +1328,11 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 	state.Budget = budget
 	resultCount := len(allPapers)
 	state.ResultCount = &resultCount
-	output, err := beginSearchBatchOutputTransaction(batch.OutDir, queries, batch.Sources, batch.WriteStats)
+	raw, err := planSearchRaw(batch.OutDir, state, resuming, nil)
+	if err != nil {
+		return writeFailure("search_batch_output_snapshot_failed", err.Error())
+	}
+	output, err := beginSearchBatchOutputTransaction(batch.OutDir, raw, batch.WriteStats)
 	if err != nil {
 		return writeFailure("search_batch_output_snapshot_failed", err.Error())
 	}
@@ -1425,7 +1424,7 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		failureCount++
 		return appendSearchBatchFailure(failuresFile, failure)
 	}
-	recordCompleted := func(source, query, rawName string, papers []library.PaperRecord) error {
+	recordCompleted := func(papers []library.PaperRecord) error {
 		for _, paper := range papers {
 			allPapers = append(allPapers, paper)
 			if err := writeJSONLine(resultsFile, paper); err != nil {
@@ -1449,12 +1448,12 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 			return writeSearchBatchState(batch.OutDir, state)
 		},
 		Failed: recordFailure,
-		Completed: func(source, query string, qi int, papers []library.PaperRecord) (string, error) {
-			rawName := fmt.Sprintf("search-%s-%03d-%s.txt", source, qi+1, slugifySearchBatch(query))
-			if err := writeSearchBatchRaw(filepath.Join(rawDir, rawName), papers); err != nil {
+		Completed: func(source, query string, _ int, papers []library.PaperRecord) (string, error) {
+			rawPath := raw.byPair[search.PairKey(source, query)]
+			if err := writeSearchBatchRaw(filepath.Join(batch.OutDir, rawPath), papers); err != nil {
 				return "", err
 			}
-			return filepath.Join("raw", rawName), recordCompleted(source, query, rawName, papers)
+			return rawPath, recordCompleted(papers)
 		},
 	})
 	if runErr != nil {
@@ -1537,7 +1536,9 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		receiptOutputs = append(receiptOutputs, filepath.Join(batch.OutDir, "search-stats.txt"))
 	}
 	for _, pair := range state.Completed {
-		receiptOutputs = append(receiptOutputs, filepath.Join(batch.OutDir, pair.RawFile))
+		if pair.RawFile != "" {
+			receiptOutputs = append(receiptOutputs, filepath.Join(batch.OutDir, pair.RawFile))
+		}
 	}
 	run, err := recordEngineRun(batch.OutDir, "search.batch", map[string]any{"question": strings.Join(queries, "; "), "queries": queries, "sources": batch.Sources, "limit": batch.Limit, "interrupted": interrupted}, receiptOutputs, "")
 	if err != nil {
@@ -2018,10 +2019,9 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 		return writeError(stdout, stderr, opts, 1, "search_resume_results_read_failed", err.Error())
 	}
 	limit := searchResumeLimit(outDir)
-	rawDir := filepath.Join(outDir, "raw")
-	rawNames := make([]string, len(pending))
-	for qi, failure := range pending {
-		rawNames[qi] = searchResumeRawName(rawDir, failure.Source, failure.Query, qi+1)
+	raw, err := planSearchRaw(outDir, state, true, pending)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "search_resume_output_snapshot_failed", err.Error())
 	}
 	relativePaths := []string{"results.jsonl", "failures.jsonl"}
 	if stateExists {
@@ -2032,10 +2032,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if manifestExists {
 		relativePaths = append(relativePaths, "manifest.json")
 	}
-	for _, rawName := range rawNames {
-		relativePaths = append(relativePaths, filepath.Join("raw", rawName))
-	}
-	output, err := beginStagedOutputTransaction(outDir, relativePaths)
+	output, err := beginStagedOutputTransaction(outDir, append(relativePaths, raw.paths...))
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_resume_output_snapshot_failed", err.Error())
 	}
@@ -2064,9 +2061,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 
 	results, newFailures := 0, 0
 	originalState := state
-	names := map[string]string{}
-	for i, f := range pending {
-		names[search.PairKey(f.Source, f.Query)] = rawNames[i]
+	for _, f := range pending {
 		state.RecordFailure(f)
 	}
 	state.Limit = limit
@@ -2101,8 +2096,8 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 		},
 		Failed: func(string, string, error) error { return nil },
 		Completed: func(source, query string, _ int, papers []library.PaperRecord) (string, error) {
-			rawName := names[search.PairKey(source, query)]
-			if err := writeSearchBatchRaw(filepath.Join(workOutDir, "raw", rawName), papers); err != nil {
+			rawPath := raw.byPair[search.PairKey(source, query)]
+			if err := writeSearchBatchRaw(filepath.Join(workOutDir, rawPath), papers); err != nil {
 				return "", err
 			}
 			for _, paper := range papers {
@@ -2111,7 +2106,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 				}
 				results++
 			}
-			return filepath.Join("raw", rawName), nil
+			return rawPath, nil
 		},
 	})
 	if runErr != nil {
@@ -2174,24 +2169,6 @@ func searchResumeLimit(outDir string) int {
 		return manifest.Limit
 	}
 	return 25
-}
-
-// searchResumeRawName finds the raw file an earlier sweep wrote for this
-// (source, query) pair so a retry overwrites its own record instead of
-// colliding with a different query's index numbering.
-func searchResumeRawName(rawDir, source, query string, index int) string {
-	slug := slugifySearchBatch(query)
-	prefix := "search-" + source + "-"
-	suffix := "-" + slug + ".txt"
-	if entries, err := os.ReadDir(rawDir); err == nil {
-		for _, entry := range entries {
-			name := entry.Name()
-			if strings.HasPrefix(name, prefix) && strings.HasSuffix(name, suffix) {
-				return name
-			}
-		}
-	}
-	return fmt.Sprintf("search-%s-%03d-%s.txt", source, index, slug)
 }
 
 var appendSearchRefreshRecord = writeJSONLine
@@ -2270,7 +2247,11 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 		fmt.Fprintf(stdout, "  limit: %d\n", manifest.Limit)
 		return 0
 	}
-	output, err := beginSearchBatchOutputTransaction(topicDir, manifest.Queries, manifest.Sources, false)
+	raw, err := planSearchRaw(topicDir, searchBatchState{Queries: manifest.Queries, Sources: manifest.Sources}, false, nil)
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "search_refresh_output_snapshot_failed", err.Error())
+	}
+	output, err := beginSearchBatchOutputTransaction(topicDir, raw, false)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_refresh_output_snapshot_failed", err.Error())
 	}
@@ -2297,7 +2278,7 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 	defer failuresFile.Close()
 	allPapers := []library.PaperRecord{}
 	failures := []searchBatchFailure{}
-	for qi, query := range manifest.Queries {
+	for _, query := range manifest.Queries {
 		for _, source := range manifest.Sources {
 			connector, ok := searchConnector(source)
 			if !ok {
@@ -2326,8 +2307,8 @@ func executeSearchRefresh(args []string, stdout, stderr io.Writer, opts globalOp
 				}
 				continue
 			}
-			rawName := fmt.Sprintf("search-%s-%03d-%s.txt", source, qi+1, slugifySearchBatch(query))
-			if err := writeSearchBatchRaw(filepath.Join(workOutDir, "raw", rawName), papers); err != nil {
+			rawPath := raw.byPair[search.PairKey(source, query)]
+			if err := writeSearchBatchRaw(filepath.Join(workOutDir, rawPath), papers); err != nil {
 				return writeError(stdout, stderr, opts, 1, "search_refresh_write_failed", err.Error())
 			}
 			for _, paper := range papers {
