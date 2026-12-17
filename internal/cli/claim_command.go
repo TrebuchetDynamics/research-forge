@@ -12,25 +12,30 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 )
 
-const claimUsage = "usage: rforge claim add --file <claim.json> | list | show --id <id> | check --id <id> | evidence --question <text> [--id <claim>] --project <path> [--json]"
+const claimUsage = "usage: rforge claim add --file <claim.json> | approve --id <id> --reviewer <name> | list | show --id <id> | check --id <id> | evidence --question <text> [--id <claim>] --project <path> [--json]"
 
 func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
 		return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 	}
 	subcommand := args[0]
-	file, id, question := "", "", ""
+	file, id, question, reviewer := "", "", "", ""
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
 		case "--json":
 			opts.JSON = true
-		case "--project", "--file", "--id", "--question":
+		case "--project", "--reviewer", "--file", "--id", "--question":
 			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 				return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 			}
 			switch args[i] {
 			case "--project":
 				opts.Project = args[i+1]
+			case "--reviewer":
+				if subcommand != "approve" {
+					return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
+				}
+				reviewer = args[i+1]
 			case "--file":
 				file = args[i+1]
 			case "--question":
@@ -122,8 +127,8 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 			fmt.Fprintf(stdout, "%s\t%s\n", record.ID, record.Text)
 		}
 		return 0
-	case "show", "check":
-		if id == "" || file != "" {
+	case "show", "check", "approve":
+		if id == "" || file != "" || (subcommand == "approve" && reviewer == "") {
 			return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 		}
 		record, err := claims.Show(opts.Project, id)
@@ -132,6 +137,18 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "claim_read_failed", err.Error())
+		}
+		if subcommand == "approve" {
+			_, events, err := reviewInputs(opts.Project)
+			if err == nil {
+				err = record.Approve(reviewer, time.Now().UTC(), events[id])
+			}
+			if err == nil {
+				err = claims.Append(opts.Project, record)
+			}
+			if err != nil {
+				return writeError(stdout, stderr, opts, 1, "claim_approval_failed", err.Error())
+			}
 		}
 		if subcommand == "check" {
 			output, err := claims.CheckProject(claims.ProjectCheckOptions{Project: opts.Project, ID: id, Timestamp: time.Now().UTC()})
@@ -166,4 +183,21 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 	default:
 		return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 	}
+}
+
+// Use exactly the same full-ledger projection for acknowledgement and export.
+func reviewInputs(project string) ([]claims.CoverageRow, map[string][]claims.ReviewEvent, error) {
+	rows, err := claims.ProjectCoverage(project)
+	if err != nil {
+		return nil, nil, err
+	}
+	current, _, err := inboxCoverage(project, rows)
+	if err != nil {
+		return nil, nil, err
+	}
+	events := map[string][]claims.ReviewEvent{}
+	for _, impact := range current.Impacts {
+		events[impact.ClaimID] = append(events[impact.ClaimID], claims.ReviewEvent{EventID: impact.EventID, EvidenceDigest: impact.Current})
+	}
+	return rows, events, nil
 }

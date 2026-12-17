@@ -14,6 +14,7 @@ const SchemaVersion = "0"
 // Claim is an assertion and its cited evidence, not a storage or transport envelope.
 // WorkflowStatus preserves a legacy review state; it does not set any facet.
 type Claim struct {
+	Review         *ReviewBinding      `json:"review,omitempty"`
 	SchemaVersion  string              `json:"schemaVersion"`
 	ID             string              `json:"id"`
 	Text           string              `json:"text"`
