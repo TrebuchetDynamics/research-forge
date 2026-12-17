@@ -179,6 +179,27 @@ func (s Store) List() ([]PaperRecord, error) {
 // Snapshot reads the stored identities without migrating or repairing them.
 func (s Store) Snapshot() ([]PaperRecord, error) { return s.list(false) }
 
+// ReadScreeningPapers reads without creating a library or repairing ambiguous
+// identities before screening can detect them. Legacy rows may lack RecordID.
+func ReadScreeningPapers(path string) ([]PaperRecord, error) {
+	papers, err := (Store{path: path}).Snapshot()
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(papers))
+	for _, paper := range papers {
+		id := strings.TrimSpace(paper.RecordID)
+		if id != "" && seen[id] {
+			return nil, fmt.Errorf("duplicate library record ID %q; resolve library identities before screening", id)
+		}
+		seen[id] = true
+	}
+	return papers, nil
+}
+
 func (s Store) list(migrate bool) ([]PaperRecord, error) {
 	info, err := os.Lstat(s.path)
 	if err != nil {

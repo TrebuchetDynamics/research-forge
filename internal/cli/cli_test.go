@@ -2546,6 +2546,9 @@ func TestExecuteScreenStoppingReportsRecommendation(t *testing.T) {
 	if code := Execute([]string{"project", "create", dir, "--title", "Stopping Review"}, new(bytes.Buffer), new(bytes.Buffer)); code != 0 {
 		t.Fatalf("project create exit code = %d", code)
 	}
+	if err := writeJSONFile(filepath.Join(dir, "data", "library.json"), []library.PaperRecord{{Title: "p1"}}); err != nil {
+		t.Fatal(err)
+	}
 	if code := Execute([]string{"--project", dir, "screen", "configure", "--reason", "off-topic"}, new(bytes.Buffer), new(bytes.Buffer)); code != 0 {
 		t.Fatalf("screen configure exit code = %d", code)
 	}
