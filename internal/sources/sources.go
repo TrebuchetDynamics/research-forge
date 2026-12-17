@@ -215,3 +215,10 @@ var UnsupportedFullTextSources = openaccess.UnsupportedFullTextSources
 
 type ZbMATHConnector = adapters.ZbMATHConnector
 type ZenodoConnector = adapters.ZenodoConnector
+
+type WebQuery = core.WebQuery
+type WebHit = core.WebHit
+type WebResponse = core.WebResponse
+
+var NewWigoloFromEnv = adapters.NewWigoloFromEnv
+var ErrMalformedWebResponse = core.ErrMalformedWebResponse

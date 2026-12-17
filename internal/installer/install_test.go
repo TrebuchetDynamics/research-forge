@@ -43,9 +43,10 @@ case "$host" in
       "plugin add") record research-forge ;;
       "plugin marketplace") if [ "${3:-}" = list ] && has research-forge; then printf 'research-forge\n'; fi ;;
     esac ;;
-  pi)
+  pi|pi-bolt|pibolt)
+    if [ "${FAKE_SHARED_PI:-}" = 1 ]; then state="$FAKE_STATE_DIR/pi.state"; fi
     case "${1:-}" in
-      list) if has research-forge; then printf 'User packages:\n  git:github.com/TrebuchetDynamics/research-forge\n    /tmp/fake-pi-package\n'; else printf 'User packages:\n'; fi ;;
+      list) if has research-forge; then printf 'User packages:\n  git:github.com/TrebuchetDynamics/research-forge\n    %s/package\n' "$state"; else printf 'User packages:\n'; fi ;;
       install|update) record research-forge ;;
     esac ;;
   hermes)
@@ -139,7 +140,7 @@ type sandbox struct {
 	env      []string
 }
 
-var allHosts = []string{"claude", "codex", "pi", "hermes"}
+var allHosts = []string{"claude", "codex", "pi", "hermes", "pi-bolt"}
 
 // newSandbox builds an isolated HOME, a fake host-CLI bin directory and a
 // minimal checkout holding install.sh plus the curated public skills.
@@ -170,6 +171,8 @@ func newSandbox(t *testing.T, hosts ...string) *sandbox {
 	s.addReleaseFixtures()
 	s.env = []string{
 		"HOME=" + s.home,
+		"PI_CODING_AGENT_DIR=" + s.path(".pi", "agent"),
+		"FAKE_SHARED_PI=",
 		"HERMES_PROFILE=",
 		"HERMES_HOME=",
 		"PATH=" + s.bin + ":/usr/bin:/bin:/usr/sbin:/sbin",
@@ -442,15 +445,16 @@ func TestFreshInstallInstallsEveryComponent(t *testing.T) {
 		"codex plugin marketplace add",
 		"codex plugin add research-forge@research-forge",
 		"pi install git:github.com/TrebuchetDynamics/research-forge",
+		"pi-bolt install git:github.com/TrebuchetDynamics/research-forge",
 		"hermes plugins install https://github.com/TrebuchetDynamics/research-forge/tree/main/hermes-plugin --no-deps",
 		"hermes plugins enable research-forge",
 	} {
 		wantContains(t, log, want, "host invocations")
 	}
-	for _, component := range []string{"binary", "skills", "claude", "codex", "pi", "hermes"} {
+	for _, component := range []string{"binary", "skills", "claude", "codex", "pi", "hermes", "pi-bolt"} {
 		wantContains(t, out, component, "summary")
 	}
-	wantContains(t, out, "6 installed", "summary counts")
+	wantContains(t, out, "7 installed", "summary counts")
 }
 
 func TestOnlySelectsExactlyTheNamedComponents(t *testing.T) {
@@ -467,7 +471,7 @@ func TestOnlySelectsExactlyTheNamedComponents(t *testing.T) {
 			t.Errorf("--only binary,skills installed %s: %s", host, state)
 		}
 	}
-	for _, unwanted := range []string{"Claude Code plugin", "Codex plugin", "Pi package", "Hermes native plugin"} {
+	for _, unwanted := range []string{"Claude Code plugin", "Codex plugin", "Pi package", "Pi-Bolt package", "Hermes native plugin"} {
 		wantNotContains(t, out, unwanted, "--only binary,skills summary")
 	}
 	if strings.Contains(log, "plugin add") || strings.Contains(log, "plugins install") {
@@ -634,6 +638,73 @@ func TestLegacySkillCopyIsQuarantinedWhenPluginInstalls(t *testing.T) {
 
 // --- skills source modes -------------------------------------------------------------
 
+func TestPiBoltStandalone(t *testing.T) {
+	for _, host := range []string{"pi-bolt", "pibolt"} {
+		t.Run(host, func(t *testing.T) {
+			s := newSandbox(t, host)
+			out, code, log := s.run("--only", "binary,pibolt")
+			if code != 0 {
+				t.Fatalf("install failed: %s", out)
+			}
+			s.mustExist(".local", "bin", "rforge")
+			wantContains(t, log, host+" install git:github.com/TrebuchetDynamics/research-forge", "native install")
+			wantContains(t, out, "Pi-Bolt", "host label")
+			out, code, log = s.run("update", "--for", "skills")
+			if code != 0 {
+				t.Fatalf("update failed: %s", out)
+			}
+			wantContains(t, log, host+" update git:github.com/TrebuchetDynamics/research-forge", "native update")
+			wantContains(t, out, "already provides", "duplicate skills check")
+		})
+	}
+}
+
+func TestPiBoltSharedPackage(t *testing.T) {
+	s := newSandbox(t, "pi", "pi-bolt")
+	s.setEnv("FAKE_SHARED_PI=1")
+	for _, action := range []string{"install", "update"} {
+		out, code, log := s.run(action, "--only", "pi,pi-bolt")
+		if code != 0 || strings.Count(log, " "+action+" git:") != 1 {
+			t.Fatalf("expected one shared %s: %s\n%s", action, out, log)
+		}
+		wantContains(t, log, "pi-bolt list", "second host sees shared package")
+	}
+}
+
+func TestPiBoltSeparatePackages(t *testing.T) {
+	s := newSandbox(t, "pi", "pi-bolt")
+	for _, action := range []string{"install", "update"} {
+		out, code, log := s.run(action)
+		if code != 0 {
+			t.Fatal(out)
+		}
+		for _, host := range []string{"pi", "pi-bolt"} {
+			wantContains(t, log, host+" "+action+" git:", "distinct user package stores")
+		}
+	}
+}
+
+func TestPiBoltSelection(t *testing.T) {
+	s := newSandbox(t, "pi-bolt")
+	out, code, log := s.run("--for", "mcp", "--dry-run")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	wantContains(t, out, "pi-bolt install git:", "preview")
+	wantNotContains(t, log, "pi-bolt install", "dry run")
+	out, code, log = s.run("--skip", "pibolt")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	wantNotContains(t, log, "pi-bolt install", "skip")
+	s.failOn("pi-bolt", "list")
+	out, code, _ = s.run("--only", "pi-bolt")
+	if code == 0 {
+		t.Fatalf("accepted unverified install: %s", out)
+	}
+	wantContains(t, out, "pi-bolt does not list", "verification failure")
+}
+
 func TestPiPackageSkipsDuplicateGenericSkills(t *testing.T) {
 	s := newSandbox(t, "pi")
 	s.seed("pi", "research-forge")
@@ -675,7 +746,7 @@ func TestHelpAndListDescribeTheInstaller(t *testing.T) {
 	for _, want := range []string{"--menu", "--dry-run", "--only", "--for", "--all", "--verbose", "--quiet", "update", "--from-source", "--version", "--dir"} {
 		wantContains(t, help, want, "--help")
 	}
-	for _, component := range []string{"binary", "skills", "claude", "codex", "pi", "hermes"} {
+	for _, component := range []string{"binary", "skills", "claude", "codex", "pi", "hermes", "pi-bolt"} {
 		wantContains(t, help, component, "--help components")
 	}
 

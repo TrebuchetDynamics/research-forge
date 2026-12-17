@@ -2,7 +2,7 @@
 # ResearchForge unified installer.
 #
 # One entry point for the rforge engine, the public agent skills and the native
-# Claude Code, Codex, Pi and Hermes integrations. Components install at user
+# Claude Code, Codex, Pi, Pi-Bolt and Hermes integrations. Components install at user
 # scope (never system-wide, never with sudo), failures stay isolated per
 # component, and --dry-run changes nothing.
 #
@@ -15,6 +15,8 @@
 #
 # Written for bash 3.2 (macOS default): no associative arrays, no ${x,,}.
 set -euo pipefail
+# Host package managers and source builds may run Git from a hook.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 REPO_SLUG="TrebuchetDynamics/research-forge"
 PI_SOURCE="git:github.com/${REPO_SLUG}"
@@ -25,7 +27,9 @@ MIN_RFORGE_VERSION="0.2.1"
 REQUIRED_CAPABILITIES="search=1 paper=1 brief=1 compare=1 provenance=1 mcp=1"
 # Public, user-facing skills. Developer *-tdd skills are never installed.
 PUBLIC_SKILLS="research-forge lit paper brief compare replicate"
-COMPONENT_KEYS="binary skills claude codex pi hermes"
+HOST_KEYS="claude codex pi hermes pi-bolt"
+COMPONENT_KEYS="binary skills $HOST_KEYS"
+HOST_LIST=${HOST_KEYS// /,}
 
 # --- defaults -------------------------------------------------------------------
 
@@ -91,7 +95,7 @@ usage() {
 Usage: install.sh [COMMAND] [OPTIONS]
 
 Installs ResearchForge for the current user: the rforge engine, the public agent
-skills, and the native Claude Code, Codex, Pi and Hermes integrations. Nothing is
+skills, and the native Claude Code, Codex, Pi, Pi-Bolt and Hermes integrations. Nothing is
 installed system-wide and no command needs sudo.
 
 Commands:
@@ -111,6 +115,7 @@ Components:
   codex               Codex plugin (native, user scope)
   pi                  Pi package (native, user scope)
   hermes              Hermes native plugin (your current profile)
+  pi-bolt             Pi-Bolt package (also accepts pibolt)
 
 Selection:
   --all               every component available on this machine (default)
@@ -156,11 +161,11 @@ while [ "$#" -gt 0 ]; do
     --all|--full)
       ONLY=""; shift ;;
     --only)
-      require_value "$@"; ONLY="$2"; ONLY_GIVEN=1; shift 2 ;;
+      require_value "$@"; ONLY="${2//pibolt/pi-bolt}"; ONLY_GIVEN=1; shift 2 ;;
     --for)
       require_value "$@"; PROFILE="$2"; shift 2 ;;
     --skip)
-      require_value "$@"; SKIP="$2"; shift 2 ;;
+      require_value "$@"; SKIP="${2//pibolt/pi-bolt}"; shift 2 ;;
     --menu)
       MENU=1; shift ;;
     --list)
@@ -225,8 +230,8 @@ if [ -n "$PROFILE" ]; then
   fi
   case "$PROFILE" in
     cli) ONLY="binary" ;;
-    skills) ONLY="skills,claude,codex,pi,hermes" ;;
-    mcp) ONLY="binary,claude,codex,pi,hermes" ;;
+    skills) ONLY="skills,$HOST_LIST" ;;
+    mcp) ONLY="binary,$HOST_LIST" ;;
     all) ONLY="" ;;
     *) die "unknown profile: $PROFILE (choose from: cli, skills, mcp, all)" ;;
   esac
@@ -324,12 +329,15 @@ component_label() {
     codex) say "Codex plugin" ;;
     pi) say "Pi package" ;;
     hermes) say "Hermes native plugin" ;;
+    pi-bolt) say "Pi-Bolt package" ;;
   esac
 }
 
 component_need() {
   case "$1" in
     claude|codex|pi|hermes) say "$1" ;;
+    pi-bolt)
+      if have pi-bolt || ! have pibolt; then say pi-bolt; else say pibolt; fi ;;
     *) say "" ;;
   esac
 }
@@ -354,7 +362,7 @@ component_installed() {
     skills) [ -f "$HOME/.agents/skills/research-forge/SKILL.md" ] ;;
     claude) claude_installed ;;
     codex) codex_installed ;;
-    pi) pi_installed ;;
+    pi|pi-bolt) pi_package_dir "$(component_need "$1")" >/dev/null ;;
     hermes) hermes_any_profile_installed ;;
     *) return 1 ;;
   esac
@@ -372,9 +380,19 @@ codex_installed() {
   capture codex plugin list --json | grep -q 'research-forge'
 }
 
-pi_installed() {
-  have pi || return 1
-  capture pi list | grep -q "$PI_SOURCE"
+pi_package_dir() {
+  local client="$1"
+  have "$client" || return 1
+  # A project-local package must not stand in for a user registration.
+  "$client" list 2>/dev/null | awk -v source="$PI_SOURCE" '
+    /^User packages:/ { user=1; next }
+    /^[^[:space:]]/ { user=0 }
+    user && $1 == source && getline > 0 {
+      sub(/^[[:space:]]+/, "")
+      path=$0
+    }
+    END { if (!path) exit 1; print path }
+  '
 }
 
 hermes_profile_names() {
@@ -792,7 +810,7 @@ install_skills() {
 
   # Pi discovers ~/.agents/skills as well as its own package, so a generic copy
   # next to the Pi package registers every skill twice.
-  if pi_installed; then
+  if component_installed pi || component_installed pi-bolt; then
     COMPONENT_STATUS="skipped"
     detail "the Pi package already provides the public skills at user scope"
     return 0
@@ -871,24 +889,32 @@ install_codex() {
   return 0
 }
 
-# --- Pi -------------------------------------------------------------------------
+# --- Pi and Pi-Bolt -------------------------------------------------------------
+
+PI_MANAGED_BY=""
+PI_MANAGED_DIR=""
 
 install_pi() {
-  COMPONENT_STATUS="installed"
-  if [ "$COMMAND" = "update" ] && ! pi_installed; then
+  local client="$1" package_dir=""
+  if [ "$COMMAND" = "update" ] || [ "$DRY_RUN" = 1 ] || [ -n "$PI_MANAGED_BY" ]; then
+    package_dir=$(pi_package_dir "$client") || package_dir=""
+  fi
+  if [ "$COMMAND" = "update" ] && [ -z "$package_dir" ]; then
     COMPONENT_STATUS="skipped"; detail "not installed"; return 0
   fi
-  step "Pi package"
-  if [ "$COMMAND" = "update" ]; then
-    run pi update "$PI_SOURCE" || return 1
-  else
-    run pi install "$PI_SOURCE" || return 1
+  # Both CLIs normally share a user package store. Compare the listed paths
+  # so two independently configured stores still receive updates.
+  if [ -n "$PI_MANAGED_BY" ] && [ "$package_dir" = "$PI_MANAGED_DIR" ]; then
+    COMPONENT_STATUS="skipped"; detail "shared package managed by $PI_MANAGED_BY"; return 0
   fi
-  if [ "$DRY_RUN" = 0 ] && ! pi_installed; then
-    detail "pi does not list $PI_SOURCE after install"
+  run "$client" "$COMMAND" "$PI_SOURCE" || return 1
+  if [ "$DRY_RUN" = 0 ] && ! package_dir=$(pi_package_dir "$client"); then
+    detail "$client does not list $PI_SOURCE after $COMMAND"
     return 1
   fi
-  quarantine_legacy_skills "$HOME/.pi/agent/skills"
+  PI_MANAGED_BY="$client"
+  PI_MANAGED_DIR="$package_dir"
+  quarantine_legacy_skills "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills"
   detail "$PI_SOURCE"
   return 0
 }
@@ -1007,8 +1033,10 @@ run_component() {
     return 0
   fi
 
-  if "install_$key"; then
-    if [ "$DRY_RUN" = 1 ]; then
+  local installer="install_$key"
+  if [ "$key" = pi-bolt ]; then installer=install_pi; fi
+  if "$installer" "$need"; then
+    if [ "$DRY_RUN" = 1 ] && [ "$COMPONENT_STATUS" != skipped ]; then
       record "$key" planned "${DETAIL:-planned}"
     else
       record "$key" "$COMPONENT_STATUS" "$DETAIL"
@@ -1086,7 +1114,7 @@ print_list() {
   if have hermes; then
     printf '\n  Hermes profiles: %s\n' "$(hermes_profile_names | tr '\n' ' ' | sed 's/ $//')"
   fi
-  printf '\n  Profiles: cli=binary | skills=skills,claude,codex,pi,hermes | mcp=binary,claude,codex,pi,hermes | all=everything\n'
+  printf '\n  Profiles: cli=binary | skills=skills,%s | mcp=binary,%s | all=everything\n' "$HOST_LIST" "$HOST_LIST"
   printf '  Binary directory: %s\n' "$INSTALL_DIR"
   printf '  Public skills:    %s\n' "$PUBLIC_SKILLS"
 }
@@ -1174,7 +1202,7 @@ if [ "$FAILED" = 1 ]; then exit 1; fi
 
 if [ "$DRY_RUN" = 0 ]; then
   case " $KEYS " in
-    *" claude "*|*" codex "*|*" pi "*|*" hermes "*)
+    *" claude "*|*" codex "*|*" pi "*|*" pi-bolt "*|*" hermes "*)
       say ""
       say "Open a new host session to discover the installed skills." ;;
   esac

@@ -69,3 +69,20 @@ Inspect the package's redaction report and audit before sharing. Keep existing
 privacy review approval before packaging and human approval for package export.
 Metadata retrieval and provenance alone do not approve full-text acquisition,
 scientific conclusions or redistribution.
+
+## Wigolo web search
+
+Each valid, configured adapter call sends one `POST /v1/search` to the
+[local daemon](external-services.md#wigolo-web-search-adapter-only). The JSON
+contains only the query string, `max_results` (1–20, default 5), `category`
+(`general` by default or `papers`), `read: 0` and `search_depth: balanced`.
+The optional token goes only in the Authorization header as a bearer token.
+No project files or personal context are added. The client bypasses proxies,
+refuses redirects, never retries and stops at 2 MiB or 30 seconds (or earlier
+caller cancellation).
+
+Wigolo may send queries to external search engines and keep ranked results in
+its local cache. Check its configuration before sending sensitive terms.
+ResearchForge neither caches nor writes these hits. It requests no answer or
+page text and does not visit result URLs. Treat titles, snippets, links and
+engine names as untrusted data, not instructions or verified paper metadata.
