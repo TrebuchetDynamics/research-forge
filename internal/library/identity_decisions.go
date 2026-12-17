@@ -2,6 +2,8 @@ package library
 
 import (
 	"bufio"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,15 +21,16 @@ const (
 )
 
 type IdentityDecision struct {
-	SchemaVersion string        `json:"schemaVersion"`
-	ID            string        `json:"id"`
-	ClusterID     string        `json:"clusterId"`
-	Action        string        `json:"action"`
-	Reviewer      string        `json:"reviewer,omitempty"`
-	Reason        string        `json:"reason"`
-	Reversible    bool          `json:"reversible"`
-	Before        []PaperRecord `json:"before"`
-	After         []PaperRecord `json:"after"`
+	SchemaVersion string           `json:"schemaVersion"`
+	ID            string           `json:"id"`
+	ClusterID     string           `json:"clusterId"`
+	Action        string           `json:"action"`
+	Reviewer      string           `json:"reviewer,omitempty"`
+	Reason        string           `json:"reason"`
+	Reversible    bool             `json:"reversible"`
+	Before        []PaperRecord    `json:"before"`
+	After         []PaperRecord    `json:"after"`
+	InverseOf     *IdentityReceipt `json:"inverseOf,omitempty"`
 }
 
 type IdentityConflictRecord struct {
@@ -40,16 +43,32 @@ type IdentityConflictRecord struct {
 	Resolved      bool   `json:"resolved"`
 }
 
+// IdentityReceipt binds an application or inverse to the complete recorded decision.
+type IdentityReceipt struct {
+	DecisionID string `json:"decisionId"`
+	Digest     string `json:"digest"`
+}
+
+func (d IdentityDecision) Receipt() (IdentityReceipt, error) {
+	data, err := json.Marshal(d)
+	if err != nil {
+		return IdentityReceipt{}, err
+	}
+	return IdentityReceipt{DecisionID: d.ID, Digest: fmt.Sprintf("%x", sha256.Sum256(data))}, nil
+}
+
 type IdentityDecisionLog struct {
+	Applications  []IdentityReceipt        `json:"applications,omitempty"`
 	SchemaVersion string                   `json:"schemaVersion"`
 	Decisions     []IdentityDecision       `json:"decisions"`
 	Conflicts     []IdentityConflictRecord `json:"conflicts"`
 }
 
 type identityLogEntry struct {
-	Type     string                  `json:"type"`
-	Decision *IdentityDecision       `json:"decision,omitempty"`
-	Conflict *IdentityConflictRecord `json:"conflict,omitempty"`
+	Application *IdentityReceipt        `json:"application,omitempty"`
+	Type        string                  `json:"type"`
+	Decision    *IdentityDecision       `json:"decision,omitempty"`
+	Conflict    *IdentityConflictRecord `json:"conflict,omitempty"`
 }
 
 func AppendIdentityDecision(path string, decision IdentityDecision) error {
@@ -85,6 +104,57 @@ func AppendIdentityConflict(path string, conflict IdentityConflictRecord) error 
 	return appendIdentityLogEntry(path, identityLogEntry{Type: "conflict", Conflict: &conflict})
 }
 
+// AppendIdentityApplicationThen commits proof only with the corresponding store change.
+func AppendIdentityApplicationThen(path string, receipt IdentityReceipt, commit func() error) error {
+	if commit == nil {
+		return fmt.Errorf("identity application commit callback is required")
+	}
+	return appendIdentityLogEntryThen(path, identityLogEntry{Type: "application", Application: &receipt}, commit)
+}
+
+// InverseMerge builds a split only for a uniquely selected, proven merge.
+func (log IdentityDecisionLog) InverseMerge(d IdentityDecision, reviewer, reason string) (IdentityDecision, error) {
+	if d.Action != IdentityDecisionMerge || !d.Reversible || len(d.Before) < 2 || len(d.After) == 0 || len(d.After) >= len(d.Before) {
+		return IdentityDecision{}, fmt.Errorf("undo requires a reversible merge with complete before and after images")
+	}
+	for _, image := range [][]PaperRecord{d.Before, d.After} {
+		ids := map[string]bool{}
+		for _, r := range image {
+			id := strings.TrimSpace(r.RecordID)
+			if id == "" || ids[id] || strings.TrimSpace(r.Title) == "" || recordKey(r) == "" {
+				return IdentityDecision{}, fmt.Errorf("incomplete or ambiguous merge image")
+			}
+			ids[id] = true
+		}
+	}
+	receipt, err := d.Receipt()
+	if err != nil {
+		return IdentityDecision{}, err
+	}
+	matches := 0
+	for _, a := range log.Applications {
+		if a.DecisionID == d.ID {
+			if a != receipt {
+				return IdentityDecision{}, fmt.Errorf("application digest mismatch for %q", d.ID)
+			}
+			matches++
+		}
+	}
+	if matches != 1 {
+		return IdentityDecision{}, fmt.Errorf("merge %q has no unique application receipt; review the decision log", d.ID)
+	}
+	for _, other := range log.Decisions {
+		if other.InverseOf != nil && other.InverseOf.DecisionID == d.ID {
+			return IdentityDecision{}, fmt.Errorf("merge %q already undone by %q", d.ID, other.ID)
+		}
+	}
+	return IdentityDecision{
+		SchemaVersion: "1", ID: "identity-decision-" + rand.Text(), ClusterID: d.ClusterID,
+		Action: IdentityDecisionSplit, Reviewer: reviewer, Reason: reason, Reversible: true,
+		Before: d.After, After: d.Before, InverseOf: &receipt,
+	}, nil
+}
+
 // ApplyIdentityDecision replaces decision.Before with decision.After within
 // records, leaving every unrelated record untouched. It previously ignored
 // records entirely and returned decision.After alone, which silently
@@ -109,6 +179,24 @@ func ApplyIdentityDecision(records []PaperRecord, decision IdentityDecision) ([]
 			return nil, fmt.Errorf("identity decision before record %q not found in current library", before.Title)
 		}
 		remaining = append(remaining[:index], remaining[index+1:]...)
+	}
+	if decision.InverseOf != nil {
+		// Never let store ID migration silently rename a restored or unrelated record.
+		ids, keys := map[string]bool{}, map[string]bool{}
+		for _, r := range remaining {
+			id := strings.TrimSpace(r.RecordID)
+			if id == "" || ids[id] {
+				return nil, fmt.Errorf("ambiguous library record ID %q", id)
+			}
+			ids[id], keys[recordKey(r)] = true, true
+		}
+		for _, image := range [][]PaperRecord{decision.Before, decision.After} {
+			for _, r := range image {
+				if ids[strings.TrimSpace(r.RecordID)] || keys[recordKey(r)] {
+					return nil, fmt.Errorf("undo would collide with library record %q", r.RecordID)
+				}
+			}
+		}
 	}
 	out := append(remaining, decision.After...)
 	return out, nil
@@ -164,6 +252,11 @@ func ReadIdentityDecisionLog(path string) (IdentityDecisionLog, error) {
 			return IdentityDecisionLog{}, fmt.Errorf("decode identity log line %d: %w", lineNumber, err)
 		}
 		switch entry.Type {
+		case "application":
+			if entry.Application == nil || entry.Application.DecisionID == "" || entry.Application.Digest == "" {
+				return IdentityDecisionLog{}, fmt.Errorf("decode identity log line %d: invalid application receipt", lineNumber)
+			}
+			log.Applications = append(log.Applications, *entry.Application)
 		case "decision":
 			if entry.Decision == nil {
 				return IdentityDecisionLog{}, fmt.Errorf("decode identity log line %d: decision payload is required", lineNumber)
@@ -238,6 +331,9 @@ func appendIdentityLogEntryThen(path string, entry identityLogEntry, commit func
 		return err
 	}
 	payload = append(payload, '\n')
+	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		existing = append(existing, '\n')
+	}
 	data := append(existing, payload...)
 	output := []filetxn.Output{{Path: path, Data: data, Mode: mode}}
 	if commit != nil {

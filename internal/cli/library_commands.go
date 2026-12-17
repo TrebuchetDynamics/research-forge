@@ -7,13 +7,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/documents"
+	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
+	"github.com/TrebuchetDynamics/research-forge/internal/security"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
@@ -304,6 +307,17 @@ func executeLibrary(args []string, stdout, stderr io.Writer, opts globalOptions)
 	if args[0] == "patents" {
 		return executePatentList(args[1:], stdout, stderr, opts)
 	}
+	if args[0] == "identity-decision" && (len(args) == 1 || args[1] != "record") {
+		// In particular, a rejected undo must not initialize a missing library.
+		return executeIdentityDecision(args[1:], stdout, stderr, opts, library.ExistingStore(filepath.Join(opts.Project, "data", "library.json")))
+	}
+	if args[0] == "identity-decision" || args[0] == "identity-conflicts" {
+		lease, err := lockIdentity(opts.Project)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
+		}
+		defer lease.Close()
+	}
 	store, err := library.OpenStore(filepath.Join(opts.Project, "data", "library.json"))
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "library_open_failed", fmt.Sprintf("open library: %v", err))
@@ -506,6 +520,13 @@ type crossrefRefreshResult struct {
 	exitCode  int
 }
 
+func lockIdentity(project string) (io.Closer, error) {
+	if err := security.ValidatePathWithinRoot(project, "jobs/run.lock"); err != nil {
+		return nil, err
+	}
+	return jobs.NewStore(project).Acquire()
+}
+
 func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globalOptions, store library.Store) int {
 	if len(args) == 1 && args[0] == "log" {
 		log, err := library.ReadIdentityDecisionLog(identityDecisionLogPath(opts.Project))
@@ -518,10 +539,16 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 		fmt.Fprintf(stdout, "%d identity decisions, %d conflicts\n", len(log.Decisions), len(log.Conflicts))
 		return 0
 	}
-	if len(args) > 0 && args[0] == "apply" {
-		values, err := parseKeyValueFlags(args[1:], map[string]bool{"--id": true})
-		if err != nil || values["--id"] == "" {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-decision apply --id <decision-id>")
+	if len(args) > 0 && (args[0] == "apply" || args[0] == "undo") {
+		undo := args[0] == "undo"
+		usage := "usage: rforge --project <path> library identity-decision " + args[0] + " --id <decision-id>"
+		if undo {
+			usage += " --reviewer <name> --reason <text>"
+		}
+		values, err := parseKeyValueFlags(args[1:], map[string]bool{"--id": true, "--reviewer": undo, "--reason": undo})
+		reviewer, reason := strings.TrimSpace(values["--reviewer"]), strings.TrimSpace(values["--reason"])
+		if err != nil || strings.TrimSpace(values["--id"]) == "" || (undo && (reviewer == "" || reason == "")) {
+			return writeError(stdout, stderr, opts, 2, "usage", usage)
 		}
 		log, err := library.ReadIdentityDecisionLog(identityDecisionLogPath(opts.Project))
 		if err != nil {
@@ -534,25 +561,58 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 		if matches == 0 {
 			return writeError(stdout, stderr, opts, 1, "identity_decision_not_found", values["--id"])
 		}
-		papers, err := store.List()
+		if undo {
+			decision, err = log.InverseMerge(decision, reviewer, reason)
+			if err != nil {
+				return writeError(stdout, stderr, opts, 1, "identity_decision_undo_failed", err.Error())
+			}
+		} else {
+			for _, a := range log.Applications {
+				if a.DecisionID == decision.ID {
+					return writeError(stdout, stderr, opts, 1, "identity_decision_apply_failed", "decision already applied; record a new decision")
+				}
+			}
+			if decision.InverseOf != nil {
+				return writeError(stdout, stderr, opts, 1, "identity_decision_apply_failed", "inverse split already applied")
+			}
+		}
+		// Validate the request before creating a project lease in a legacy project.
+		// Recheck history under the lease before comparing the current members.
+		lease, err := lockIdentity(opts.Project)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "library_lock_failed", err.Error())
+		}
+		defer lease.Close()
+		current, err := library.ReadIdentityDecisionLog(identityDecisionLogPath(opts.Project))
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "identity_decision_log_failed", err.Error())
+		}
+		if !reflect.DeepEqual(log, current) {
+			return writeError(stdout, stderr, opts, 1, "identity_decision_log_failed", "identity history changed; review the log and retry")
+		}
+		papers, err := store.Snapshot()
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "library_list_failed", fmt.Sprintf("list library: %v", err))
 		}
 		applied, err := library.ApplyIdentityDecision(papers, decision)
 		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "identity_decision_apply_failed", err.Error())
+			return writeError(stdout, stderr, opts, 1, "identity_decision_"+args[0]+"_failed", err.Error())
 		}
-		if err := store.ReplaceAll(applied); err != nil {
-			return writeError(stdout, stderr, opts, 1, "identity_decision_store_failed", err.Error())
+		if code, err := commitIdentityDecision(opts.Project, store, decision, applied); err != nil {
+			return writeError(stdout, stderr, opts, 1, code, err.Error())
 		}
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"decision": decision, "papers": applied})
 		}
-		fmt.Fprintf(stdout, "applied identity %s decision %s\n", decision.Action, decision.ID)
+		if undo {
+			fmt.Fprintf(stdout, "undid identity merge %s with split %s\n", decision.InverseOf.DecisionID, decision.ID)
+		} else {
+			fmt.Fprintf(stdout, "applied identity %s decision %s\n", decision.Action, decision.ID)
+		}
 		return 0
 	}
 	if len(args) == 0 || args[0] != "record" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-decision record --action merge|split --cluster <id> --reason <text> --before-indexes <csv> --after-indexes <csv>; identity-decision apply --id <decision-id>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-decision record --action merge|split --cluster <id> --reason <text> --before-indexes <csv> --after-indexes <csv>; identity-decision apply --id <decision-id>; identity-decision undo --id <decision-id> --reviewer <name> --reason <text>")
 	}
 	values, err := parseKeyValueFlags(args[1:], map[string]bool{"--action": true, "--cluster": true, "--reason": true, "--reviewer": true, "--before-indexes": true, "--after-indexes": true})
 	if err != nil {
@@ -587,6 +647,39 @@ func executeIdentityDecision(args []string, stdout, stderr io.Writer, opts globa
 	}
 	fmt.Fprintf(stdout, "recorded reversible identity %s decision for %s\n", decision.Action, decision.ClusterID)
 	return 0
+}
+
+func commitIdentityDecision(project string, store library.Store, d library.IdentityDecision, papers []library.PaperRecord) (string, error) {
+	receipt, err := d.Receipt()
+	if err != nil {
+		return "identity_decision_apply_failed", err
+	}
+	event := provenance.Event{
+		SchemaVersion: "1", ID: "evt_" + d.ID + "_applied", Timestamp: time.Now().UTC().Format(time.RFC3339),
+		Actor: "rforge", Action: "identity." + d.Action + ".applied", Target: project,
+		Inputs:   map[string]any{"clusterId": d.ClusterID},
+		Outputs:  map[string]any{"decisionId": receipt.DecisionID, "digest": receipt.Digest},
+		Warnings: []string{},
+	}
+	if d.InverseOf != nil {
+		event.Actor, event.ActorKind = d.Reviewer, "human"
+		event.Inputs["inverseOf"], event.Inputs["reason"] = d.InverseOf, d.Reason
+	}
+	code := "identity_decision_log_failed"
+	commit := func() error {
+		code = "identity_decision_store_failed"
+		return store.ReplaceAllThen(papers, func() error {
+			code = "identity_decision_provenance_failed"
+			return provenance.AppendAtomic(project, event)
+		})
+	}
+	path := identityDecisionLogPath(project)
+	if d.InverseOf != nil {
+		err = library.AppendIdentityDecisionThen(path, d, commit)
+	} else {
+		err = library.AppendIdentityApplicationThen(path, receipt, commit)
+	}
+	return code, err
 }
 
 func findIdentityDecision(decisions []library.IdentityDecision, id string) (library.IdentityDecision, int) {
