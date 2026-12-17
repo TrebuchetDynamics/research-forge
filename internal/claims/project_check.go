@@ -58,18 +58,15 @@ func CheckProject(opts ProjectCheckOptions) (ProjectCheckResult, error) {
 	if err != nil {
 		return ProjectCheckResult{}, err
 	}
-	records, err := projectLibraryRecords(opts.Project)
+	input, err := projectCheckInput(opts.Project, true)
 	if err != nil {
-		return ProjectCheckResult{}, fmt.Errorf("%w: %w", ErrLibraryRead, err)
+		return ProjectCheckResult{}, err
 	}
-	docs, err := projectParsedDocuments(opts.Project)
-	if err != nil {
-		return ProjectCheckResult{}, fmt.Errorf("%w: %w", ErrParsedRead, err)
-	}
+	input.Timestamp = opts.Timestamp
 	if opts.SemanticSupport != nil {
 		record.Facets.SemanticSupport = opts.SemanticSupport
 	}
-	result, err := Check(record, CheckInput{LibraryRecords: records, ParsedDocuments: docs, Timestamp: opts.Timestamp})
+	result, err := Check(record, input)
 	if err != nil {
 		return ProjectCheckResult{}, err
 	}
@@ -77,6 +74,16 @@ func CheckProject(opts ProjectCheckOptions) (ProjectCheckResult, error) {
 		return ProjectCheckResult{}, err
 	}
 	return ProjectCheckResult{Claim: ViewClaim(result.Claim), Evidence: result.Evidence}, nil
+}
+
+// checkReferences is the read-only part of a project check. Both snapshot
+// creation and coverage resolve the same evidence, in ledger order.
+func checkReferences(record Claim, input CheckInput) []resolvedCheck {
+	checks := make([]resolvedCheck, len(record.Evidence))
+	for i, ref := range record.Evidence {
+		checks[i] = checkReference(ref, input)
+	}
+	return checks
 }
 
 func projectParsedDocuments(project string) ([]parsing.ParsedDocument, error) {
@@ -110,7 +117,19 @@ func projectParsedDocuments(project string) ([]parsing.ParsedDocument, error) {
 	return docs, nil
 }
 
-func projectLibraryRecords(project string) ([]library.PaperRecord, error) {
+func projectCheckInput(project string, migrate bool) (CheckInput, error) {
+	records, err := projectLibraryRecords(project, migrate)
+	if err != nil {
+		return CheckInput{}, fmt.Errorf("%w: %w", ErrLibraryRead, err)
+	}
+	docs, err := projectParsedDocuments(project)
+	if err != nil {
+		return CheckInput{}, fmt.Errorf("%w: %w", ErrParsedRead, err)
+	}
+	return CheckInput{LibraryRecords: records, ParsedDocuments: docs}, nil
+}
+
+func projectLibraryRecords(project string, migrate bool) ([]library.PaperRecord, error) {
 	path := filepath.Join(project, "data", "library.json")
 	if _, err := os.Lstat(path); err != nil {
 		if os.IsNotExist(err) {
@@ -118,9 +137,9 @@ func projectLibraryRecords(project string) ([]library.PaperRecord, error) {
 		}
 		return nil, err
 	}
-	store, err := library.OpenStore(path)
-	if err != nil {
-		return nil, err
+	store := library.ExistingStore(path)
+	if !migrate {
+		return store.Snapshot()
 	}
 	return store.List()
 }

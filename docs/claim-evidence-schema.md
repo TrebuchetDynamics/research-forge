@@ -213,6 +213,45 @@ stored passage (plain passage ID or `paperId:passageId`), and
 `citationMatches`. Existing passage links and review status remain navigation and
 workflow data, not proof of quote matching or semantic support.
 
+## Ask a question of local papers
+
+```bash
+rforge --project ./study --json claim evidence --question 'Does shade reduce evaporation?' --id c1
+```
+
+Use `claim list` to find the current ID. Omit `--id` to match claims by
+shared question words (case-insensitive, excluding common English function
+words). The question also searches parsed passages with literal terms joined
+by OR in an in-memory SQLite index. No network requests, persisted index,
+ledger append, library migration or reviewer decisions are involved.
+
+`data.supports`, `contradicts` and `context` contain only ledger-labelled
+excerpts that passed all three mechanical checks and have verifiable document
+hashes and offsets. Linked references need not rank in the search results.
+Other hits are `unlabelled`; English negation cues such as “not”, “never”
+and “without” put a hit in `possibleConflicts` with a `reason` for review,
+not a semantic verdict. Each group shows up to four excerpts, preferring
+one per paper before repeats. Search considers up to 20 hits per document.
+
+Resolve `paperId` and `passageId` in `parsed/*.json`. `documentHash` is the
+parser text stream's `ContentHash`, not a PDF checksum; `contentHash` hashes
+the complete passage. Slice the stream at `offsets.start:offsets.end` in UTF-8
+bytes to recover `exactText`, including original whitespace even for a
+normalized match. These local excerpts do not grant permission to publish.
+
+`coverage` lists all selected references, including gaps, in current ledger
+and reference order. `claims.ProjectCoverage(project)` returns the same rows
+for **all** current claims, without question or excerpt limits. `claimDigest`
+is SHA-256 (`sha256:` plus lowercase hex) of Go's compact JSON encoding of
+`{text, evidence}` in that order. `exactMatch` means a literal passage match;
+inspect `sourceIdentity`, `contentIntegrity`, `passageMatch.state` and
+`gapReason` separately. Optional `semanticSupport` and `humanApproval` are
+stored claim-wide states only. An uncovered claim has `no_evidence`.
+Resolve `ambiguous_identifier` in the library, restore the matching parsed
+version for `missing_document` or `hash_mismatch`, and check the passage ID
+and quote for `missing_passage` or `quote_not_found`. Rerun after repair.
+A top-level `gapReason` of `no_passage` means no excerpt was available.
+
 ## Research-quality benchmark contract
 
 Citation artifacts use `[]claims.Claim` directly (including `EvidenceReference`,
