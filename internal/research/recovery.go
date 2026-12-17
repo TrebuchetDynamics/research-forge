@@ -1,6 +1,7 @@
 package research
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,13 +82,48 @@ func (s Service) JobStatus(dir string, job jobs.Job) JobStatusResult {
 	if sensitive(job.Error) {
 		job.Error = "Job failed; inspect the stop reason and recovery action."
 	}
-	var result struct {
-		Error *struct{ Code, Message string }
-	}
-	if json.Unmarshal(job.Result, &result) == nil && result.Error != nil && sensitive(result.Error.Message) {
-		job.Result, _ = json.Marshal(map[string]any{"ok": false, "error": map[string]string{"code": result.Error.Code, "message": "Search failed; inspect the recovery action."}})
-	}
+	job.Input = safeStatusJSON(job.Input)
+	job.Result = safeStatusJSON(job.Result)
 	return JobStatusResult{job, summary}
+}
+
+// Saved inputs and result coverage both echo user queries. Scrub the
+// display copy only, preserving the envelope and exact numeric values.
+func safeStatusJSON(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return raw
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var value any
+	if d.Decode(&value) != nil {
+		return nil
+	}
+	data, _ := json.Marshal(safeValue(value))
+	return data
+}
+
+func safeValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return safeText(x)
+	case []any:
+		for i, item := range x {
+			x[i] = safeValue(item)
+		}
+	case map[string]any:
+		for key, item := range x {
+			x[key] = safeValue(item)
+		}
+	}
+	return v
+}
+
+func safeText(text string) string {
+	if sensitive(text) {
+		return "[redacted]"
+	}
+	return text
 }
 
 func sensitive(text string) bool {
@@ -124,18 +160,14 @@ func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchMan
 		r.NextAction = "Inspect the newer job with rforge jobs list --dir <dir>."
 		return r, nil
 	}
-	// Failure-only retries can advance the checkpoint without changing its job ID.
-	if requested != nil && len(requested.Result) > 0 {
-		var saved struct {
-			Data struct {
-				JobID string `json:"job_id"`
-				Used  *int   `json:"requests_used"`
-			}
-		}
-		if json.Unmarshal(requested.Result, &saved) != nil || saved.Data.JobID != "" && saved.Data.JobID != requested.ID || saved.Data.Used != nil && *saved.Data.Used != state.RequestsUsed {
+	missingJob := job == nil && state.JobID != ""
+	if job != nil && job.ID == state.JobID && !matchesJob(*job, state) {
+		if requested != nil {
 			r.NextAction = "Inspect this job's saved result; the directory checkpoint has changed."
 			return r, nil
 		}
+		// The directory brief describes the retry, not the original execution.
+		job = nil
 	}
 	if requested != nil && (requested.Kind != search.BatchJobKind || !exists || state.JobID != requested.ID) {
 		if busy || requested.Status == jobs.Queued {
@@ -195,8 +227,32 @@ func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchMan
 		}
 		delete(failed, key)
 	}
-	s.suggestAction(&r, dir, job, state, skipped, exact)
+	if missingJob && r.Coverage != "complete" {
+		r.NextAction = "Restore the matching job record before resuming this checkpoint."
+	} else {
+		s.suggestAction(&r, dir, job, state, skipped, exact)
+	}
 	return r, nil
+}
+
+func matchesJob(job jobs.Job, state search.BatchState) bool {
+	if state.RetriedOutsideJob {
+		return false
+	}
+	// Older retries have no marker. Reject contradictory progress or usage.
+	if job.Status != jobs.Running && job.Progress.Total > 0 && job.Progress != search.BatchJobProgress(&state) {
+		return false
+	}
+	if len(job.Result) == 0 {
+		return true
+	}
+	var saved struct {
+		Data struct {
+			JobID string `json:"job_id"`
+			Used  *int   `json:"requests_used"`
+		}
+	}
+	return json.Unmarshal(job.Result, &saved) == nil && (saved.Data.JobID == "" || saved.Data.JobID == job.ID) && (saved.Data.Used == nil || *saved.Data.Used == state.RequestsUsed)
 }
 
 // Only count distinct pairs in the active worklist. A later success wins over
@@ -228,7 +284,7 @@ func (r *RunSummary) countPairs(state search.BatchState) (map[string]bool, bool)
 			if state.HasCompleted(src, q) {
 				completed++
 			} else if failed[key] && len(r.RetryCandidates) < 5 {
-				r.RetryCandidates = append(r.RetryCandidates, fmt.Sprintf("query %d / %s", i+1, src))
+				r.RetryCandidates = append(r.RetryCandidates, fmt.Sprintf("query %d / %s", i+1, safeText(src)))
 			}
 		}
 	}
@@ -262,6 +318,14 @@ func (r *RunSummary) loadEvidence(dir string, state search.BatchState, manifest 
 	if err != nil {
 		return errors.New("Cannot read the committed results.jsonl prefix; restore it with its matching batch-state.json.")
 	}
+	// A checkpoint cannot commit fewer records than its completed pairs.
+	remaining := len(papers)
+	for _, pair := range state.Completed {
+		if pair.Records < 0 || pair.Records > remaining {
+			return errors.New("Inconsistent batch-state.json record counts; restore the matching results.jsonl and checkpoint.")
+		}
+		remaining -= pair.Records
+	}
 	r.Artifacts = []string{search.BatchStateFile}
 	_, statErr := os.Stat(filepath.Join(dir, "results.jsonl"))
 	if statErr == nil {
@@ -293,6 +357,8 @@ func (r *RunSummary) loadEvidence(dir string, state search.BatchState, manifest 
 
 func (s Service) suggestAction(r *RunSummary, dir string, job *jobs.Job, state search.BatchState, skipped, exact bool) {
 	switch {
+	case r.StopReason == sources.StopBudgetExhausted && (state.Budget.MaxSources > 0 && len(state.Sources) > state.Budget.MaxSources || state.Budget.MaxQueryVariants > 0 && len(state.Queries) > state.Budget.MaxQueryVariants):
+		r.NextAction = "Review the source and query limits; seek approval for a larger depth or narrow the worklist before using batch --resume. Retain cumulative request usage."
 	case r.StopReason == sources.StopBudgetExhausted || state.Budget.MaxAPICalls > 0 && state.RequestsUsed >= state.Budget.MaxAPICalls && r.Coverage != "complete":
 		r.NextAction = "Seek approval for a higher total cap before repeating the original search batch with --resume; retain requests used."
 	case r.StopReason == sources.StopCoverageSaturated:

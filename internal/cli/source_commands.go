@@ -1395,6 +1395,7 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		failures = append(failures, state.Failures...)
 	}
 	state.JobID = job.Job().ID
+	state.RetriedOutsideJob = false
 	state.Budget = budget
 	resultCount := len(allPapers)
 	state.ResultCount = &resultCount
@@ -2129,6 +2130,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	}
 
 	results, newFailures := 0, 0
+	state.RetriedOutsideJob = state.JobID != ""
 	originalState := state
 	for i, f := range pending {
 		if f.Source == "wigolo" && f.Query != "" {

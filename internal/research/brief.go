@@ -72,6 +72,12 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 	if manifestErr != nil && summary.Completed == nil {
 		return BriefResult{}, manifestErr
 	}
+	for i, q := range manifest.Queries {
+		manifest.Queries[i] = safeText(q)
+	}
+	for i, src := range manifest.Sources {
+		manifest.Sources[i] = safeText(src)
+	}
 	papers := manifest.papers
 	if summary.Failed != nil {
 		manifest.Failures = *summary.Failed
@@ -138,17 +144,17 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 			if p.OpenAccess {
 				oa = "🔓"
 			}
-			title := p.Title
-			if p.Identifiers.DOI != "" {
+			title := safeText(p.Title)
+			if p.Identifiers.DOI != "" && !sensitive(p.Identifiers.DOI) {
 				title = fmt.Sprintf("[%s](https://doi.org/%s)", title, p.Identifiers.DOI)
-			} else if p.Identifiers.ArXivID != "" {
+			} else if p.Identifiers.ArXivID != "" && !sensitive(p.Identifiers.ArXivID) {
 				title = fmt.Sprintf("[%s](https://arxiv.org/abs/%s)", title, p.Identifiers.ArXivID)
 			}
 			yearStr := ""
 			if p.Year > 0 {
 				yearStr = fmt.Sprintf("%d", p.Year)
 			}
-			fmt.Fprintf(&sb, "| %d | %s | %s | %s | %s |\n", i+1, title, yearStr, p.Venue, oa)
+			fmt.Fprintf(&sb, "| %d | %s | %s | %s | %s |\n", i+1, title, yearStr, safeText(p.Venue), oa)
 		}
 	}
 	sb.WriteString("\n")

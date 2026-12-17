@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -160,6 +161,16 @@ func TestResearchRecoverySummary(t *testing.T) {
 				if !strings.Contains(s["next_action"].(string), "jobs resume") {
 					t.Fatal(s)
 				}
+				// A failure-only retry can change an interrupted checkpoint without
+				// updating the original job or leaving a job result to compare.
+				server := newJobsTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Write([]byte(`{"message":{"items":[]}}`))
+				}))
+				t.Setenv("RFORGE_CROSSREF_URL", server.URL)
+				cli(0, "search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir)
+				check(summary(status), map[string]any{"coverage": "unknown", "records": nil})
+				check(summary(brief), map[string]any{"coverage": "complete", "stop_reason": "completed"})
+
 				// Completed jobs must be rejected by the same validator as the hint.
 				run("completed", nil)
 				if got := cli(2, "--json", "jobs", "resume", job.ID, "--dir", dir); !strings.Contains(got, "job_not_resumable") {
@@ -177,7 +188,26 @@ func TestResearchRecoverySummary(t *testing.T) {
 				if !strings.Contains(s["next_action"].(string), "approval") || strings.Contains(s["next_action"].(string), "jobs resume") {
 					t.Fatal(s)
 				}
+				state.Budget.MaxAPICalls = 6
+				state.Budget.MaxSources = 1
+				save()
+				if !strings.Contains(summary(brief)["next_action"].(string), "depth") {
+					t.Fatal("raising request cap cannot fix a depth limit")
+				}
 			case "compatibility":
+				const private = "https://invalid.test/?token=synthetic-token"
+				state.Queries = []string{private}
+				secretJob := create()
+				state.JobID = secretJob.ID
+				save()
+				cli(0, brief...)
+				summary(brief)
+				summary([]string{"jobs", "status", secretJob.ID, "--dir", dir})
+				state.Queries = []string{"tides"}
+				state.JobID = job.ID
+				if err := os.Remove(filepath.Join(dir, search.BatchStateFile)); err != nil {
+					t.Fatal(err)
+				}
 				check(summary(brief), map[string]any{"coverage": "unknown", "attempted_pairs": nil, "requests_used": nil})
 				write("manifest.json", `{"stop_reason":"budget_exhausted","requests_used":6}`)
 				check(summary(brief), map[string]any{"coverage": "unknown", "attempted_pairs": nil, "records": nil, "requests_used": 6., "stop_reason": "budget_exhausted"})
@@ -210,6 +240,13 @@ func TestResearchRecoverySummary(t *testing.T) {
 					t.Fatal("retry included stale pair")
 				}
 				write("brief.md", "keep")
+				// Syntactically valid but inconsistent committed counts must not
+				// overwrite the last good report with an empty success.
+				n = 0
+				save()
+				if got := cli(1, "brief", dir, "--out", filepath.Join(dir, "brief.md")); !strings.Contains(got, search.BatchStateFile) {
+					t.Fatal(got)
+				}
 				n = 2
 				save()
 				if got := cli(1, "brief", dir, "--out", filepath.Join(dir, "brief.md")); !strings.Contains(got, "results.jsonl") {

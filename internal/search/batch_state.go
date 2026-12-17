@@ -43,6 +43,9 @@ type BatchState struct {
 	Completed     []BatchPair    `json:"completed,omitempty"`
 	Failures      []BatchFailure `json:"failures,omitempty"`
 	Interrupted   bool           `json:"interrupted,omitempty"`
+	// Failure-only retries retain JobID for resume inheritance, but their
+	// checkpoint no longer describes the job that originally owned it.
+	RetriedOutsideJob bool `json:"retried_outside_job,omitempty"`
 	// ResultCount bounds the committed prefix of results.jsonl. A nil value
 	// identifies legacy checkpoints, whose entire result file is retained.
 	ResultCount *int `json:"result_count,omitempty"`
