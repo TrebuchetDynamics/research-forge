@@ -149,24 +149,33 @@ func LoadCheckpointResults(path string, count *int) ([]library.PaperRecord, erro
 	if err != nil {
 		return nil, err
 	}
+	papers, _, err := checkpointPrefix(path, data, count)
+	return papers, err
+}
+
+// checkpointPrefix returns the exact bytes covered by the checkpoint for hashing.
+func checkpointPrefix(path string, data []byte, count *int) ([]library.PaperRecord, []byte, error) {
 	papers := []library.PaperRecord{}
-	for i, line := range bytes.Split(data, []byte("\n")) {
+	remaining := data
+	for i := 0; len(remaining) > 0; i++ {
 		if count != nil && len(papers) >= *count {
 			break
 		}
+		line, rest, _ := bytes.Cut(remaining, []byte("\n"))
+		remaining = rest
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
 		var paper library.PaperRecord
 		if err := json.Unmarshal(line, &paper); err != nil {
-			return nil, fmt.Errorf("parse %s line %d: %w", path, i+1, err)
+			return nil, nil, fmt.Errorf("parse %s line %d: %w", path, i+1, err)
 		}
 		papers = append(papers, paper)
 	}
 	if count != nil && len(papers) != *count {
-		return nil, fmt.Errorf("%s has %d records; checkpoint requires %d", path, len(papers), *count)
+		return nil, nil, fmt.Errorf("%s has %d records; checkpoint requires %d", path, len(papers), *count)
 	}
-	return papers, nil
+	return papers, data[:len(data)-len(remaining)], nil
 }
 func PendingPairs(state *BatchState, queries, sources []string, configurationErrors map[string]string) int {
 	pending := 0
