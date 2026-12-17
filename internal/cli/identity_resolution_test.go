@@ -157,3 +157,17 @@ func TestReviewIdentityCandidates(t *testing.T) {
 
 	})
 }
+
+func TestReviewIdentityShortCheckpoint(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{"results.jsonl": "{}\n", "batch-state.json": `{"result_count":2}`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, stderr bytes.Buffer
+	code := Execute([]string{"library", "identity-resolve", "--batch", dir}, &out, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "checkpoint requires 2") || !strings.Contains(stderr.String(), "restore") {
+		t.Fatalf("exit %d: %s %s", code, out.String(), stderr.String())
+	}
+}

@@ -122,3 +122,24 @@ func TestReviewGroupsSharedDOIAndBridgeOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewGroupsDistinctArXivVersions(t *testing.T) {
+	v1 := PaperRecord{Identifiers: Identifiers{ArXivID: "arXiv:2501.12345v1"}}
+	v2 := PaperRecord{Identifiers: Identifiers{ArXivID: "2501.12345v2"}}
+	base := PaperRecord{Identifiers: Identifiers{ArXivID: "2501.12345"}}
+	g := ReviewGroups([]PaperRecord{v1, base, v2})
+	if len(g) != 3 || len(g[0].Candidates) != 1 || g[0].Candidates[0].MatchKind != "related" || g[0].Candidates[0].RelatedID != g[2].ID {
+		t.Fatalf("version bridge: %+v", g)
+	}
+}
+
+func TestReviewGroupsPublishedWithArXivAlias(t *testing.T) {
+	pre := PaperRecord{Title: "Wind at sea", Year: 2025, Authors: []Author{{Family: "Lee"}}, Identifiers: Identifiers{ArXivID: "2501.12345"}}
+	pub := pre
+	pub.Identifiers.DOI = "10.1000/wind"
+	pub.SourceRefs = []SourceRef{{Source: "crossref", Metadata: map[string]string{"type": "journal-article"}}}
+	g := ReviewGroups([]PaperRecord{pre, pub})
+	if len(g) != 2 || len(g[0].Candidates) != 1 || g[0].Candidates[0].MatchKind != "related" {
+		t.Fatalf("published version with arXiv alias: %+v", g)
+	}
+}

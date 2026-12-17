@@ -366,6 +366,34 @@ func reviewLinks(records []PaperRecord, byKey map[string][]int) map[reviewPair]R
 		}
 		blocks[key] = append(blocks[key], i)
 	}
+	// The legacy exact key strips arXiv suffixes. Two explicit revisions
+	// are related, not equivalent, even through an unversioned bridge.
+	for key, members := range byKey {
+		base, ok := strings.CutPrefix(key, "arxiv:")
+		if !ok || len(members) < 2 {
+			continue
+		}
+		versions := map[string][]int{}
+		for _, i := range members {
+			id := normalizeIdentifiers(records[i].Identifiers).ArXivID
+			if id == base {
+				continue
+			}
+			for other, prior := range versions {
+				if other == id {
+					continue
+				}
+				for _, j := range prior {
+					c := reviewScores(records[i], records[j])
+					c.MatchKind = "related"
+					c.priority = 1
+					c.Reason = "distinct arXiv revisions: " + min(id, other) + " and " + max(id, other)
+					links[reviewPair{j, i}] = c
+				}
+			}
+			versions[id] = append(versions[id], i)
+		}
+	}
 	// Crossref relations are stronger evidence than inferred similarity and
 	// don't require matching titles, years or author lists.
 	for i, p := range records {
@@ -404,20 +432,21 @@ func reviewDOI(p PaperRecord) string {
 }
 
 func isPreprint(p PaperRecord) bool {
-	if p.Identifiers.ArXivID != "" {
-		return true
-	}
+	// Published records can carry an arXiv alias as well as a DOI.
+	preprint := strings.TrimSpace(p.Identifiers.ArXivID) != ""
 	for _, r := range p.SourceRefs {
 		switch strings.ToLower(r.Source) {
 		case "arxiv", "biorxiv", "medrxiv":
-			return true
+			preprint = true
 		}
 		switch r.Metadata["type"] {
 		case "posted-content", "preprint":
-			return true
+			preprint = true
+		case "journal-article", "proceedings-article":
+			return false
 		}
 	}
-	return false
+	return preprint
 }
 
 func reviewScores(a, b PaperRecord) ReviewCandidate {

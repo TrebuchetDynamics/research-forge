@@ -320,7 +320,7 @@ func executeIdentityReview(args []string, stdout, stderr io.Writer, opts globalO
 			papers, err = search.LoadCheckpointResults(path, state.ResultCount)
 		}
 		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "results_read_failed", err.Error())
+			return writeError(stdout, stderr, opts, 1, "results_read_failed", err.Error()+"; restore the matching results.jsonl and batch checkpoint before retrying")
 		}
 	} else {
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> library identity-resolve [--review] | rforge library identity-resolve --batch <dir>")
