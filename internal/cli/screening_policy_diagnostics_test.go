@@ -168,6 +168,7 @@ func TestIterativeScreenReplay(t *testing.T) {
 		}
 		run(t, strings.Replace(corpus, `,"decision":"include"`, "", 1), "expected include or exclude")
 		run(t, strings.Replace(corpus, `"id":"b"`, `"id":"a"`, 1), "duplicate")
+		run(t, `[{"id":"s","decision":"include","decision":"exclude"}]`, "duplicate")
 		r, tr := run(t, strings.ReplaceAll(corpus, "include", "exclude"), "")
 		for policy, steps := range tr {
 			for _, s := range steps {

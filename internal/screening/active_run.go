@@ -1,6 +1,7 @@
 package screening
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -122,6 +123,33 @@ func hashJSON(value any) string {
 type LabelledRecord struct {
 	ScreeningRecord
 	Decision Decision `json:"decision"`
+}
+
+// UnmarshalJSON checks field names before normal decoding: encoding/json
+// otherwise silently replaces an earlier decision with the last one.
+func (r *LabelledRecord) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return fmt.Errorf("expected a record object with id and decision")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name := strings.ToLower(key.(string))
+		if seen[name] {
+			return fmt.Errorf("duplicate field %q: supply one value per record", name)
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+	}
+	type record LabelledRecord
+	return json.Unmarshal(data, (*record)(r))
 }
 
 type ReplayDecision struct {
