@@ -12,19 +12,19 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 )
 
-const claimUsage = "usage: rforge claim add --file <claim.json> | list | show --id <id> | check --id <id> --project <path> [--json]"
+const claimUsage = "usage: rforge claim add --file <claim.json> | list | show --id <id> | check --id <id> | evidence --question <text> [--id <claim>] --project <path> [--json]"
 
 func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
 		return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 	}
 	subcommand := args[0]
-	file, id := "", ""
+	file, id, question := "", "", ""
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
 		case "--json":
 			opts.JSON = true
-		case "--project", "--file", "--id":
+		case "--project", "--file", "--id", "--question":
 			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 				return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 			}
@@ -33,6 +33,11 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 				opts.Project = args[i+1]
 			case "--file":
 				file = args[i+1]
+			case "--question":
+				if subcommand != "evidence" {
+					return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
+				}
+				question = args[i+1]
 			case "--id":
 				id = args[i+1]
 			}
@@ -45,6 +50,26 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for claim commands")
 	}
 	switch subcommand {
+	case "evidence":
+		if question == "" || file != "" {
+			return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
+		}
+		answer, err := claims.AnswerEvidence(opts.Project, question, id)
+		if errors.Is(err, claims.ErrNotFound) {
+			return writeError(stdout, stderr, opts, 1, "claim_not_found", err.Error())
+		}
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "claim_evidence_failed", err.Error())
+		}
+		if opts.JSON {
+			return writeJSON(stdout, 0, answer)
+		}
+		encoder := json.NewEncoder(stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(answer); err != nil {
+			return writeError(stdout, stderr, opts, 1, "claim_evidence_failed", err.Error())
+		}
+		return 0
 	case "add":
 		if file == "" || id != "" {
 			return writeError(stdout, stderr, opts, 2, "usage", claimUsage)

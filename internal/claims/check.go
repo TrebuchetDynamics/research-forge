@@ -43,9 +43,8 @@ func Check(record Claim, input CheckInput) (CheckResult, error) {
 	if len(record.Evidence) == 0 {
 		identity, integrity, match = StateInconclusive, StateInconclusive, StateInconclusive
 	}
-	for _, ref := range record.Evidence {
-		checked := checkReference(ref, input)
-		result.Evidence = append(result.Evidence, checked)
+	for _, checked := range checkReferences(record, input) {
+		result.Evidence = append(result.Evidence, checked.EvidenceCheck)
 		identity = combineState(identity, checked.SourceIdentity)
 		integrity = combineState(integrity, checked.ContentIntegrity)
 		match = combineState(match, checked.PassageMatch.State)
@@ -69,14 +68,24 @@ func combineState(a, b State) State {
 	return StatePassed
 }
 
-func checkReference(ref EvidenceReference, input CheckInput) EvidenceCheck {
-	out := EvidenceCheck{SourceIdentity: StateFailed, ContentIntegrity: StateInconclusive, PassageMatch: PassageMatch{State: StateInconclusive}}
+// resolvedCheck keeps the unique local location for read-only extraction.
+type resolvedCheck struct {
+	EvidenceCheck
+	doc     *parsing.ParsedDocument
+	passage *parsing.Passage
+	gap     string
+}
+
+func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
+	out := resolvedCheck{gap: "missing_identifier"}
+	out.EvidenceCheck = EvidenceCheck{SourceIdentity: StateFailed, ContentIntegrity: StateInconclusive, PassageMatch: PassageMatch{State: StateInconclusive}}
 	var source *library.PaperRecord
 	for i := range input.LibraryRecords {
 		candidate := &input.LibraryRecords[i]
 		if identifierMatches(*candidate, ref.Identifier) {
 			if source != nil {
 				out.SourceIdentity = StateInconclusive
+				out.gap = "ambiguous_identifier"
 				return out
 			}
 			source = candidate
@@ -123,10 +132,22 @@ func checkReference(ref EvidenceReference, input CheckInput) EvidenceCheck {
 		}
 	}
 	var found *parsing.Passage
+	var matchingDocs int
 	var parserName, parserVersion string
-	for _, doc := range input.ParsedDocuments {
+	out.gap = "missing_document"
+	for i := range input.ParsedDocuments {
+		doc := &input.ParsedDocuments[i]
 		if !paperMatches(*source, doc.PaperID) {
 			continue
+		}
+		matchingDocs++
+		if found == nil {
+			out.gap = "missing_passage"
+			// Retain a unique document even when its cited passage is absent.
+			out.doc = nil
+			if matchingDocs == 1 {
+				out.doc = doc
+			}
 		}
 		compareTitle(doc.Title)
 		for _, section := range doc.Sections {
@@ -139,8 +160,11 @@ func checkReference(ref EvidenceReference, input CheckInput) EvidenceCheck {
 					continue
 				}
 				if found != nil {
+					out.gap = "ambiguous_passage"
+					out.doc = nil
 					return out
 				} // Ambiguous parser output cannot be selected arbitrarily.
+				out.doc = doc
 				found = passage
 				parserName, parserVersion = doc.ParserName, doc.ParserVersion
 			}
@@ -149,6 +173,18 @@ func checkReference(ref EvidenceReference, input CheckInput) EvidenceCheck {
 	if found == nil {
 		return out
 	}
+	// The reference may resolve uniquely by local ID while the parser
+	// used an alias shared by multiple records. Do not attribute that text.
+	for i := range input.LibraryRecords {
+		other := &input.LibraryRecords[i]
+		if other != source && (paperMatches(*other, out.doc.PaperID) || paperMatches(*other, found.PaperID)) {
+			out.SourceIdentity = combineState(out.SourceIdentity, StateInconclusive)
+			out.gap = "ambiguous_identifier"
+			return out
+		}
+	}
+	out.gap = ""
+	out.passage = found
 	actual := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(found.Text)))
 	if ref.ContentHash != "" || found.ContentHash != "" {
 		switch {
