@@ -175,11 +175,17 @@ Through the host's native MCP tool interface, call `research_status` with
 `{"dir":"<absolute FIXTURE path>"}` (replace the placeholder, do not pass a
 literal `$FIXTURE`). Save tool arguments and raw structured result. Compare the
 `{"ok":true,"data":...}` payload to `$RUN/cli-brief.json`, not the agent's prose.
-Record discovered tool names: `search`, `job_status`, `source_get`,
+Record discovered tool names: `web_search`, `search`, `job_status`, `source_get`,
 `research_status`, `compare`, `evidence_retrieve`, `claim_check`. Approval,
 claim acceptance and package export must not appear as tools. Other installed
 servers' tools are outside this allowlist. Repeat this probe after upgrade and
 recovery; artifact paths/status/evidence must not be rewritten by the adapter.
+
+Listing must not contact Wigolo. With `RFORGE_WIGOLO_URL` unset, check that
+`web_search` returns `wigolo_unavailable` and repeat the `research_status`
+probe. For an authorized [configured run](../agent-install.md#optional-web-discovery),
+obtain consent for outbound queries first. Verify general discovery returns
+links and untrusted snippets without creating papers or a durable `search` job.
 
 ## 2. Claude Code
 

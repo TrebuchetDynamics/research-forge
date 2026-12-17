@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -22,13 +23,13 @@ before(async () => {
 });
 after(async () => { if (scratch) await rm(scratch, { recursive: true, force: true }); });
 
-function connect(t, path) {
+function connect(t, path, wigoloURL = '') {
   const servers = [];
   register({ registerCommand() {}, registerMcpServer: (name, config) => servers.push({ name, ...config }) });
   assert.equal(servers.length, 1);
   assert.equal(servers[0].name, 'rforge');
   const { command, args } = servers[0];
-  const child = spawn(command, args, { env: { ...process.env, PATH: path }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(command, args, { env: { ...process.env, PATH: path, RFORGE_WIGOLO_URL: wigoloURL, RFORGE_WIGOLO_TOKEN: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   let diagnostics = '';
   child.stderr.on('data', chunk => { diagnostics += chunk; });
@@ -75,9 +76,15 @@ test('Pi native MCP exposes the current read/run tools and preserves engine JSON
   client.notify('notifications/initialized');
   const listed = await client.request('tools/list');
   assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), [
-    'claim_check', 'compare', 'evidence_retrieve', 'job_status', 'research_status', 'search', 'source_get',
+    'claim_check', 'compare', 'evidence_retrieve', 'job_status', 'research_status', 'search', 'source_get', 'web_search',
   ]);
   assert.deepEqual(listed.result.tools.find(tool => tool.name === 'research_status').inputSchema.required, ['dir']);
+  const web = listed.result.tools.find(tool => tool.name === 'web_search');
+  assert.deepEqual(web.inputSchema.required, ['query']);
+  assert.deepEqual(Object.keys(web.inputSchema.properties).sort(), ['limit', 'query']);
+  const unavailable = await client.request('tools/call', { name: 'web_search', arguments: { query: 'atlas' } });
+  assert.equal(unavailable.result.isError, true);
+  assert.equal(unavailable.result.structuredContent.error.code, 'wigolo_unavailable');
   const dir = join(scratch, 'literal $(no-shell) research');
   await mkdir(dir);
   await writeFile(join(dir, 'manifest.json'), JSON.stringify({ queries: ['fixture'], sources: ['openalex'], results: 1, deduped: 1 }));
@@ -86,6 +93,26 @@ test('Pi native MCP exposes the current read/run tools and preserves engine JSON
   const cli = await exec(join(bin, 'rforge'), ['--json', 'brief', dir]);
   assert.equal(result.result.isError ?? false, false);
   assert.deepEqual(result.result.structuredContent, JSON.parse(cli.stdout));
+});
+
+test('Pi discovers web_search without contacting configured Wigolo', { timeout: 15000 }, async t => {
+  let calls = 0;
+  const fixture = createServer((req, res) => {
+    calls++;
+    res.end(JSON.stringify({ status: 'ok', results: [{ title: 'Atlas', url: 'https://atlas.test/' }] }));
+  });
+  fixture.listen(0, '127.0.0.1');
+  await once(fixture, 'listening');
+  t.after(() => fixture.close());
+  const client = connect(t, bin + delimiter + process.env.PATH, `http://127.0.0.1:${fixture.address().port}`);
+  await client.request('initialize', initialize);
+  client.notify('notifications/initialized');
+  const listed = await client.request('tools/list');
+  assert.ok(listed.result.tools.some(tool => tool.name === 'web_search'));
+  assert.equal(calls, 0);
+  const { result } = await client.request('tools/call', { name: 'web_search', arguments: { query: 'atlas' } });
+  assert.equal(calls, 1);
+  assert.equal(result.structuredContent.data.results[0].url, 'https://atlas.test/');
 });
 
 test('missing and incompatible engines fail closed with structured install.sh recovery', { timeout: 120000 }, async t => {
