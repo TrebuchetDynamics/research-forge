@@ -69,5 +69,9 @@ func strictExport(project, path string, data []byte, panel report.ClaimTraceabil
 	if err != nil {
 		return "", err
 	}
-	return report.StrictCoverage(data, manifest, panel, records, rows, events)
+	items, err := loadOptionalEvidenceItems(project)
+	if err != nil {
+		return "", err
+	}
+	return report.StrictCoverage(data, manifest, panel, records, rows, events, items)
 }

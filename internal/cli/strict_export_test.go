@@ -103,6 +103,9 @@ func TestStrictEvidenceExport(t *testing.T) {
 				if err := readJSONFile(path("panel"), &panel); err != nil {
 					t.Fatal(err)
 				}
+				put("data/evidence.items.json", "[]")
+				export(1, "ice: stale accepted evidence")
+				writeJSONForCLITest(t, path("data/evidence.items.json"), panel.Rows[0].Trace.AcceptedEvidence)
 				original := panel.Rows[0].Trace.Passages[0]
 				panel.Rows[0].Trace.Passages[0].ParserVersion = "stale"
 				writeJSONForCLITest(t, path("panel"), panel)

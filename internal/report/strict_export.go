@@ -54,7 +54,7 @@ func BindClaims(data []byte, spans []ClaimSpan, records []claims.Claim) (ClaimMa
 }
 
 // StrictCoverage reports workflow readiness, never a combined verification facet.
-func StrictCoverage(data []byte, m ClaimManifest, panel ClaimTraceabilityPanel, records []claims.Claim, rows []claims.CoverageRow, events map[string][]claims.ReviewEvent) (string, error) {
+func StrictCoverage(data []byte, m ClaimManifest, panel ClaimTraceabilityPanel, records []claims.Claim, rows []claims.CoverageRow, events map[string][]claims.ReviewEvent, items []evidence.EvidenceItem) (string, error) {
 	total := len(m.Claims)
 	if total == 0 {
 		return "", fmt.Errorf("0/0: empty claim manifest")
@@ -113,7 +113,7 @@ func StrictCoverage(data []byte, m ClaimManifest, panel ClaimTraceabilityPanel, 
 		}
 		if len(members[id]) != 1 {
 			block("missing or duplicate panel row")
-		} else if reason := strictTrace(members[id][0], c, refs); reason != "" {
+		} else if reason := strictTrace(members[id][0], c, refs, items); reason != "" {
 			block(reason)
 		}
 		if len(blockers) == before {
@@ -135,7 +135,7 @@ func StrictCoverage(data []byte, m ClaimManifest, panel ClaimTraceabilityPanel, 
 	return count, nil
 }
 
-func strictTrace(row ClaimTracePanelRow, c claims.Claim, refs []claims.CoverageRow) string {
+func strictTrace(row ClaimTracePanelRow, c claims.Claim, refs []claims.CoverageRow, items []evidence.EvidenceItem) string {
 	t := row.Trace
 	if err := GuardFinalReportExport(ClaimTraceabilityPanel{Rows: []ClaimTracePanelRow{row}}); err != nil {
 		return err.Error()
@@ -147,10 +147,8 @@ func strictTrace(row ClaimTracePanelRow, c claims.Claim, refs []claims.CoverageR
 	if t.ClaimID != c.ID || t.ClaimText != c.Text || t.PaperID != row.PaperID || t.ClaimDigest != c.Digest() || len(t.CitationMatches) != len(refs) {
 		return "incompatible or stale trace; rebuild trace and panel"
 	}
-	for _, item := range t.AcceptedEvidence {
-		if item.Status != evidence.StatusAccepted || item.PaperID != t.PaperID {
-			return "invalid accepted evidence"
-		}
+	if !reflect.DeepEqual(t.AcceptedEvidence, acceptedForPaper(items, t.PaperID)) {
+		return "stale accepted evidence; rebuild trace and panel"
 	}
 	for _, effect := range t.EffectSizeRows {
 		if effect.PaperID != t.PaperID {

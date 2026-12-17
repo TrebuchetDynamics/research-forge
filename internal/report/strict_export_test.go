@@ -21,7 +21,7 @@ func TestClaimManifestByteRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Claims[0].Start++
-	if _, err := StrictCoverage(data, m, ClaimTraceabilityPanel{}, records, nil, nil); err == nil || !strings.Contains(err.Error(), "snow: report span") {
+	if _, err := StrictCoverage(data, m, ClaimTraceabilityPanel{}, records, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "snow: report span") {
 		t.Fatalf("tampered byte range: %v", err)
 	}
 }

@@ -293,7 +293,8 @@ inspect `inbox` and reassess each affected claim separately. Approval does not
 change semantic support or excuse missing, failed or inconclusive evidence.
 
 Strict export requires exactly one panel row per declared ID and no extras.
-Regenerate traces lacking `claimDigest` and rebuild the panel. Each citation
+The panel’s accepted evidence must still match the project’s accepted items
+for each cited paper. Regenerate traces lacking `claimDigest` and rebuild the panel. Each citation
 must resolve against current library and parsed data, including hashes, quote
 and offsets. The single-paper trace cannot represent mixed papers, context
 or contradictions for one claim. Keep all references; such claims block
