@@ -71,9 +71,11 @@ func combineState(a, b State) State {
 // resolvedCheck keeps the unique local location for read-only extraction.
 type resolvedCheck struct {
 	EvidenceCheck
-	doc     *parsing.ParsedDocument
-	passage *parsing.Passage
-	gap     string
+	source     *library.PaperRecord
+	actualHash string
+	doc        *parsing.ParsedDocument
+	passage    *parsing.Passage
+	gap        string
 }
 
 func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
@@ -94,6 +96,7 @@ func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
 	if source == nil {
 		return out
 	}
+	out.source = source
 	out.SourceIdentity = StateInconclusive
 	compared := false
 	observe := func(state State) {
@@ -186,6 +189,7 @@ func checkReference(ref EvidenceReference, input CheckInput) resolvedCheck {
 	out.gap = ""
 	out.passage = found
 	actual := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(found.Text)))
+	out.actualHash = actual
 	if ref.ContentHash != "" || found.ContentHash != "" {
 		switch {
 		case ref.ContentHash != "" && ref.ContentHash != actual, found.ContentHash != "" && found.ContentHash != actual:

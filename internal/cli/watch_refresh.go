@@ -65,7 +65,7 @@ func watchHistoryPath(project string, saved watch.WatchedSearch) string {
 	return filepath.Join(project, "data", "watch-"+saved.Key()+".json")
 }
 
-func runWatch(saved watch.WatchedSearch, connector sourceConnector, stdout, stderr io.Writer, opts globalOptions) int {
+func runWatch(saved watch.WatchedSearch, connector sourceConnector, inputs [][]string, stdout, stderr io.Writer, opts globalOptions) int {
 	inbox, err := readInbox(opts.Project)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "inbox_read_failed", err.Error())
@@ -97,6 +97,14 @@ func runWatch(saved watch.WatchedSearch, connector sourceConnector, stdout, stde
 		papers = append(papers, watch.Snapshot(record, response.RawRef))
 	}
 	run := watch.Compare(saved, papers, inbox, last)
+	run.Wigolo = response.Wigolo
+	if err := refreshNotices(opts.Project, &run, inputs); err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_notices_failed", err.Error())
+	}
+	report, err := watchReport(opts.Project, []watch.History{append(history, run)})
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "watch_impact_failed", err.Error())
+	}
 	code, err := commitWatch(opts.Project, saved, run, history, inbox.List())
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, code, err.Error())
@@ -104,9 +112,10 @@ func runWatch(saved watch.WatchedSearch, connector sourceConnector, stdout, stde
 	if opts.JSON {
 		// The history retains all observations; report only new project inbox items.
 		run.Records = slices.DeleteFunc(run.Records, func(obs watch.Observation) bool { return !obs.InboxAdded })
-		return writeJSON(stdout, 0, map[string]any{"run": run})
+		return writeJSON(stdout, 0, map[string]any{"run": run, "changes": report.Changes, "impacts": report.Impacts})
 	}
 	fmt.Fprintf(stdout, "%s: %d new inbox items, %d first observations\n", saved.Name, run.NewCount, run.FirstSeenCount)
+	printWatchReport(stdout, report, []watchDiagnostic{{saved.Name, run.Wigolo, run.NoticeCoverage, run.NoticeReview}})
 	return 0
 }
 

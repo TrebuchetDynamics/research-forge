@@ -6,20 +6,24 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/parsing"
 )
 
 // CoverageRow describes one current ledger reference, or a claim without references.
 // The last two states are stored claim-wide assessments, not retrieval judgments.
 type CoverageRow struct {
-	ClaimID      string           `json:"claimId"`
-	ClaimDigest  string           `json:"claimDigest"`
-	Identifier   Identifier       `json:"identifier"`
-	Relation     EvidenceRelation `json:"relation"`
-	PaperID      string           `json:"paperId"`
-	DocumentHash string           `json:"documentHash"`
-	PassageID    string           `json:"passageId"`
-	ExactMatch   bool             `json:"exactMatch"`
+	SourceIDs    *library.Identifiers `json:"sourceIds,omitempty"`
+	CitedHash    string               `json:"citedHash,omitempty"`
+	ActualHash   string               `json:"actualHash,omitempty"`
+	ClaimID      string               `json:"claimId"`
+	ClaimDigest  string               `json:"claimDigest"`
+	Identifier   Identifier           `json:"identifier"`
+	Relation     EvidenceRelation     `json:"relation"`
+	PaperID      string               `json:"paperId"`
+	DocumentHash string               `json:"documentHash"`
+	PassageID    string               `json:"passageId"`
+	ExactMatch   bool                 `json:"exactMatch"`
 	EvidenceCheck
 	SemanticSupport State  `json:"semanticSupport,omitempty"`
 	HumanApproval   State  `json:"humanApproval,omitempty"`
@@ -101,6 +105,16 @@ func coverage(records []Claim, input CheckInput, gaps map[*parsing.Passage]strin
 			ref := record.Evidence[i]
 			row := base
 			row.Identifier, row.Relation, row.PassageID = ref.Identifier, ref.Relation, ref.PassageID
+			if checked.source != nil {
+				row.SourceIDs = &checked.source.Identifiers
+			}
+			row.CitedHash, row.ActualHash = ref.ContentHash, checked.actualHash
+			// Older references may bind only a quotation. Its digest is
+			// evidence of a change only when the quote no longer matches,
+			// not merely because the passage contains additional text.
+			if row.CitedHash == "" && checked.PassageMatch.State == StateFailed && checked.PassageMatch.Method == "" {
+				row.CitedHash = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(ref.ExactText)))
+			}
 			row.EvidenceCheck = checked.EvidenceCheck
 			row.GapReason = checked.gap
 			if checked.doc != nil {
