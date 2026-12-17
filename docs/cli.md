@@ -134,7 +134,8 @@ Core commands:
 - `rforge lit --research-dir <dir> [--out <dir>]` synthesizes a source-grounded literature review across all topic subdirectories — writes LIT.md (summary, consensus themes ranked by paper count, cross-topic papers, open questions/gaps, source coverage) plus LIT.provenance.json; no LLM dependency
 - `rforge note add|list|clear --project <path> [--paper <id>]` manages per-paper annotations in `data/paper-notes.json`, analogous to a persistent paper-notes layer for later recall
 - `rforge history search <term> --research-dir <dir> [--limit N] [--out <file>]` searches across all research topic directories for matching papers by title, abstract, DOI, or arXiv ID — Feynman session-search analog; finds papers across topics with per-dir origin
-- `rforge replicate <doi|arxiv-id> [--out <plan.md>]` resolves a paper and generates a replication plan: OA status, detected GitHub code repos, method summary from abstract, and a replication checklist with status for each step
+- `rforge replicate <doi|arxiv-id> [--out <plan.md>] [--record-out <record.json>]` resolves paper access, repositories and method summary separately from the replication checklist
+- `rforge replicate --input <v1.json> [--out <plan.md>] [--record-out <record.json>]` checks [per-result evidence offline](#replication-readiness-v1)
 - `rforge draft <doi|arxiv-id> [--out <draft.md>]` generates a structured research-note draft from a resolved paper: identifiers, OA status, method signals extracted from abstract, and placeholder tables for claims, evidence, and limitations — ready for human review and completion
 - `rforge draft --search-dir <dir> [--out <draft.md>]` generates the same draft template from a completed search-batch directory, populating topic summary, top-papers table, and gaps from the manifest
 
@@ -144,6 +145,87 @@ Workflow configuration and provenance:
 - Successful `paper`, `rank`, `brief`, `compare`, `lit`, `note`, `history search`, `replicate`, and `draft` runs with the global prefix `rforge --project <path> ...` append a `cli.command` event to `provenance/events.jsonl`; append failures return nonzero instead of reporting success ([dispatch](../internal/cli/workflow_command.go)).
 - `lit` and `replicate` outputs include generation timestamps; remote metadata may also change between runs, so their outputs are not promised to be byte-reproducible.
 - Validate rank sidecars with `rforge provenance validate <file>.provenance.json` ([rank output](../internal/cli/rank_command.go), [validator](../internal/cli/provenance_command.go)).
+
+### Replication readiness v1
+
+A DOI or arXiv ID gives a metadata plan with result ID `unspecified`. Open access
+applies to the paper only. A detected repository is `located` (uninspected);
+it does not establish the revision, dependencies, correctness or dataset access.
+For separate reported results, supply a local record instead. This route makes
+no resolver or network calls:
+
+```bash
+printf 'test dev' > paper.txt
+rforge replicate --input results.json --out plan.md --record-out checks.json
+rforge --json replicate --input results.json
+```
+
+Example `results.json` beside that eight-byte `paper.txt` (no final newline):
+
+```json
+{
+  "version": 1,
+  "paper_id": "paper-7",
+  "oa": true,
+  "results": [
+    {
+      "id": "table1",
+      "requirements": [
+        {
+          "field": "split",
+          "reported_value": "test",
+          "unit": "",
+          "status": "inspected",
+          "source": "paper",
+          "paper_locator": {
+            "path": "paper.txt",
+            "start": 0,
+            "end": 4,
+            "excerpt_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+          },
+          "evidence_hash": "2977e1c1fe73105a013c3dd5e8617f2226fa86e8bf20355311120cbc81e6d24e"
+        }
+      ]
+    },
+    {
+      "id": "table2",
+      "requirements": [
+        {"field":"split", "reported_value":"dev", "status":"reported", "source":"appendix"}
+      ]
+    }
+  ]
+}
+```
+
+- Supply integer `version: 1`, a public `paper_id`, optional boolean `oa`
+  (omitted means unknown), and at least one result with a unique stable string `id`.
+- Each requirement names a `field`: `repository`, `revision`, `dependencies`,
+  `dataset`, `split`, `method`, `parameters`, `seeds`, `compute`, `metrics`,
+  `baselines` or `result_artifacts`. Use a string, number or boolean
+  `reported_value` (nullable for missing), optional string `unit`, and a public
+  `source` label. Repeat a field for multiple items. Label inferences with
+  `inferred: <origin>`; omitted fields become `missing` with source
+  `inferred: replication v1 checklist`. Use short identifiers and values, not
+  documents, excerpts, private paths or secrets.
+- Set `status` to `reported` (a claim), `located` (a pointer), `inspected`
+  (local paper evidence checked), `missing` (unresolved) or `conflicting`
+  (disagreeing sources; record each alternative). Only `inspected` requires
+  evidence. If supplied, both hashes and the locator are required together.
+  `path` is a slash-separated local text reference relative to the input
+  directory, without symlinks or `..`. Use half-open byte offsets `[start,end)`.
+  Both hashes are lowercase hex SHA-256: `excerpt_hash` covers those bytes;
+  `evidence_hash` covers the entire file, without normalization. A missing file,
+  short text or mismatch changes that check to `missing`. Restore the source or
+  inspect the new version and update the offsets and hashes before retrying.
+- Normal stdout equals the Markdown saved by `--out`. `--json` puts v1 fields
+  in `data` alongside `paper`, `oa`, `code`, `planLen` and `out` (basename only).
+  Only `--record-out` saves standalone v1 JSON. References stay relative to the
+  original input directory; keep that layout when rechecking. Use distinct
+  output paths separate from inputs and evidence. Invalid records fail before
+  publication; both requested files are replaced together or rolled back.
+
+Inspection checks byte identity, not interpretation. No environment is provisioned,
+repository cloned, dataset fetched or experiment run. A plan is not replication.
 
 ## Saved searches and the project inbox
 

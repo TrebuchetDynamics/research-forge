@@ -4169,8 +4169,8 @@ func helpSections() []helpSection {
 					Description: "Search across past research sessions for matching papers by title, abstract, or ID.",
 				},
 				{
-					Usage:       "rforge replicate <doi|arxiv-id> [--out <plan.md>]",
-					Description: "Generate a replication plan from a resolved paper: OA status, code repos, method summary, checklist.",
+					Usage:       replicateUsage,
+					Description: "Separate paper access from per-result requirements; --input verifies evidence offline.",
 				},
 				{
 					Usage:       "rforge note add|list|clear --project <path> [--paper <id>]",
