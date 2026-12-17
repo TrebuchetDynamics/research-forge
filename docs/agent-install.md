@@ -1,9 +1,9 @@
 # Agent installation
 
-ResearchForge provides passive plugins for Claude Code, Codex, Pi and Hermes over
+ResearchForge provides passive plugins for Claude Code, Codex, Pi, Pi-Bolt and Hermes over
 the same standalone `rforge` engine. Install one integration per host. The
 `research-forge` methodology skill remains model-invocable when research is relevant;
-developer `*-tdd` skills are never exposed. Claude Code, Codex and Pi also expose
+developer `*-tdd` skills are never exposed. Claude Code, Codex, Pi and Pi-Bolt also expose
 five explicit-only workflows: `lit`, `paper`, `brief`, `compare` and `replicate`.
 Hermes currently exposes only the methodology skill.
 
@@ -138,6 +138,11 @@ For local installs, update the checkout and restart the client. If your Codex
 build does not support plugins, use the generic skill fallback below.
 
 ## Pi
+
+For Pi-Bolt, run `./install.sh --only binary,pi-bolt` and use `pi-bolt` in
+place of `pi` in the commands below. Both hosts normally share the package
+registered in `~/.pi/agent/settings.json`. Open a new session in either host
+and run `/skill:research-forge` to use the skill.
 
 Requires Pi package support, its built-in MCP client and `registerMcpServer()`
 (verified with Pi 1.3.0), plus Node 22 or later. Older Pi builds without that API

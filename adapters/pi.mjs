@@ -12,7 +12,8 @@ const workflows = {
 // Pi's native MCP client owns typed tools; registration itself starts no work.
 export default function researchForge(pi) {
   pi.registerMcpServer('rforge', {
-    command: process.execPath,
+    // Standalone Pi-Bolt's execPath is the agent binary, not a JS interpreter.
+    command: /[\\/]node(?:\.exe)?$/i.test(process.execPath) ? process.execPath : 'node',
     args: [fileURLToPath(new URL('./mcp.mjs', import.meta.url))],
   });
   for (const [name, description] of Object.entries(workflows)) {
