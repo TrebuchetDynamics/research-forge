@@ -74,6 +74,15 @@ func Note(projectPath, message, actorName string) error {
 
 // Append records one Provenance event in the project JSONL ledger.
 func Append(projectPath string, event Event) error {
+	return appendEvent(projectPath, event, filetxn.Append)
+}
+
+// AppendAtomic publishes the entire event as the last step of a rollback-capable transaction.
+func AppendAtomic(projectPath string, event Event) error {
+	return appendEvent(projectPath, event, filetxn.AppendAtomic)
+}
+
+func appendEvent(projectPath string, event Event, write func(string, []byte, os.FileMode) error) error {
 	if event.ActorKind == "" {
 		event.ActorKind = automation.ActorAgent
 		if event.Actor == "rforge" {
@@ -103,7 +112,7 @@ func Append(projectPath string, event Event) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return filetxn.Append(path, eventBytes, 0o644)
+	return write(path, eventBytes, 0o644)
 }
 
 func validateEvent(event Event) error {

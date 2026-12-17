@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
 )
 
@@ -303,5 +305,176 @@ func TestIdentityConflictsRecording(t *testing.T) {
 	log, err := library.ReadIdentityDecisionLog(path)
 	if err != nil || len(env.Data.Conflicts) != 2 || !reflect.DeepEqual(log.Conflicts, env.Data.Conflicts) {
 		t.Fatalf("reported %+v, saved %+v, error %v", env.Data.Conflicts, log.Conflicts, err)
+	}
+}
+
+func TestIdentityMergeUndo(t *testing.T) {
+	t.Run("primary", func(t *testing.T) { testIdentityUndo(t, "restore") })
+	t.Run("boundary", func(t *testing.T) {
+		for _, scenario := range []string{"ambiguous", "unapplied", "repeated", "stale", "collision", "record ID collision", "digest", "missing reviewer", "incomplete", "busy"} {
+			t.Run(scenario, func(t *testing.T) { testIdentityUndo(t, scenario) })
+		}
+	})
+	t.Run("recovery", func(t *testing.T) {
+		for _, scenario := range []string{"log", "store", "provenance", "apply provenance"} {
+			t.Run(scenario, func(t *testing.T) { testIdentityUndo(t, scenario) })
+		}
+	})
+}
+
+func testIdentityUndo(t *testing.T, scenario string) {
+	project, store, papers := identityDecisionFixture(t)
+	papers[1].SourceRefs = []library.SourceRef{{Source: "local", Metadata: map[string]string{"page": "7"}}}
+	save := func(records []library.PaperRecord) {
+		t.Helper()
+		if err := store.ReplaceAll(records); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(papers)
+	logPath := identityDecisionLogPath(project)
+	storePath := filepath.Join(project, "data", "library.json")
+	events := filepath.Join(project, "provenance", "events.jsonl")
+	d := library.IdentityDecision{ID: "old:merge/7", ClusterID: "A", Action: "merge", Reason: "match", Before: papers[:2], After: papers[:1]}
+	if scenario == "incomplete" {
+		d.Before = nil
+	}
+	appendMerge := func() {
+		if err := library.AppendIdentityDecision(logPath, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendMerge()
+	cmd := []string{"--project", project, "library", "identity-decision"}
+	undo := append(cmd, "undo", "--id", d.ID, "--reviewer", "Rae", "--reason", "distinct editions")
+	apply := append(cmd, "apply", "--id", d.ID)
+	if scenario == "apply provenance" {
+		undo = apply
+		mustRunCLI(t, append(cmd, "record", "--action", "merge", "--cluster", "B", "--reason", "match", "--before-indexes", "2,3", "--after-indexes", "2")...)
+		if err := os.WriteFile(events, []byte("bad ledger"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	} else if scenario != "unapplied" {
+		mustRunCLI(t, apply...)
+	} else {
+		save([]library.PaperRecord{papers[0], papers[2], papers[3]})
+	}
+	write := func(path, data string) {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	switch scenario {
+	case "restore":
+		papers[2].Abstract = "later edit"
+		if err := store.Update(papers[2]); err != nil {
+			t.Fatal(err)
+		}
+		prior := readFileForCLITest(t, logPath)
+		// A ledger reader must see a complete snapshot, never a partial event
+		// written into the old file while the other participants can roll back.
+		ledger, err := os.Open(events)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ledger.Close()
+		old := readFileForCLITest(t, events)
+		mustRunCLI(t, undo...)
+		if b, err := io.ReadAll(ledger); err != nil || string(b) != old {
+			t.Fatalf("existing ledger mutated in place: %v", err)
+		}
+		got, err := store.List()
+		if err != nil || !reflect.DeepEqual(got, papers) {
+			t.Fatalf("restored: %+v, %v", got, err)
+		}
+		log, err := library.ReadIdentityDecisionLog(logPath)
+		if err != nil || len(log.Decisions) != 2 {
+			t.Fatalf("history: %+v %v", log, err)
+		}
+		split := log.Decisions[1]
+		if len(log.Applications) != 1 || split.InverseOf == nil || *split.InverseOf != log.Applications[0] || split.InverseOf.DecisionID != d.ID || len(split.InverseOf.Digest) != 64 {
+			t.Fatalf("incorrect application link: %+v", log)
+		}
+		history := readFileForCLITest(t, logPath)
+		if split.Action != "split" || split.Reviewer != "Rae" || split.Reason != "distinct editions" || !reflect.DeepEqual(split.Before, d.After) || !reflect.DeepEqual(split.After, d.Before) || !strings.HasPrefix(history, prior) || !strings.Contains(history[len(prior):], d.ID) {
+			t.Fatalf("bad inverse: %s", history)
+		}
+		event := readFileForCLITest(t, events)
+		if !strings.Contains(event, `"actor":"Rae"`) || !strings.Contains(event, split.ID) {
+			t.Fatal(event)
+		}
+		return
+	case "ambiguous":
+		appendMerge()
+	case "repeated":
+		mustRunCLI(t, undo...)
+	case "stale":
+		// A copied library and decision log may have no local lease file yet.
+		if err := os.Remove(filepath.Join(project, "jobs", "run.lock")); err != nil {
+			t.Fatal(err)
+		}
+		// A rejected undo must not repair unrelated legacy records on read.
+		papers[2].RecordID = ""
+		papers[0].Year = 2025
+		raw, err := json.Marshal([]library.PaperRecord{papers[0], papers[2], papers[3]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(storePath, string(raw))
+	case "busy":
+		lease, err := jobs.NewStore(project).Acquire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lease.Close()
+	case "record ID collision":
+		papers[1].Identifiers.DOI = "10.1000/other"
+		save(papers)
+	case "collision":
+		papers[1].RecordID = "another"
+		save(papers)
+	case "digest":
+		write(logPath, strings.Replace(readFileForCLITest(t, logPath), "match", "altered", 1))
+	case "missing reviewer":
+		undo[8] = " "
+	case "log", "store":
+		path := logPath
+		if scenario == "store" {
+			path = storePath
+		}
+		if err := os.Rename(path, path+".saved"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	case "provenance":
+		write(events, "invalid ledger\n")
+	}
+	snapshot := func() []string {
+		var state []string
+		for _, p := range []string{logPath, storePath, events, filepath.Join(project, "jobs", "run.lock")} {
+			if info, err := os.Stat(p); err == nil && info.IsDir() {
+				p += ".saved"
+			}
+			b, err := os.ReadFile(p)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if os.IsNotExist(err) {
+				state = append(state, "missing")
+			} else {
+				state = append(state, "file:"+string(b))
+			}
+		}
+		return state
+	}
+	before := snapshot()
+	var stdout, stderr bytes.Buffer
+	if code := Execute(undo, &stdout, &stderr); code == 0 || stderr.Len() == 0 {
+		t.Fatalf("expected rejection: %d %s %s", code, &stdout, &stderr)
+	}
+	if !reflect.DeepEqual(before, snapshot()) {
+		t.Fatal("failed undo changed persisted data")
 	}
 }

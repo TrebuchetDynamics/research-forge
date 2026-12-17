@@ -14,6 +14,16 @@ var appendMu sync.Mutex
 // through a hard link. Single-link files retain O_APPEND behavior; hard-linked
 // files are copied and atomically replaced at path.
 func Append(path string, data []byte, mode os.FileMode) error {
+	return appendFile(path, data, mode, false)
+}
+
+// AppendAtomic stages the complete append before publication, so a short write
+// cannot leave a partial entry when a surrounding transaction rolls back.
+func AppendAtomic(path string, data []byte, mode os.FileMode) error {
+	return appendFile(path, data, mode, true)
+}
+
+func appendFile(path string, data []byte, mode os.FileMode, atomic bool) error {
 	appendMu.Lock()
 	defer appendMu.Unlock()
 	if err := validateParent(path); err != nil {
@@ -24,6 +34,9 @@ func Append(path string, data []byte, mode os.FileMode) error {
 		if err != nil {
 			if !os.IsNotExist(err) {
 				return err
+			}
+			if atomic {
+				return Replace(path, data, mode)
 			}
 			file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 			if os.IsExist(err) {
@@ -37,7 +50,7 @@ func Append(path string, data []byte, mode os.FileMode) error {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("append target is not a regular file: %s", path)
 		}
-		if links, known := linkCount(info); known && links == 1 {
+		if links, known := linkCount(info); !atomic && known && links == 1 {
 			file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 			if err != nil {
 				return err

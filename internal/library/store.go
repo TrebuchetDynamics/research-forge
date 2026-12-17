@@ -167,8 +167,19 @@ func (s Store) ReplaceAllThen(records []PaperRecord, commit func() error) error 
 	return filetxn.ReplaceAllThen([]filetxn.Output{{Path: s.path, Data: data, Mode: 0o644}}, commit)
 }
 
+// ExistingStore selects an existing library without initializing a missing file.
+// Snapshot and writes perform their own regular-file checks.
+func ExistingStore(path string) Store { return Store{path: path} }
+
 // List returns all PaperRecords sorted by title.
 func (s Store) List() ([]PaperRecord, error) {
+	return s.list(true)
+}
+
+// Snapshot reads the stored identities without migrating or repairing them.
+func (s Store) Snapshot() ([]PaperRecord, error) { return s.list(false) }
+
+func (s Store) list(migrate bool) ([]PaperRecord, error) {
 	info, err := os.Lstat(s.path)
 	if err != nil {
 		return nil, err
@@ -184,7 +195,7 @@ func (s Store) List() ([]PaperRecord, error) {
 	if err := json.Unmarshal(data, &records); err != nil {
 		return nil, err
 	}
-	if migrated := ensureRecordIDs(records); migrated {
+	if migrate && ensureRecordIDs(records) {
 		if err := s.write(records); err != nil {
 			return nil, err
 		}
