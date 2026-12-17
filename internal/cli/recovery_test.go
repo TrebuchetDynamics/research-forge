@@ -110,6 +110,18 @@ func TestResearchRecoverySummary(t *testing.T) {
 			switch name {
 			case "primary":
 				run("completed", nil)
+				// Another lease holder does not turn this terminal job back into
+				// a running job, but must still suppress retry instructions.
+				lease, err := store.Acquire()
+				if err != nil {
+					t.Fatal(err)
+				}
+				locked := summary(status)
+				lease.Close()
+				check(locked, map[string]any{"stop_reason": "completed", "coverage": "partial"})
+				if !strings.Contains(locked["next_action"].(string), "Wait") {
+					t.Fatal(locked)
+				}
 				for _, args := range [][]string{brief, status} {
 					s := summary(args)
 					check(s, map[string]any{"coverage": "partial", "stop_reason": "completed", "requests_used": 3., "attempted_pairs": 2., "completed_pairs": 1., "failed_pairs": 1., "pending_pairs": 0., "retry_candidates": []any{"query 1 / crossref"}, "records": 1., "deduped": 1.})
@@ -240,6 +252,11 @@ func TestResearchRecoverySummary(t *testing.T) {
 					t.Fatal("retry included stale pair")
 				}
 				write("brief.md", "keep")
+				write("results.jsonl", "null\n")
+				if got := cli(1, "brief", dir, "--out", filepath.Join(dir, "brief.md")); !strings.Contains(got, "results.jsonl") {
+					t.Fatal(got)
+				}
+				write("results.jsonl", "{\"title\":\"Tidal flats\"}\n{torn")
 				// Syntactically valid but inconsistent committed counts must not
 				// overwrite the last good report with an empty success.
 				n = 0

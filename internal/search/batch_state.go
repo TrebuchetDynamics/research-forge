@@ -170,6 +170,9 @@ func checkpointPrefix(path string, data []byte, count *int) ([]library.PaperReco
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
+		if bytes.Equal(bytes.TrimSpace(line), []byte("null")) {
+			return nil, nil, fmt.Errorf("parse %s line %d: expected a paper, got null", path, i+1)
+		}
 		var paper library.PaperRecord
 		if err := json.Unmarshal(line, &paper); err != nil {
 			return nil, nil, fmt.Errorf("parse %s line %d: %w", path, i+1, err)

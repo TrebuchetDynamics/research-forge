@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
@@ -139,7 +140,15 @@ func unknownSummary() RunSummary {
 // directory by matching query text, progress totals or timestamps alone.
 func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchManifest) (RunSummary, error) {
 	r := unknownSummary()
-	all, busy, err := jobs.NewStore(dir).Inspect()
+	store := jobs.NewStore(dir)
+	all, busy, err := store.Inspect()
+	// Run publishes terminal status just before closing the writer lease.
+	// Give that close a bounded chance to finish before returning guidance
+	// to a CLI or MCP poller. Never assume a held lease is safe to ignore.
+	if err == nil && busy && requested != nil && (requested.Status == jobs.Completed || requested.Status == jobs.Failed || requested.Status == jobs.Interrupted) {
+		time.Sleep(5 * time.Millisecond)
+		all, busy, err = store.Inspect()
+	}
 	if err != nil {
 		return r, errors.New("Cannot inspect jobs; check the job records before continuing.")
 	}
@@ -201,7 +210,7 @@ func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchMan
 	if state.Interrupted || job != nil && (job.Status == jobs.Interrupted || job.Status == jobs.Running && !busy) {
 		r.StopReason = sources.StopInterrupted
 	}
-	if busy {
+	if busy && (requested == nil || requested.Status == jobs.Running) {
 		r.StopReason = "running"
 	}
 	if state.RequestsUsed > 0 || state.ResultCount != nil && len(state.Completed) == 0 && len(state.Failures) == 0 {
