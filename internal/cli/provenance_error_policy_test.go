@@ -18,12 +18,17 @@ import (
 )
 
 func TestExecuteWatchRunReportsProvenanceFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"results":[{"id":"W1","title":"Catalyst"}]}`)
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
 	for _, tt := range []struct {
 		name          string
 		previousInbox []byte
 	}{
 		{name: "removes new inbox"},
-		{name: "restores existing inbox", previousInbox: []byte("[{\"sentinel\":true}]\n")},
+		{name: "restores existing inbox", previousInbox: []byte("[{\"ID\":\"sentinel\",\"Title\":\"prior\",\"PDFApproved\":true}]\n")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			project := t.TempDir()

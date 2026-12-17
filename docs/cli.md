@@ -115,6 +115,35 @@ Workflow configuration and provenance:
 - `lit` and `replicate` outputs include generation timestamps; remote metadata may also change between runs, so their outputs are not promised to be byte-reproducible.
 - Validate rank sidecars with `rforge provenance validate <file>.provenance.json` ([rank output](../internal/cli/rank_command.go), [validator](../internal/cli/provenance_command.go)).
 
+## Saved searches and the project inbox
+
+```bash
+rforge --project review watch add solar --source openalex --query "solar cells"
+rforge --project review --json watch run solar
+rforge --project review --json inbox
+```
+
+Use a unique name and one direct scholarly connector, such as `openalex`,
+`crossref` or `arxiv`. Each manual run requests one page (limit 25) using the
+saved query. Presets and web adapters are not direct sources. Nothing polls,
+downloads PDFs or automatically includes a paper.
+
+`run.NewCount` and `run.Records` report additions to `data/inbox.json`.
+`run.FirstSeenCount` counts first observations by this watch, even if another
+watch already found the paper. Matching uses normalized DOI, otherwise source
+plus source ID. A title update keeps PDF approval; a new identity starts
+unapproved. Unidentified payloads enter `needs_review` once per source and
+payload digest. Old synthetic entries remain `legacy_unverified`.
+
+`data/watch-<WatchKey>.json` holds v1 runs keyed by name, source and query
+digest. Each run preserves all observations (`new`, `changed`, `unchanged`),
+including identifiers, source references and available author and version
+metadata. `RunID` matches the `watch.refresh` provenance event's `run_id`.
+Source failures record `watch.refresh.failed` separately; retry after restoring
+access. For `watch_busy`, wait for the writer to finish. After interruption,
+retry the command to recover the last committed state. Repair malformed JSON
+from a known-good copy rather than deleting the inbox or history.
+
 ## Web search with Wigolo
 
 Install [Wigolo](https://github.com/KnockOutEZ/wigolo) separately and run
