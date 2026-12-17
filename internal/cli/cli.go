@@ -4071,9 +4071,14 @@ func helpSections() []helpSection {
 			},
 		},
 		{
+			Name:        "retrieve",
+			Description: "Retrieve indexed evidence passages.",
+			Commands:    []helpCommand{{Usage: retrieveUsage, Description: "Set --max-bytes for JSON previews; repeat with --cursor to continue the same query."}},
+		},
+		{
 			Name:        "mcp",
 			Description: "Thin MCP adapter over the shared research engine.",
-			Commands:    []helpCommand{{Usage: "rforge [--project <path>] mcp serve", Description: "Serve six read/run tools over stdio. No work occurs until a tool is called; disconnect checkpoints active searches."}},
+			Commands:    []helpCommand{{Usage: "rforge [--project <path>] mcp serve", Description: "Serve eight read/run tools over stdio. No work occurs until a tool is called; disconnect checkpoints active searches."}},
 		},
 		{
 			Name:        "jobs",

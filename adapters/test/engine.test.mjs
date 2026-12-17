@@ -198,3 +198,38 @@ test('published discovery workflow requires human approval and keeps follow-ups 
     assert.match(skill, /next-draft\.json/);
   }
 });
+
+test('Pi and CLI exchange bounded evidence cursors', { timeout: 15000 }, async t => {
+  const client = connect(t, bin + delimiter + process.env.PATH);
+  await client.request('initialize', initialize);
+  client.notify('notifications/initialized');
+  const listed = await client.request('tools/list');
+  const schema = listed.result.tools.find(tool => tool.name === 'evidence_retrieve').inputSchema;
+  assert.deepEqual(schema.required, ['query']);
+  assert.deepEqual(Object.keys(schema.properties).sort(), ['backend', 'cursor', 'max_bytes', 'project', 'query']);
+  const project = join(scratch, 'evidence');
+  const text = 'atlas ' + '潮🌊<&'.repeat(100);
+  await mkdir(join(project, 'parsed'), { recursive: true });
+  await writeFile(join(project, 'parsed', 'atlas.json'), JSON.stringify({ Sections: [{ Passages: [{ ID: 'a', PaperID: 'atlas', Text: text }] }] }));
+  const cli = async (...args) => JSON.parse((await exec(join(bin, 'rforge'), ['--json', '--project', project, ...args], {
+    timeout: 10000, signal: t.signal,
+  })).stdout);
+  await cli('index', 'rebuild');
+  const args = { project, query: 'atlas', max_bytes: 1024 };
+  const call = async () => (await client.request('tools/call', { name: 'evidence_retrieve', arguments: args })).result;
+  let rebuilt = '';
+  for (let i = 0; i < 10; i++) {
+    const page = await cli('retrieve', '--query', args.query, '--max-bytes', '1024', ...(args.cursor ? ['--cursor', args.cursor] : []));
+    assert.deepEqual((await call()).structuredContent, page);
+    assert.ok(Buffer.byteLength(JSON.stringify(page.data)) <= 1024);
+    rebuilt += page.data.results.map(hit => hit.Text).join('');
+    if (!page.data.next_cursor) break;
+    args.cursor = page.data.next_cursor;
+  }
+  assert.equal(rebuilt, text);
+  assert.ok(args.cursor);
+  args.query = 'changed';
+  assert.equal((await call()).isError, true);
+  delete args.cursor;
+  assert.deepEqual((await call()).structuredContent.data.results, []);
+});

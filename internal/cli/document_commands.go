@@ -264,9 +264,12 @@ func executeRetrieve(args []string, stdout, stderr io.Writer, opts globalOptions
 		fmt.Fprintf(stdout, "wrote hybrid retrieval tuning to %s\n", outPath)
 		return 0
 	}
-	query, backend, ok := parseRetrieveArgs(args)
+	query, backend, paging, ok := parseRetrieveArgs(args)
 	if !ok {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> retrieve --query <query> [--backend sqlite|opensearch|qdrant|hybrid]")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: "+retrieveUsage)
+	}
+	if err := paging.Validate(); err != nil {
+		return writeError(stdout, stderr, opts, 2, "usage", err.Error())
 	}
 	if opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for retrieve commands")
@@ -279,6 +282,13 @@ func executeRetrieve(args []string, stdout, stderr io.Writer, opts globalOptions
 	results, err := index.Retrieve(query)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "retrieve_failed", fmt.Sprintf("retrieve: %v", err))
+	}
+	if paging.MaxBytes != nil {
+		page, err := paging.Paginate(opts.Project, backend, query, results)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "retrieve_failed", err.Error())
+		}
+		return writeJSON(stdout, 0, page)
 	}
 	if opts.JSON {
 		return writeJSON(stdout, 0, map[string]any{"results": results, "backend": backend})
@@ -352,28 +362,38 @@ func parseTuneHybridArgs(args []string) (string, string, string, string, int, bo
 	return values["--queries"], values["--lexical"], values["--vector"], values["--out"], k, ok
 }
 
-func parseRetrieveArgs(args []string) (string, string, bool) {
-	backend := "sqlite"
-	query := ""
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
+const retrieveUsage = "rforge --project <path> retrieve --query <query> [--backend sqlite|opensearch|qdrant|hybrid] [--max-bytes 1024..65536 [--cursor <next_cursor>]]"
+
+func parseRetrieveArgs(args []string) (query, backend string, paging retrieval.PageOptions, ok bool) {
+	backend = "sqlite"
+	for len(args) >= 2 {
+		flag, value := args[0], args[1]
+		args = args[2:]
+		switch flag {
 		case "--query":
-			if i+1 >= len(args) {
-				return "", "", false
-			}
-			query = args[i+1]
-			i++
+			query = value
 		case "--backend":
-			if i+1 >= len(args) || !validRetrievalBackend(args[i+1]) {
-				return "", "", false
+			if !validRetrievalBackend(value) {
+				return
 			}
-			backend = args[i+1]
-			i++
+			backend = value
+		case "--max-bytes":
+			n, err := strconv.Atoi(value)
+			if err != nil || paging.MaxBytes != nil {
+				return
+			}
+			paging.MaxBytes = &n
+		case "--cursor":
+			if paging.Cursor != nil {
+				return
+			}
+			paging.Cursor = &value
 		default:
-			return "", "", false
+			return
 		}
 	}
-	return query, backend, strings.TrimSpace(query) != ""
+	ok = len(args) == 0 && strings.TrimSpace(query) != ""
+	return
 }
 
 func validRetrievalBackend(backend string) bool {
