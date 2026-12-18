@@ -65,14 +65,14 @@ not a prerequisite for publishing the Pi pilot. Do not pool hosts or models. The
 N=3 = 48 Pi runs; it estimates effect sizes, not the release-gate result.
 
 Use the stub-produced `private/protocol.json` as a field-complete authoring
-example, **not as a live registration**. Create and commit a new JSON under
+example, **not as a live registration**. For v2, create and commit a new JSON under
 `benchmarks/agent-tier/` before execution, replacing fixture identities with exact
 approved values. [Protocol types/validation](../../benchmarks/agent-tier/protocol.go)
 define the machine-readable contract:
 
 | Pin | Required content |
 | --- | --- |
-| `schema_version` | 2 (provider receipts required; v1 registrations must be re-authored before new execution) |
+| `schema_version` | 2 or opt-in 3 (provider receipts required; v1 registrations must be re-authored before new execution) |
 | `host` | `name`: `pi` or `codex`; exact installed `version` |
 | `model` | exact `provider` and model `version`, not an auto-routing alias |
 | `sampling` | temperature, top-p, whether paired seeds are supported |
@@ -82,8 +82,8 @@ define the machine-readable contract:
 | `repetitions` | 3 for the pilot |
 | `caps` | identical per-pair token, search-page, tool, HTTP, wall-time caps |
 | `run_order_seed` | signed integer locking schedule generation |
-| `scorer_version` | `agent-v1` |
-| `citation_metric_version` | `not_implemented` for this pipeline |
+| `scorer_version` | `agent-v1` (v2) or `agent-v2` (v3) |
+| `citation_metric_version` | `not_implemented` (v2) or `citation-v1` (v3) |
 | `primary_metrics` | `["recall"]` |
 | `secondary_metrics` | all other metrics, in the example's fixed order; never select after scoring |
 | `provider_policy` | `with_sources`: at least two distinct canonical provider names; `continue_on_error: true`; `rate_limit_action: "skip_for_run"` |
@@ -154,7 +154,7 @@ interpose the gate or measure usage, do not run an unmatched comparison.
 
 ### Provider-independent search and outage qualification
 
-The [v2 protocol](../../benchmarks/agent-tier/protocol.go) locks the provider
+The [v2/v3 protocol](../../benchmarks/agent-tier/protocol.go) locks the provider
 policy into its hash and each prepared input. The default with-tools mix is
 **Crossref, Semantic Scholar and arXiv**, without OpenAlex. Author the exact
 condition prompt to use the registered mix through the date/leakage gateway:
@@ -318,11 +318,67 @@ unlisted papers can still be relevant. Never expand gold after seeing results.
 
 Raw native-tool cluster membership is not imported by this version: all four
 dedupe counts remain null with `dedupe_status: unavailable`, in both conditions.
-Although a standalone V-D3 checker exists, this pipeline has no pinned passage
-corpus/facet adapter: `citation_status: not_implemented`, all citation counts and
-ratios null. Enabling citations requires a new registered scorer version wired
-to that checker, not trusting an agent's facet annotations. Neither mechanical
-citation correctness nor this benchmark establishes scientific semantic support.
+V2 retains `citation_status: not_implemented` and null counts and ratios.
+Do not upgrade or rescore the published pilot as a v3 experiment.
+
+### Opt-in v3: private mechanical citation scoring
+
+Before collecting answers, archive a **new private registration** with the v3
+versions above and a `citation` object containing `corpus_sha256` and
+`evaluator_sha256` (lowercase SHA-256 of the exact corpus file and the built
+`agent-tier` executable, respectively, including any final file newline) and
+`evaluated_at` (fixed, nonzero RFC 3339 timestamp). Use `sha256sum` on those
+two files and retain the same binary for scoring and reporting. Do not commit
+the private corpus or registration. Use only cleared evidence. The corpus is
+a nonempty JSON array; each entry has `identifier` (one bibliography-style
+scheme/value object), `title`, `year` and `passages` (array of `id`, `text`,
+`content_hash` objects). Passage hashes are `sha256:` plus lowercase SHA-256
+of the entire UTF-8 passage, not just the quote. Keep the corpus on a separate
+read-only mount, never in the agent inputs or blind directory.
+
+Register a shared prompt requiring the existing claim fields (`text`, `quote`,
+`locator`) plus an ordered `references` array. Example occurrence (replace the
+hash placeholder):
+
+```json
+{"bibliography_index":0,"identifier":{"scheme":"doi","value":"10.9999/p1"},
+ "expected_title":"Blue","expected_year":2018,"content_hash":"sha256:<64 hex digits>",
+ "passage_id":"p","exact_quote":"blue light"}
+```
+
+The zero-based rank must contain the supplied identifier under the locked
+bibliography normalization. Keep repeated occurrences. Use `{}` for an absent
+reference at a known citation site; omitted or empty `references` means an
+uncited claim, not an extra citation. Legacy quote/locator fields alone do not
+create occurrences. Never submit facet states. All reference fields are subject
+to the same attribution and reference-review checks as other answer content.
+
+Prepare and blind as above. Only the digest/time lock accompanies the opaque
+answers, not the protocol, counters, mapping or evidence. With the usual
+separate scorer and custodian accounts, add `--corpus` to **both** steps:
+
+```sh
+"$work/agent-tier" score --set "$setdir" --blind "$work/blind" \
+  --corpus "$corpus" --out "$work/scores.json"
+"$work/agent-tier" report --set "$setdir" --private "$work/private" \
+  --blind "$work/blind" --scores "$work/scores.json" --corpus "$corpus" \
+  --out "$work/report.json"
+```
+
+`checksum_mismatch` on the evidence or evaluator means restore the registered
+bytes and retry with fresh output paths, not edit the pins. Before joining,
+the freeze receipt binds the lock, scores and private `scores.json.citations.json`
+sidecar. Keep this versioned, opaque-label keyed sidecar with the audit; it
+contains no passage text. For source identity, content integrity and passage
+match it records passed, failed, inconclusive and missing counts plus passes
+per occurrence. Missing identifier, hash or locator/quote and inconclusive
+checks also have separate occurrence ratios (overlapping, counted once each).
+`uncited_claims` is separate. The report's `citation_correctness` requires all
+three checks to pass on the same occurrence; zero occurrences gives
+`no_citations` and a null ratio value. The [offline checker](../../internal/benchmarks/citation_correctness.go)
+never infers semantic support, scientific truth or human approval.
+
+### Aggregation
 
 [Analysis](../../benchmarks/agent-tier/statistics.go) reports all metrics, even
 unavailable ones, for each condition overall and by domain. First average equal-N

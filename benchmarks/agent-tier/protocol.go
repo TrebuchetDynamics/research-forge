@@ -50,6 +50,7 @@ type ProviderPolicy struct {
 	RateLimitAction string   `json:"rate_limit_action"`
 }
 type Protocol struct {
+	Citation        *citationLock  `json:"citation,omitempty"`
 	Version         int            `json:"schema_version"`
 	Host            Host           `json:"host"`
 	Model           Model          `json:"model"`
@@ -77,9 +78,10 @@ type Paper struct {
 	Identifiers []b.Identifier `json:"identifiers"`
 }
 type Claim struct {
-	Text    string `json:"text"`
-	Quote   string `json:"quote"`
-	Locator string `json:"locator"`
+	References []reference `json:"references,omitempty"`
+	Text       string      `json:"text"`
+	Quote      string      `json:"quote"`
+	Locator    string      `json:"locator"`
 }
 type Answer struct {
 	Bibliography []Paper `json:"bibliography"`
@@ -197,7 +199,7 @@ func validateProtocol(p Protocol, s b.Set) error {
 			ids = append(ids, q.QuestionID)
 		}
 	}
-	if p.Version != 2 || (p.Host.Name != "pi" && p.Host.Name != "codex") || p.SetChecksum != s.SetChecksum || !reflect.DeepEqual(ids, p.QuestionIDs) || p.Repetitions < 1 || p.Repetitions > 100 || p.ScorerVersion != scorerVersion || p.CitationVersion != "not_implemented" || !reflect.DeepEqual(p.Primary, []string{"recall"}) {
+	if !p.validScorer() || (p.Host.Name != "pi" && p.Host.Name != "codex") || p.SetChecksum != s.SetChecksum || !reflect.DeepEqual(ids, p.QuestionIDs) || p.Repetitions < 1 || p.Repetitions > 100 || !reflect.DeepEqual(p.Primary, []string{"recall"}) {
 		return fmt.Errorf("protocol_violation: incompatible protocol")
 	}
 	secondary := []string{}
@@ -234,7 +236,7 @@ func loadPrivate(dir string) (Protocol, Experiment, error) {
 	if err := validateProviderPolicy(p.ProviderPolicy); err != nil {
 		return p, e, err
 	}
-	if e.ProtocolSHA256 != hash(p) || !reflect.DeepEqual(e.Schedule, schedule(p)) || len(e.Runs) != len(e.Schedule) {
+	if !p.validScorer() || e.ProtocolSHA256 != hash(p) || !reflect.DeepEqual(e.Schedule, schedule(p)) || len(e.Runs) != len(e.Schedule) {
 		return p, e, fmt.Errorf("protocol_violation: protocol/schedule/matrix mismatch")
 	}
 	for i, r := range e.Runs {
