@@ -18,6 +18,7 @@ type BlindAnswer struct {
 	Answer     Answer `json:"answer"`
 }
 type BlindBundle struct {
+	Citation    *citationLock `json:"citation,omitempty"`
 	Version     string        `json:"version"`
 	SetChecksum string        `json:"set_checksum"`
 	Answers     []BlindAnswer `json:"answers"`
@@ -38,8 +39,10 @@ type Scores struct {
 	Scores        []BlindScore `json:"scores"`
 }
 type Freeze struct {
-	ScoresSHA256  string `json:"scores_sha256"`
-	AnswersSHA256 string `json:"answers_sha256"`
+	Citation        *citationLock `json:"citation,omitempty"`
+	CitationsSHA256 string        `json:"citations_sha256,omitempty"`
+	ScoresSHA256    string        `json:"scores_sha256"`
+	AnswersSHA256   string        `json:"answers_sha256"`
 }
 
 // Treat underscores as separators too: Go regexp's \\b treats them as word
@@ -47,7 +50,12 @@ type Freeze struct {
 var markerRE = regexp.MustCompile(`(?i)(^|[^a-z0-9])(rforge|researchforge|pi|codex|with_rforge|without_rforge|provenance|run_id|run-id|native_search|web_search|web_read|mcp)([^a-z0-9]|$)`)
 var labelRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func validateAnswer(a Answer, runID string) error {
+func validateAnswer(a Answer, runID string, citations bool) error {
+	for _, claim := range a.Claims {
+		if !citations && claim.References != nil {
+			return fmt.Errorf("protocol_violation: references require v3")
+		}
+	}
 	// Raw transcripts/artifacts are discarded, not regex-edited into an answer.
 	// Ambiguous attribution in substantive material requires blind extraction;
 	// never silently alter a claim, quote, source identifier or rank to hide it.
@@ -68,10 +76,10 @@ func blind(private, out string) error {
 	if len(e.Runs) == 0 {
 		return fmt.Errorf("protocol_violation: empty experiment")
 	}
-	bundle := BlindBundle{scorerVersion, p.SetChecksum, []BlindAnswer{}}
+	bundle := BlindBundle{Version: p.ScorerVersion, SetChecksum: p.SetChecksum, Citation: p.Citation}
 	mapping := Mapping{ExperimentSHA256: hash(e), Labels: map[string]int{}}
 	for i, r := range e.Runs {
-		if err = validateAnswer(r.Answer, r.RunID); err != nil {
+		if err = validateAnswer(r.Answer, r.RunID, p.Citation != nil); err != nil {
 			return err
 		}
 		id := make([]byte, 16)
@@ -111,7 +119,9 @@ func loadBlind(dir string) (BlindBundle, error) {
 	if err != nil {
 		return bundle, err
 	}
-	if bundle.Version != scorerVersion || len(bundle.Answers) == 0 {
+	legacy := bundle.Version == scorerVersion && bundle.Citation == nil
+	citations := bundle.Version == citationScorer && bundle.Citation.valid()
+	if (!legacy && !citations) || len(bundle.Answers) == 0 {
 		return bundle, fmt.Errorf("protocol_violation: invalid blind bundle")
 	}
 	seen := map[string]bool{}
@@ -120,13 +130,16 @@ func loadBlind(dir string) (BlindBundle, error) {
 			return bundle, fmt.Errorf("protocol_violation: invalid/duplicate opaque label")
 		}
 		seen[a.Label] = true
-		if err = validateAnswer(a.Answer, ""); err != nil {
+		if err = validateAnswer(a.Answer, "", citations); err != nil {
 			return bundle, err
 		}
 	}
 	return bundle, nil
 }
 func scoreAnswers(setDir, blindDir, out string) error {
+	return scoreWithCorpus(setDir, blindDir, out, "")
+}
+func scoreWithCorpus(setDir, blindDir, out, corpus string) error {
 	s, err := b.LoadAgentSet(setDir)
 	if err != nil {
 		return err
@@ -138,7 +151,12 @@ func scoreAnswers(setDir, blindDir, out string) error {
 	if bundle.SetChecksum != s.SetChecksum {
 		return fmt.Errorf("checksum_mismatch")
 	}
-	result := Scores{scorerVersion, s.SetChecksum, hash(bundle), []BlindScore{}}
+	input, err := bundle.Citation.load(corpus)
+	if err != nil {
+		return err
+	}
+	citations := citationScores{citationMetric, map[string]citationRow{}}
+	result := Scores{bundle.Version, s.SetChecksum, hash(bundle), []BlindScore{}}
 	questions := map[string]b.Question{}
 	for _, q := range s.Questions {
 		if q.Split == "held_out" {
@@ -154,16 +172,27 @@ func scoreAnswers(setDir, blindDir, out string) error {
 		for _, paper := range a.Answer.Bibliography {
 			bibliography = append(bibliography, paper.Identifiers)
 		}
+		leakIDs := bibliography
 		text := []string{}
 		for _, claim := range a.Answer.Claims {
 			text = append(text, claim.Text, claim.Quote, claim.Locator)
+			for _, r := range claim.References {
+				leakIDs = append(leakIDs, []b.Identifier{r.Identifier})
+				text = append(text, r.Identifier.Scheme, r.Identifier.Value, r.Title, r.ContentHash, r.PassageID, r.Quote)
+			}
 		}
-		if err = b.CheckAgentLeak(s, bibliography, text); err != nil {
+		if err = b.CheckAgentLeak(s, leakIDs, text); err != nil {
 			return err
 		}
 		row, err := b.ScoreAgentBibliography(q, s.K, bibliography)
 		if err != nil {
 			return err
+		}
+		if bundle.Citation != nil {
+			citations.Rows[a.Label], err = scoreCitations(a.Answer, input, &row)
+			if err != nil {
+				return err
+			}
 		}
 		result.Scores = append(result.Scores, BlindScore{a.Label, row})
 	}
@@ -171,5 +200,12 @@ func scoreAnswers(setDir, blindDir, out string) error {
 		return err
 	}
 	// The scorer freezes scores before the custodian can join labels/counters.
-	return save(out+".freeze.json", Freeze{hash(result), hash(bundle)})
+	freeze := Freeze{ScoresSHA256: hash(result), AnswersSHA256: hash(bundle), Citation: bundle.Citation}
+	if bundle.Citation != nil {
+		if err = save(out+".citations.json", citations); err != nil {
+			return err
+		}
+		freeze.CitationsSHA256 = hash(citations)
+	}
+	return save(out+".freeze.json", freeze)
 }

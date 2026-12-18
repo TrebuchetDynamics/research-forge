@@ -128,7 +128,7 @@ func stub(setDir, out, rateLimitProvider string) error {
 		if slot.Condition == "with_rforge" {
 			papers = append(papers, Paper{[]b.Identifier{{Scheme: "doi", Value: "10.9999/p2"}}})
 		}
-		r := RawRun{Slot: slot, Model: p.Model, Caps: p.Caps, RunID: "private-run-" + strconv.Itoa(i), Transcript: "rforge search; native_search; provenance/events.jsonl; condition=" + slot.Condition, Artifacts: []string{"provenance.json"}, StopReason: "completed", Usage: Usage{100, 50, .001, 1, 2, 2, 100}, Gate: Gate{false, true, true, true, 0}, Answer: Answer{papers, []Claim{{"Synthetic energy conversion has several reported routes.", "synthetic excerpt", "https://example.org/source"}}}}
+		r := RawRun{Slot: slot, Model: p.Model, Caps: p.Caps, RunID: "private-run-" + strconv.Itoa(i), Transcript: "rforge search; native_search; provenance/events.jsonl; condition=" + slot.Condition, Artifacts: []string{"provenance.json"}, StopReason: "completed", Usage: Usage{100, 50, .001, 1, 2, 2, 100}, Gate: Gate{false, true, true, true, 0}, Answer: Answer{papers, []Claim{{Text: "Synthetic energy conversion has several reported routes.", Quote: "synthetic excerpt", Locator: "https://example.org/source"}}}}
 		r.ProviderEvents = stubProviderEvents(p.ProviderPolicy.WithSources, rateLimitProvider)
 		r.Usage.SearchCalls, r.Usage.HTTPRequests = 0, 0
 		for _, event := range r.ProviderEvents {
@@ -150,6 +150,7 @@ func run(args []string) error {
 	protocol := flags.String("protocol", "", "pre-registered protocol JSON")
 	private := flags.String("private", "", "custodian directory (never mount for scorer)")
 	blinded := flags.String("blind", "", "scorer-only answer directory")
+	corpus := flags.String("corpus", "", "private v3 evidence JSON (score and report only)")
 	scores := flags.String("scores", "", "frozen scores JSON")
 	out := flags.String("out", "", "new output directory/file")
 	rateLimit := flags.String("rate-limit-provider", "", "stub only: simulate one provider returning HTTP 429")
@@ -162,6 +163,9 @@ func run(args []string) error {
 	if *rateLimit != "" && args[0] != "stub" {
 		return fmt.Errorf("--rate-limit-provider is restricted to the offline stub")
 	}
+	if *corpus != "" && args[0] != "score" && args[0] != "report" {
+		return fmt.Errorf("--corpus is restricted to score and report")
+	}
 	switch args[0] {
 	case "stub":
 		return stub(*set, *out, *rateLimit)
@@ -173,9 +177,9 @@ func run(args []string) error {
 		if *private != "" || *protocol != "" || *scores != "" {
 			return fmt.Errorf("scorer cannot receive private inputs")
 		}
-		return scoreAnswers(*set, *blinded, *out)
+		return scoreWithCorpus(*set, *blinded, *out, *corpus)
 	case "report":
-		return report(*set, *private, *blinded, *scores, *out)
+		return report(*set, *private, *blinded, *scores, *out, *corpus)
 	default:
 		return fmt.Errorf("unknown command: %s", args[0])
 	}
