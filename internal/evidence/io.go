@@ -64,3 +64,20 @@ func formatValues(values map[string]string) string {
 	}
 	return strings.Join(parts, ";")
 }
+
+// ReadProjectItems reads the optional structured extraction store without modifying it.
+func ReadProjectItems(project string) ([]EvidenceItem, error) {
+	path := filepath.Join(project, "data", "evidence.items.json")
+	data, err := filetxn.ReadRegular(path)
+	if os.IsNotExist(err) {
+		return []EvidenceItem{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var items []EvidenceItem
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return items, nil
+}

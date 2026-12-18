@@ -340,3 +340,38 @@ Run `go test ./internal/claims` for populated/unassessed JSON round trips and
 constructor/JSON checker-policy tests. These tests are offline with fixed times.
 Update this page when V-D1 fixes the parser/hash representation, V-D2 adds the
 store, V-D3 adds real facet checks/scoring, or any legacy model mapping changes.
+
+## Literature synthesis
+
+```sh
+rforge lit --research-dir research --project review --questions questions.json
+```
+
+Both additions are optional. Without a project or ledger claims, `LIT.md` marks
+claim evidence unassessed. With a project, each claim ID and digest groups the
+recorded `supports`, `contradicts` and `context` references. Counts are distinct
+cited papers per relation, not votes or independent studies. Repeated topics
+and passages do not add papers. Only unambiguous normalized DOI or versionless
+arXiv matches in the corpus with no mechanical coverage gap count. Missing,
+stale, ambiguous and out-of-corpus citations remain visible as gaps. The
+`claim_coverage` receipt rows retain source, relation, document hash, passage,
+match and gap information without copying quotations. A match does not establish
+semantic support, approval or inclusion.
+
+For each matched passage, exactly one accepted `data/evidence.items.json` item
+must have the same `PaperID` and `Support` of kind `passage` with `Ref` equal to
+the passage ID. Only explicit `Values` keys `population`, `method` and `outcome`
+are compared. Missing or ambiguous data is unknown, not disagreement. Different
+recorded values and opposing relations are unresolved; neither explains the other.
+
+`--questions` takes a JSON array, for example:
+
+```json
+[{"claim_id":"shade","reviewer":"Ada","question":"Which seasons were sampled?"}]
+```
+
+Only attributed, nonblank questions for known claims appear. Missing abstracts,
+failed searches and other **Coverage gaps** are not questions. **Recurring Terms**
+uses only corpus titles and abstracts. If a selected results, screening or claim
+ledger JSONL line is damaged, repair the reported line and rerun; the previous
+report and receipt are not replaced.

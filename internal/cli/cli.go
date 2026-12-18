@@ -4147,7 +4147,7 @@ func helpSections() []helpSection {
 					Description: "Find papers appearing in multiple topic subdirs. Use --min-topics 2 to see cross-topic core cluster.",
 				},
 				{
-					Usage:       "rforge lit --research-dir <dir> [--out <dir>]",
+					Usage:       "rforge lit --research-dir <dir> [--out <dir>] [--project <dir> [--questions <file>]]",
 					Description: "Summarize Recurring Terms, cross-topic papers and Coverage gaps in LIT.md with provenance. Term counts do not establish scientific agreement.",
 				},
 				{
