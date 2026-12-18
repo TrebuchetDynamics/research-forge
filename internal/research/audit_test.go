@@ -29,10 +29,13 @@ func TestAuditLiterals(t *testing.T) {
 			t.Errorf("accepted %q", span)
 		}
 	}
-	for _, s := range []string{"3232", "−32", "132", "-32", "32.5", "3.32", "32e4"} {
+	for _, s := range []string{"3232", "−32", "132", "-32", "32.5", "3.32", "32e4", "32,000", "0,32", "32\u202f000"} {
 		if containsLiteral([]byte(s), 0, len(s), "32") {
 			t.Error(s)
 		}
+	}
+	if !containsLiteral([]byte("32, then 64"), 0, 2, "32") {
+		t.Error("trailing comma is punctuation")
 	}
 	sentence := []byte("We used batch size 32.")
 	if !containsLiteral(sentence, 0, len(sentence), "32") {

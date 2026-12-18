@@ -101,16 +101,26 @@ func containsLiteral(text []byte, start, end int, want string) bool {
 	word := func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_+.-−", r)
 	}
+	// Commas and nonbreaking spaces can separate digits in printed numbers.
+	joinsDigits := func(a, sep, b rune) bool {
+		return (sep == ',' || sep == '\u00a0' || sep == '\u202f') && unicode.IsDigit(a) && unicode.IsDigit(b)
+	}
+	first, _ := utf8.DecodeRuneInString(want)
+	last, _ := utf8.DecodeLastRuneInString(want)
 	// Search within the citation, but check token boundaries against the document.
 	for start < end && want != "" {
 		i := bytes.Index(text[start:end], []byte(want))
 		if i < 0 {
 			return false
 		}
-		left, _ := utf8.DecodeLastRune(text[:start+i])
+		left, width := utf8.DecodeLastRune(text[:start+i])
+		prev, _ := utf8.DecodeLastRune(text[:start+i-width])
 		start += i + len(want)
 		right, n := utf8.DecodeRune(text[start:])
 		next, size := utf8.DecodeRune(text[start+n:])
+		if joinsDigits(prev, left, first) || joinsDigits(last, right, next) {
+			continue
+		}
 		if !word(left) && (!word(right) || right == '.' && (size == 0 || unicode.IsSpace(next))) {
 			return true
 		}
