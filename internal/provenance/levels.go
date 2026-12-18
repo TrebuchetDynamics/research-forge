@@ -423,3 +423,41 @@ func DirectoryLevel(root string) Level {
 	}
 	return level
 }
+
+// LatestRunOutputs verifies the latest receipt for this action, not an
+// unrelated run in the same directory. Never fall back past a damaged run.
+func LatestRunOutputs(root, action string) (Validation, []Output, error) {
+	failed := Validation{Level: Unverified}
+	events, err := Read(root)
+	if err != nil {
+		return failed, nil, err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		if e.Action != action || e.ActorKind != automation.ActorEngine {
+			continue
+		}
+		if !validRunID(e.RunID) {
+			return failed, nil, fmt.Errorf("invalid run ID")
+		}
+		data, err := readRoot(root, filepath.Join("provenance", "runs", e.RunID+".json"))
+		if err != nil || !matchesRun(e, e.RunID, data) {
+			return failed, nil, fmt.Errorf("receipt does not match engine event")
+		}
+		result, err := validate(root, data)
+		if err != nil {
+			return failed, nil, err
+		}
+		if result.RunID != e.RunID || result.Level != EngineVerified {
+			return failed, nil, fmt.Errorf("unverified run")
+		}
+		var record struct {
+			Outputs []Output `json:"outputs"`
+		}
+		if err := json.Unmarshal(data, &record); err != nil {
+			return failed, nil, err
+		}
+		return result, record.Outputs, nil
+	}
+	return failed, nil, fmt.Errorf("missing %s receipt", action)
+}

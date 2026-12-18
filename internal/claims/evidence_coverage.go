@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/parsing"
@@ -153,4 +154,25 @@ func (record Claim) Digest() string {
 		Evidence []EvidenceReference `json:"evidence"`
 	}{record.Text, record.Evidence})
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(data))
+}
+
+// MatchesResult uses the checker's scheme-specific normalization. Local IDs
+// cannot cross projects; resolve them through the library's public identifiers.
+func (row CoverageRow) MatchesResult(paper library.PaperRecord) bool {
+	if row.GapReason == "ambiguous_identifier" {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(row.Identifier.Scheme), "local") {
+		return identifierMatches(paper, row.Identifier)
+	}
+	ids := row.SourceIDs
+	if ids == nil {
+		return false
+	}
+	for _, id := range []Identifier{{"doi", ids.DOI}, {"doi", ids.CrossrefID}, {"arxiv", ids.ArXivID}, {"pmid", ids.PMID}, {"pmcid", ids.PMCID}, {"openalex", ids.OpenAlexID}, {"semantic-scholar", ids.SemanticScholarID}, {"ads", ids.ADSBibcode}} {
+		if identifierMatches(paper, id) {
+			return true
+		}
+	}
+	return false
 }
