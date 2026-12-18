@@ -117,6 +117,15 @@ func TestResearchSnapshotDiff(t *testing.T) {
 			t.Fatal(md)
 		}
 	})
+	t.Run("provider aliases", func(t *testing.T) {
+		left, right := batch(t, b), batch(t, b)
+		for dir, source := range map[string]string{left: "ads", right: "nasa-ads"} {
+			write(dir, "manifest.json", fmt.Sprintf(`{"schemaVersion":"1","createdAt":"2026-01-01T00:00:00Z","queries":["heat"],"sources":[%q],"results":1,"limit":3}`, source))
+		}
+		if r := diff(t, left, right); strings.Contains(strings.Join(r.CoverageWarnings, " "), "provider set differs") {
+			t.Fatal(r.CoverageWarnings)
+		}
+	})
 	t.Run("compatibility", func(t *testing.T) {
 		left, right := batch(t, a), batch(t, a)
 		const state = `{"schemaVersion":"1","queries":["climate"],"sources":["openalex","crossref"],"limit":10,"result_count":1,"completed":[{"source":"crossref","query":"climate","records":1},{"source":"openalex","query":"climate","records":0}]}`
@@ -135,6 +144,7 @@ func TestResearchSnapshotDiff(t *testing.T) {
 			{"batch-state.json", strings.Replace(state, `"records":1`, `"records":2`, 1)},
 			{"batch-state.json", strings.Replace(state, `,"records":0`, "", 1)},
 			{"batch-state.json", strings.Replace(state, `,"result_count":1`, "", 1)},
+			{"batch-state.json", strings.Replace(state, `"result_count":1`, `"result_count":1,"coverage":{"unique_records":1}`, 1)},
 			{"batch-state.json", "null"}, {"manifest.json", "{}"},
 		} {
 			write(right, "results.jsonl", a)

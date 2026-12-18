@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -119,7 +120,7 @@ func (s *snapshot) checkState(data []byte) error {
 		return fmt.Errorf("expected v1 checkpoint with result_count matching manifest.json")
 	}
 	if state.Limit != s.Limit || !slices.Equal(state.Queries, s.Queries) || !slices.Equal(state.Sources, s.Sources) ||
-		state.Interrupted != s.Interrupted || state.StopReason != s.StopReason || state.Budget != s.Budget || state.RequestsUsed != s.RequestsUsed {
+		state.Interrupted != s.Interrupted || !reflect.DeepEqual(state.BatchProgress, s.BatchProgress) {
 		return fmt.Errorf("batch plan or progress disagrees with manifest.json")
 	}
 	seen := map[string]bool{}

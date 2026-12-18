@@ -159,7 +159,14 @@ func coverageWarnings(a, b snapshot) []string {
 	if !same(a.Queries, b.Queries) {
 		warnings = append(warnings, "query set differs")
 	}
-	if !same(a.Sources, b.Sources) {
+	providers := func(s snapshot) []string {
+		names := slices.Clone(s.Sources)
+		for i, name := range names {
+			names[i] = search.CanonicalProvider(name)
+		}
+		return distinct(names)
+	}
+	if !slices.Equal(providers(a), providers(b)) {
 		warnings = append(warnings, "provider set differs")
 	}
 	if a.Limit != b.Limit || a.Budget != b.Budget {
