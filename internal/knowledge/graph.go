@@ -139,19 +139,26 @@ func BuildProjectKnowledgeGraphFromProject(projectPath string) (ProjectKnowledge
 		return ProjectKnowledgeGraph{}, err
 	}
 	input := ProjectGraphInput{CitationEdges: edges}
-	_ = readJSON(filepath.Join(projectPath, "data", "library.json"), &input.LibraryRecords)
+	data := filepath.Join(projectPath, "data")
+	if err := readOptionalJSON(data, &input.LibraryRecords, "library.json"); err != nil {
+		return ProjectKnowledgeGraph{}, err
+	}
+	if err := readOptionalJSON(data, &input.EvidenceItems, "evidence.items.json", "evidence.json"); err != nil {
+		return ProjectKnowledgeGraph{}, err
+	}
+	if err := readOptionalJSON(data, &input.ScreeningEvents, "screening.events.json"); err != nil {
+		return ProjectKnowledgeGraph{}, err
+	}
+	if err := readOptionalJSON(data, &input.ReportTrace, "claim-trace.json", "report-trace.json"); err != nil {
+		return ProjectKnowledgeGraph{}, err
+	}
+	input.ProvenanceEvents, err = provenance.Read(projectPath)
+	if err != nil && !os.IsNotExist(err) {
+		path := filepath.Join(projectPath, provenance.ReadRelativePath(projectPath))
+		return ProjectKnowledgeGraph{}, fmt.Errorf("read provenance %s: %w", path, err)
+	}
 	input.ParsedDocuments = append(readParsedDocuments(filepath.Join(projectPath, "parsed")), readTextDocuments(filepath.Join(projectPath, "documents", "text"))...)
-	if err := readJSON(filepath.Join(projectPath, "data", "evidence.items.json"), &input.EvidenceItems); err != nil {
-		_ = readJSON(filepath.Join(projectPath, "data", "evidence.json"), &input.EvidenceItems)
-	}
-	_ = readJSON(filepath.Join(projectPath, "data", "screening.events.json"), &input.ScreeningEvents)
 	input.AnalysisRuns = readAnalysisRuns(filepath.Join(projectPath, "analysis"))
-	if err := readJSON(filepath.Join(projectPath, "data", "claim-trace.json"), &input.ReportTrace); err != nil {
-		_ = readJSON(filepath.Join(projectPath, "data", "report-trace.json"), &input.ReportTrace)
-	}
-	if events, err := provenance.Read(projectPath); err == nil {
-		input.ProvenanceEvents = events
-	}
 	return BuildProjectKnowledgeGraph(input), nil
 }
 
@@ -435,6 +442,21 @@ func propertiesContain(m map[string]string, term string) bool {
 		}
 	}
 	return false
+}
+
+func readOptionalJSON(dir string, out any, names ...string) error {
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		err := readJSON(path, out)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read graph input %s: %w", path, err)
+		}
+		return nil
+	}
+	return nil
 }
 
 func readJSON(path string, out any) error {

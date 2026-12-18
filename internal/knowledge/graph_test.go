@@ -156,3 +156,62 @@ func TestKnowledgeGraphOptionalCitationInput(t *testing.T) {
 		})
 	}
 }
+
+func TestKnowledgeGraphOptionalProjectInputs(t *testing.T) {
+	for _, tc := range []struct {
+		path, empty, legacy, valid, node string
+	}{
+		{path: "data/library.json", empty: "[]"},
+		{path: "data/screening.events.json", empty: "[]"},
+		{"data/evidence.items.json", "[]", "data/evidence.json", `[{"PaperID":"p1","Status":"accepted"}]`, "evidence:p1:0"},
+		{"data/claim-trace.json", `{"claims":[]}`, "data/report-trace.json", `{"claims":[{"claimId":"c1","paperId":"p1"}]}`, "claim:c1"},
+		{provenance.EventsRelativePath, "", "data/provenance.jsonl", `{"id":"evt1","target":"p1"}`, "provenance:evt1"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			project := t.TempDir()
+			write := func(relative, content string) {
+				t.Helper()
+				path := filepath.Join(project, relative)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(badPath, wantNode string) {
+				t.Helper()
+				for name, build := range map[string]func(string) (ProjectKnowledgeGraph, error){"builder": BuildProjectKnowledgeGraphFromProject, "fallback": LoadProjectKnowledgeGraphFromProject} {
+					graph, err := build(project)
+					switch {
+					case badPath != "":
+						if err == nil || !strings.Contains(err.Error(), filepath.Join(project, badPath)) {
+							t.Errorf("%s: expected error naming %s, got %v", name, badPath, err)
+						}
+					case err != nil:
+						t.Errorf("%s: %v", name, err)
+					case wantNode != "" && !graph.HasNode(wantNode):
+						t.Errorf("%s: missing %s in %v", name, wantNode, graph.Nodes)
+					case wantNode == "" && len(graph.Nodes) != 0:
+						t.Errorf("%s: unexpected nodes %v", name, graph.Nodes)
+					}
+				}
+			}
+			check("", "")
+			if tc.legacy != "" {
+				write(tc.legacy, `{`)
+				check(tc.legacy, "")
+				write(tc.legacy, tc.valid)
+				check("", tc.node)
+			}
+			write(tc.path, tc.empty)
+			check("", "")
+			write(tc.path, `{`)
+			check(tc.path, "")
+			writeJSON(t, filepath.Join(project, "data", "knowledge-graph.json"), ProjectKnowledgeGraph{SchemaVersion: "1", Nodes: []KnowledgeNode{{ID: "paper:generated"}}})
+			if graph, err := LoadProjectKnowledgeGraphFromProject(project); err != nil || !graph.HasNode("paper:generated") {
+				t.Errorf("generated graph: %v, err=%v", graph, err)
+			}
+		})
+	}
+}
