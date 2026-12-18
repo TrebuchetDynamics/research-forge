@@ -35,6 +35,8 @@ type Requirement struct {
 	EvidenceHash string        `json:"evidence_hash"`
 	Status       string        `json:"status"`
 	Source       string        `json:"source"`
+
+	verifiedLiteral bool // Audit checks the exact bytes hashed below, without retaining the excerpt.
 }
 
 type PaperLocator struct {
@@ -167,6 +169,8 @@ func (q *Requirement) check(root *os.Root) error {
 	}
 	if err != nil || loc.End > len(text) || fmt.Sprintf("%x", sha256.Sum256(text)) != q.EvidenceHash || fmt.Sprintf("%x", sha256.Sum256(text[*loc.Start:loc.End])) != loc.ExcerptHash {
 		q.Status = "missing"
+	} else {
+		q.verifiedLiteral = containsLiteral(text, *loc.Start, loc.End, fmt.Sprint(q.Value))
 	}
 	return nil
 }
