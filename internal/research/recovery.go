@@ -179,11 +179,13 @@ func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchMan
 		job = nil
 	}
 	if requested != nil && (requested.Kind != search.BatchJobKind || !exists || state.JobID != requested.ID) {
-		if busy || requested.Status == jobs.Queued {
-			r.NextAction = "Wait for the writer, then check jobs status."
-		} else if requested.Status == jobs.Failed {
+		// A failure before the first checkpoint needs no writer-owned data.
+		// Report it even if Run has not yet released the lease.
+		if requested.Status == jobs.Failed && (!exists || !busy) {
 			r.StopReason = sources.StopErrorThreshold
 			r.NextAction = "Repair the failed source and verify the original job inputs and budget."
+		} else if busy || requested.Status == jobs.Queued {
+			r.NextAction = "Wait for the writer, then check jobs status."
 		}
 		return r, nil
 	}
