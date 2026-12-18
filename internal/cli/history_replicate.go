@@ -192,10 +192,7 @@ Examples:
 		}
 		outputs = append(outputs, filetxn.Output{Path: recordFile, Data: append(data, '\n'), Mode: 0644})
 	}
-	if opts.Project != "" {
-		inputs = append(inputs, filepath.Join(opts.Project, provenance.EventsRelativePath))
-	}
-	if err := prepareReplicationOutputs(inputs, outputs); err != nil {
+	if err := prepareReplicationOutputs(inputs, outputs, opts.Project); err != nil {
 		return writeError(stdout, stderr, opts, 1, "replicate_write_failed", err.Error())
 	}
 	failure := "replicate_write_failed"
@@ -229,33 +226,61 @@ Examples:
 	return 0
 }
 
-// Compare file identity for hard links and parent identity for absent targets
-// reached through different relative paths or directory aliases.
-func prepareReplicationOutputs(inputs []string, outputs []filetxn.Output) error {
+func prepareReplicationOutputs(inputs []string, outputs []filetxn.Output, project string) error {
+	var targets []string
 	for _, out := range outputs {
-		dir := filepath.Dir(out.Path)
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(out.Path), 0755); err != nil {
 			return err
 		}
-		parent, err := os.Stat(dir)
-		if err != nil {
-			return err
-		}
-		info, err := os.Stat(out.Path)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		for _, path := range inputs {
-			other, _ := os.Stat(path)
-			otherParent, _ := os.Stat(filepath.Dir(path))
-			sameName := filepath.Base(out.Path) == filepath.Base(path) && otherParent != nil && os.SameFile(parent, otherParent)
-			if sameName || info != nil && other != nil && os.SameFile(info, other) {
+		targets = append(targets, out.Path)
+	}
+	// The ledger is also a write target, even when no plan is saved.
+	if project != "" {
+		targets = append(targets, filepath.Join(project, provenance.EventsRelativePath))
+	}
+	for _, target := range targets {
+		for _, input := range inputs {
+			if sameReplicationPath(target, input) {
 				return fmt.Errorf("replication outputs must be distinct from each other and all inputs")
 			}
 		}
-		inputs = append(inputs, out.Path)
+		inputs = append(inputs, target)
 	}
 	return nil
+}
+
+// Compare identities for hard links. For missing evidence, walk matching
+// components back to an existing directory (possibly reached via an alias).
+func sameReplicationPath(a, b string) bool {
+	for {
+		x, ex := os.Stat(a)
+		y, ey := os.Stat(b)
+		if ex == nil && ey == nil {
+			return os.SameFile(x, y)
+		}
+		if !os.IsNotExist(ex) || !os.IsNotExist(ey) {
+			return false
+		}
+		if filepath.Base(a) != filepath.Base(b) {
+			return false
+		}
+		pa, pb := replicationParent(a), replicationParent(b)
+		if pa == a || pb == b {
+			return false
+		}
+		a, b = pa, pb
+	}
+}
+
+func replicationParent(path string) string {
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		return "."
+	}
+	if len(dir) > 1 {
+		return strings.TrimSuffix(dir, string(filepath.Separator))
+	}
+	return dir
 }
 
 func metadataRepositories(resolution sources.PaperResolution) []string {

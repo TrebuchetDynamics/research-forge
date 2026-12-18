@@ -64,7 +64,7 @@ func MetadataReplication(id string, oa bool, repos []string) Replication {
 	return Replication{Version: 1, PaperID: id, OA: &oa, Results: []ReplicationResult{result}}
 }
 
-var privatePath = regexp.MustCompile(`(?i)(^|[[:space:](=])(/|~[/\\]|\.\.?[/\\]|[a-z]:[/\\]|file:)|\\`)
+var privatePath = regexp.MustCompile(`(?i):/[^/]|(^|[[:space:](=,"'\x60])(/|~[/\\]|\.\.?[/\\]|[a-z]:[/\\]|file:)|\\`)
 
 func publicLabel(s string) bool {
 	return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\n\r\x00") && !privatePath.MatchString(s)
@@ -86,7 +86,15 @@ func ReadReplication(path string) (Replication, []string, error) {
 	if dec.Decode(new(any)) != io.EOF || record.Version != 1 || !publicLabel(record.PaperID) || len(record.Results) == 0 {
 		return record, nil, fmt.Errorf("expected one version 1 record with paper_id and results")
 	}
-	dir := filepath.Dir(path)
+	// Resolve the directory as opened, before cleaning any symlink/.. pair.
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return record, nil, err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return record, nil, err

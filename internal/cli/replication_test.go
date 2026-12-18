@@ -164,6 +164,38 @@ func TestReplicationReadiness(t *testing.T) {
 			t.Fatal("overwrote outputs")
 		}
 	})
+	t.Run("ledger is not evidence", func(t *testing.T) {
+		project := t.TempDir()
+		local := filepath.Join(project, "results.json")
+		write(t, local, strings.ReplaceAll(readinessFixture, "paper.txt", "provenance/events.jsonl"))
+		var out, stderr bytes.Buffer
+		if Execute([]string{"--project", project, "replicate", "--input", local}, &out, &stderr) == 0 || !strings.Contains(stderr.String(), "distinct") {
+			t.Errorf("expected collision: %s", &stderr)
+		}
+		if _, err := os.Stat(filepath.Join(project, "provenance/events.jsonl")); !os.IsNotExist(err) {
+			t.Fatal("created missing evidence")
+		}
+	})
+	t.Run("private source", func(t *testing.T) {
+		write(t, input, strings.Replace(readinessFixture, "appendix", "inferred:/home/alice/private", 1))
+		run(t, false, "--input", input)
+	})
+	t.Run("input directory", func(t *testing.T) {
+		base, target := t.TempDir(), t.TempDir()
+		if err := os.Mkdir(filepath.Join(target, "child"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(base, "link")
+		if err := os.Symlink(filepath.Join(target, "child"), link); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(target, "results.json"), readinessFixture)
+		write(t, filepath.Join(base, "paper.txt"), "test dev")
+		md := run(t, true, "--input", link+"/../results.json")
+		if strings.Contains(md, "split | inspected") {
+			t.Fatal("inspected paper outside input directory")
+		}
+	})
 	t.Run("excerpt", func(t *testing.T) {
 		write(t, paper, "test dev")
 		fixture := strings.Replace(readinessFixture, "9f86d081", "00000000", 1)
