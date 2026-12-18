@@ -22,10 +22,15 @@ import (
 )
 
 type AuditReport struct {
-	ProvenanceLevel provenance.Level `json:"provenance_level"`
-	SchemaVersion   string           `json:"schemaVersion"`
-	OK              bool             `json:"ok"`
-	Checks          []AuditCheck     `json:"checks"`
+	ValidationScope      string           `json:"validation_scope"`
+	StatisticalExecution string           `json:"statistical_execution"`
+	Redactions           map[string]int   `json:"redactions"`
+	ReplayInputs         []string         `json:"replay_inputs"`
+	BlockingReasons      []string         `json:"blocking_reasons"`
+	ProvenanceLevel      provenance.Level `json:"provenance_level"`
+	SchemaVersion        string           `json:"schemaVersion"`
+	OK                   bool             `json:"ok"`
+	Checks               []AuditCheck     `json:"checks"`
 }
 
 type AuditCheck struct {
@@ -35,20 +40,21 @@ type AuditCheck struct {
 }
 
 func Audit(packagePath string) (AuditReport, error) {
-	report := AuditReport{SchemaVersion: "1", OK: true}
+	report := AuditReport{
+		SchemaVersion: "1", OK: true, ProvenanceLevel: provenance.Unverified,
+		ValidationScope: "audit_only", StatisticalExecution: "not_run",
+		ReplayInputs: []string{}, BlockingReasons: []string{},
+	}
 	manifest, err := readManifest(packagePath)
 	if err != nil {
-		return AuditReport{}, err
+		return AuditReport{}, fmt.Errorf("manifest: %w", err)
 	}
 	add := func(code string, ok bool, message string) {
 		report.Checks = append(report.Checks, AuditCheck{Code: code, OK: ok, Message: message})
 		if !ok {
 			report.OK = false
+			report.BlockingReasons = append(report.BlockingReasons, code+": "+message)
 		}
-	}
-	report.ProvenanceLevel = provenance.DirectoryLevel(filepath.Join(packagePath, "project"))
-	if manifest.ProvenanceLevel != "" {
-		add("provenance_level", manifest.ProvenanceLevel == report.ProvenanceLevel, "computed provenance: "+string(report.ProvenanceLevel))
 	}
 	add("manifest_schema", manifest.SchemaVersion == packageSchemaVersion, "manifest schema version is supported")
 	manifestFieldsOK, manifestFieldsMsg := auditManifestFields(manifest)
@@ -59,10 +65,16 @@ func Audit(packagePath string) (AuditReport, error) {
 	if !referencePathsOK {
 		return report, nil
 	}
+	report.ProvenanceLevel = provenance.DirectoryLevel(filepath.Join(packagePath, "project"))
+	if manifest.ProvenanceLevel != "" {
+		add("provenance_level", manifest.ProvenanceLevel == report.ProvenanceLevel, "computed provenance: "+string(report.ProvenanceLevel))
+	}
+	report.ReplayInputs = availableReplayInputs(packagePath, manifest)
 	for _, ref := range refs {
 		add("referenced_file", exists(filepath.Join(packagePath, filepath.FromSlash(ref))), ref)
 	}
-	add("redaction_report", manifest.RedactionReportRef != "" && exists(filepath.Join(packagePath, manifest.RedactionReportRef)), "redaction report present")
+	report.Redactions = redactionCounts(filepath.Join(packagePath, manifest.RedactionReportRef))
+	add("redaction_report", report.Redactions != nil, "expected a readable redaction report")
 	checksumOK, checksumMsg := verifyChecksums(packagePath, manifest.ChecksumManifestRef)
 	add("checksums", checksumOK, checksumMsg)
 	contentPrivacyOK, contentPrivacyMsg := auditPackageContentPrivacy(packagePath)
@@ -586,7 +598,35 @@ func auditManifestFields(manifest Manifest) (bool, string) {
 	return true, "required manifest fields are present"
 }
 
+// Count policy entries rather than echoing potentially private paths or reasons.
+func redactionCounts(path string) map[string]int {
+	data, err := os.ReadFile(path)
+	var redactions RedactionReport
+	if err != nil || json.Unmarshal(data, &redactions) != nil || redactions.SchemaVersion != packageSchemaVersion {
+		return nil
+	}
+	counts := map[string]int{}
+	for _, item := range redactions.Items {
+		switch item.Action {
+		case "excluded", "included-if-approved", "rewritten":
+			counts[item.Action]++
+		default:
+			counts["other"]++
+		}
+	}
+	return counts
+}
+
 func validatePackageReferences(packagePath string, refs []string) (bool, string) {
+	// Provenance and other checks also inspect paths not listed in the manifest.
+	if err := filepath.WalkDir(packagePath, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || entry.Type().IsRegular() {
+			return err
+		}
+		return fmt.Errorf("unsupported non-regular package entry %s", entry.Name())
+	}); err != nil {
+		return false, err.Error()
+	}
 	for _, ref := range refs {
 		if err := security.ValidatePathWithinRoot(packagePath, ref); err != nil {
 			return false, fmt.Sprintf("invalid package reference %s: %v", ref, err)
@@ -657,11 +697,12 @@ func verifyChecksums(packagePath, checksumRef string) (bool, string) {
 		if line == "" {
 			continue
 		}
-		parts := strings.Fields(line)
-		if len(parts) < 2 {
+		// The entire remainder names the target, including any spaces.
+		sep := strings.IndexAny(line, " \t")
+		if sep != sha256.Size*2 {
 			return false, "invalid checksum line"
 		}
-		expected, rel := parts[0], parts[1]
+		expected, rel := line[:sep], strings.TrimSpace(line[sep:])
 		if err := security.ValidatePathWithinRoot(packagePath, rel); err != nil {
 			return false, fmt.Sprintf("invalid checksum target %s: %v", rel, err)
 		}
