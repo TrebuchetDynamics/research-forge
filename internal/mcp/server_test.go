@@ -192,8 +192,11 @@ func TestToolCLIParity(t *testing.T) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
 		}
-		write(t, filepath.Join(dir, "manifest.json"), `{"queries":["snapshot"],"sources":["openalex"],"results":1,"deduped":1,"createdAt":"2026-01-01T00:00:00Z"}`)
-		write(t, filepath.Join(dir, "results-deduped.jsonl"), `{"title":"Snapshot paper","year":2024,"identifiers":{"DOI":"10.1/snapshot"}}`+"\n")
+		write(t, filepath.Join(dir, "manifest.json"), `{"queries":["snapshot"],"sources":["openalex"],"results":4,"deduped":4,"createdAt":"2026-01-01T00:00:00Z"}`)
+		write(t, filepath.Join(dir, "results-deduped.jsonl"), `{"title":"Snapshot paper","year":2024,"identifiers":{"DOI":"10.1/snapshot"}}
+{"title":"PubMed","identifiers":{"PMID":"42"}}
+{"title":"OpenAlex","identifiers":{"OpenAlexID":"W123"}}
+{"title":"Semantic","identifiers":{"SemanticScholarID":"S123"}}`+"\n")
 	}
 	index, err := retrieval.OpenSQLiteIndex(filepath.Join(project, "data", "retrieval.db"))
 	if err != nil {
@@ -218,6 +221,23 @@ func TestToolCLIParity(t *testing.T) {
 			got := call(t, ctx, session, tc.name, tc.args)
 			want := runCLI(t, tc.command...)
 			equalJSON(t, got, want)
+			if tc.name == "compare" {
+				var result struct {
+					Data research.CompareResult `json:"data"`
+				}
+				if err := json.Unmarshal(got, &result); err != nil {
+					t.Fatal(err)
+				}
+				if result.Data.Total != 4 || len(result.Data.Papers) != 4 {
+					t.Fatalf("comparison: %s", got)
+				}
+				for i, id := range []string{"openalex:W123", "pmid:42", "semantic_scholar:S123", "10.1/snapshot"} {
+					p := result.Data.Papers[i]
+					if p.ID != id || !reflect.DeepEqual(p.In, []string{"first", "second"}) {
+						t.Errorf("paper %d: %+v", i, p)
+					}
+				}
+			}
 		})
 	}
 	t.Run("claim_check", func(t *testing.T) {

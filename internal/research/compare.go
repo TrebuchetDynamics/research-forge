@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 )
 
 type CompareOptions struct {
@@ -23,6 +25,40 @@ type CompareResult struct {
 	Papers   []ComparisonPaper `json:"papers"`
 	Total    int               `json:"total"`
 	Markdown string            `json:"-"`
+}
+
+// Shadow only Paper.Identifiers so the other report fields retain strict decoding.
+type comparisonRecord struct {
+	Paper
+	Identifiers library.Identifiers `json:"identifiers"`
+}
+
+// DOI and arXiv keep their original display, but never share a key space.
+func comparisonID(ids library.Identifiers) (key, display string) {
+	normalized := ids.Normalized()
+	if doi := strings.TrimSpace(ids.DOI); doi != "" {
+		return "doi:" + normalized.DOI, doi
+	}
+	if arxiv := strings.TrimSpace(ids.ArXivID); arxiv != "" {
+		return "arxiv:" + arxiv, arxiv
+	}
+	if doi := library.NoticeDOI(ids.CrossrefID); doi != "" {
+		return "doi:" + doi, doi
+	}
+	for _, id := range []struct{ prefix, value string }{
+		{"pmid:", normalized.PMID},
+		{"pmcid:", normalized.PMCID},
+		{"openalex:", normalized.OpenAlexID},
+		{"semantic_scholar:", normalized.SemanticScholarID},
+		{"ads_bibcode:", normalized.ADSBibcode},
+		{"crossref:", strings.TrimSpace(ids.CrossrefID)},
+	} {
+		if id.value != "" {
+			key = id.prefix + id.value
+			return key, key
+		}
+	}
+	return "", ""
 }
 
 // Compare builds the identifier-indexed union and overlap of search sessions.
@@ -49,98 +85,50 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 		seenLabels[label] = struct{}{}
 	}
 
-	// Read deduped results from each dir
-	type dirPapers struct {
-		label  string
-		papers []Paper
+	type compareRow struct {
+		Key, Title, ID string
+		Matches        []bool
+		Abstract       bool
 	}
-	sets := make([]dirPapers, len(dirs))
+	union := map[string]*compareRow{}
+	counts := make([]int, len(dirs))
 	for i, d := range dirs {
 		resultsPath := filepath.Join(d, "results-deduped.jsonl")
 		data, err := os.ReadFile(resultsPath)
 		if err != nil {
 			return CompareResult{}, failure(fmt.Sprintf("compare_read_%d_failed", i), err)
 		}
-		papers, err := decodeReportResults(data, resultsPath)
+		papers, err := decodeTitledResults[comparisonRecord](data, resultsPath)
 		if err != nil {
 			return CompareResult{}, failure(fmt.Sprintf("compare_read_%d_failed", i), err)
 		}
-		sets[i] = dirPapers{label: labels[i], papers: papers}
-	}
-
-	// Build DOI-indexed union
-	type paperInfo struct {
-		Title           string
-		DOI             string
-		ArXivID         string
-		PresentIn       []string // label indices
-		AbstractPresent bool
-	}
-	union := map[string]*paperInfo{} // DOI -> info
-	for _, s := range sets {
-		for _, p := range s.papers {
-			doi := p.Identifiers.DOI
-			if doi == "" {
-				doi = p.Identifiers.ArXivID
-			}
-			if doi == "" {
+		counts[i] = len(papers)
+		for _, p := range papers {
+			key, id := comparisonID(p.Identifiers)
+			if key == "" {
 				continue
 			}
-			if _, ok := union[doi]; !ok {
-				union[doi] = &paperInfo{
-					Title:   p.Title,
-					DOI:     p.Identifiers.DOI,
-					ArXivID: p.Identifiers.ArXivID,
-				}
+			r := union[key]
+			if r == nil {
+				r = &compareRow{Key: key, Title: p.Title, ID: id, Matches: make([]bool, len(dirs))}
+				union[key] = r
 			}
-			union[doi].PresentIn = append(union[doi].PresentIn, s.label)
-			if p.Abstract != "" {
-				union[doi].AbstractPresent = true
-			}
+			r.Matches[i] = true
+			r.Abstract = r.Abstract || p.Abstract != ""
 		}
 	}
 
-	// Build comparison table
-	type compareRow struct {
-		Title    string
-		DOI      string
-		ArXivID  string
-		Matches  []bool // one per dir, in order
-		UniqueIn string // which label if only in one
-		Abstract bool
+	rows := make([]*compareRow, 0, len(union))
+	for _, row := range union {
+		rows = append(rows, row)
 	}
-	rows := make([]compareRow, 0, len(union))
-	for _, info := range union {
-		r := compareRow{
-			Title:    info.Title,
-			DOI:      info.DOI,
-			ArXivID:  info.ArXivID,
-			Matches:  make([]bool, len(dirs)),
-			Abstract: info.AbstractPresent,
-		}
-		unique := ""
-		seenCount := 0
-		for i, s := range sets {
-			for _, label := range info.PresentIn {
-				if label == s.label {
-					r.Matches[i] = true
-					unique = s.label
-					seenCount++
-					break
-				}
-			}
-		}
-		if seenCount == 1 {
-			r.UniqueIn = unique
-		}
-		rows = append(rows, r)
-	}
-
-	// Sort rows: overlap first (more dirs = higher), then title
 	sort.Slice(rows, func(i, j int) bool {
 		ci, cj := countTrue(rows[i].Matches), countTrue(rows[j].Matches)
 		if ci != cj {
 			return ci > cj
+		}
+		if rows[i].Title == rows[j].Title {
+			return rows[i].Key < rows[j].Key
 		}
 		return rows[i].Title < rows[j].Title
 	})
@@ -149,7 +137,7 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 	var sb strings.Builder
 	sb.WriteString("# Comparison\n\n")
 	for i, d := range dirs {
-		fmt.Fprintf(&sb, "- **%s:** `%s` (%d papers)\n", labels[i], d, len(sets[i].papers))
+		fmt.Fprintf(&sb, "- **%s:** `%s` (%d papers)\n", labels[i], d, counts[i])
 	}
 	sb.WriteString("\n")
 
@@ -173,10 +161,6 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 		sb.WriteString(" | |\n")
 	} else {
 		for i, r := range rows {
-			id := r.DOI
-			if id == "" {
-				id = r.ArXivID
-			}
 			absSym := ""
 			if r.Abstract {
 				absSym = "✓"
@@ -189,7 +173,7 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 				}
 				fmt.Fprintf(&sb, " %s |", sym)
 			}
-			fmt.Fprintf(&sb, " %s | %s |\n", id, absSym)
+			fmt.Fprintf(&sb, " %s | %s |\n", r.ID, absSym)
 		}
 	}
 	sb.WriteString("\n")
@@ -211,7 +195,7 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 	fmt.Fprintf(&sb, "- **Total unique papers across all dirs:** %d\n", len(rows))
 	fmt.Fprintf(&sb, "- **In all directories:** %d\n", totalOverlap)
 	fmt.Fprintf(&sb, "- **Unique to one directory:** %d\n", uniqueOnly)
-	for i, s := range sets {
+	for i := range dirs {
 		shared := 0
 		for _, r := range rows {
 			if r.Matches[i] && countTrue(r.Matches) > 1 {
@@ -224,12 +208,12 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 				onlyIn++
 			}
 		}
-		fmt.Fprintf(&sb, "- **%s:** %d papers (%d shared, %d unique)\n", labels[i], len(s.papers), shared, onlyIn)
+		fmt.Fprintf(&sb, "- **%s:** %d papers (%d shared, %d unique)\n", labels[i], counts[i], shared, onlyIn)
 	}
 
 	// Gap analysis
 	sb.WriteString("\n## Gaps\n\n")
-	for i := range sets {
+	for i := range dirs {
 		var missingTitle []string
 		for _, r := range rows {
 			if !r.Matches[i] {
@@ -268,11 +252,7 @@ func (s Service) Compare(opts CompareOptions) (CompareResult, error) {
 				in = append(in, labels[j])
 			}
 		}
-		id := r.DOI
-		if id == "" {
-			id = r.ArXivID
-		}
-		items[i] = ComparisonPaper{Title: r.Title, ID: id, In: in}
+		items[i] = ComparisonPaper{Title: r.Title, ID: r.ID, In: in}
 	}
 	return CompareResult{Labels: labels, Papers: items, Total: len(items), Markdown: result}, nil
 }
