@@ -1590,7 +1590,7 @@ func parseReportBuild(args []string) (string, []string, bool) {
 
 func executePackage(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge package <create|fixture|audit|replay|archive|restore>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge package <create|fixture|verify|audit|replay|archive|restore>")
 	}
 	switch args[0] {
 	case "archive":
@@ -1617,46 +1617,38 @@ func executePackage(args []string, stdout, stderr io.Writer, opts globalOptions)
 		}
 		fmt.Fprintf(stdout, "restored review package to %s\n", args[2])
 		return 0
-	case "audit":
+	case "verify", "audit", "replay":
+		command := args[0]
 		if len(args) != 2 {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge package audit <package-dir>")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge package "+command+" <package-dir>")
 		}
 		report, err := reviewpkg.Audit(args[1])
 		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "package_audit_failed", err.Error())
+			return writeError(stdout, stderr, opts, 1, "package_"+command+"_failed", err.Error())
+		}
+		code := 0
+		if !report.OK {
+			code = 1
 		}
 		if opts.JSON {
-			code := 0
-			if !report.OK {
-				code = 1
+			return writeJSON(stdout, code, map[string]any{command: report, "ok": report.OK})
+		}
+		fmt.Fprintf(stdout, "package %s ok=%t checks=%d (audit only; statistics not run)\n", command, report.OK, len(report.Checks))
+		if command == "verify" {
+			fmt.Fprintf(stdout, "provenance: %s\nredactions: excluded=%d rewritten=%d included-if-approved=%d other=%d\n",
+				report.ProvenanceLevel, report.Redactions["excluded"], report.Redactions["rewritten"], report.Redactions["included-if-approved"], report.Redactions["other"])
+			for _, ref := range report.ReplayInputs {
+				fmt.Fprintf(stdout, "replay input: %s\n", ref)
 			}
-			return writeJSON(stdout, code, map[string]any{"audit": report, "ok": report.OK})
-		}
-		fmt.Fprintf(stdout, "package audit ok=%t checks=%d\n", report.OK, len(report.Checks))
-		if !report.OK {
-			return 1
-		}
-		return 0
-	case "replay":
-		if len(args) != 2 {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge package replay <package-dir>")
-		}
-		report, err := reviewpkg.Replay(args[1])
-		if err != nil {
-			return writeError(stdout, stderr, opts, 1, "package_replay_failed", err.Error())
-		}
-		if opts.JSON {
-			code := 0
-			if !report.OK {
-				code = 1
+			for _, check := range report.Checks {
+				fmt.Fprintf(stdout, "%s ok=%t: %s\n", check.Code, check.OK, check.Message)
 			}
-			return writeJSON(stdout, code, map[string]any{"replay": report, "ok": report.OK})
+		} else {
+			for _, reason := range report.BlockingReasons {
+				fmt.Fprintln(stdout, reason)
+			}
 		}
-		fmt.Fprintf(stdout, "package replay ok=%t checks=%d\n", report.OK, len(report.Checks))
-		if !report.OK {
-			return 1
-		}
-		return 0
+		return code
 	case "fixture":
 		outPath, createdBy, question, ok := parsePackageCreate(args[1:])
 		if !ok {
@@ -4234,6 +4226,10 @@ func helpSections() []helpSection {
 			Name:        "project",
 			Description: "Full auditable systematic review project (optional; required for forge/screening/evidence workflows).",
 			Commands: []helpCommand{
+				{
+					Usage:       "rforge package verify <package-dir>",
+					Description: "Check package integrity offline. Like package audit and package replay, this runs no scripts or statistics.",
+				},
 				{
 					Usage:       "rforge project create <path> --title <title>",
 					Description: "Create a ResearchForge project with manifest, lockfile, database, and provenance log.",
