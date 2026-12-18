@@ -74,7 +74,7 @@ func RankSavedDiscovery(dir string) (RankedDiscovery, error) {
 	if err != nil {
 		return result, err
 	}
-	papers, prefix, err := checkpointPrefix(results, data, state.ResultCount)
+	papers, prefix, err := CheckpointPrefix(results, data, state.ResultCount)
 	if err != nil {
 		return result, err
 	}
@@ -108,7 +108,7 @@ func RankDiscoveryPrefix(dir string, state BatchState) (RankedDiscovery, error) 
 	if err != nil {
 		return RankedDiscovery{}, err
 	}
-	papers, prefix, err := checkpointPrefix("results.jsonl", data, state.ResultCount)
+	papers, prefix, err := CheckpointPrefix("results.jsonl", data, state.ResultCount)
 	if err != nil {
 		return RankedDiscovery{}, err
 	}
@@ -131,9 +131,9 @@ func rankSnapshot(dir string, result RankedDiscovery, papers []library.PaperReco
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
-// The CLI accepts both names for the same ADS connector. Keep the saved
+// CanonicalProvider folds both CLI names for the ADS connector. Keep the saved
 // spelling on positions, but compare provenance and count votes by provider.
-func rankProvider(source string) string {
+func CanonicalProvider(source string) string {
 	if source == "nasa-ads" {
 		return "ads"
 	}
@@ -150,7 +150,7 @@ func (r *RankedDiscovery) assignPositions(dir string, papers []library.PaperReco
 			return nil, fmt.Errorf("invalid or duplicate completed pair %q / %q (%d records)", pair.Source, pair.Query, pair.Records)
 		}
 		seen[key] = true
-		provider := rankProvider(pair.Source)
+		provider := CanonicalProvider(pair.Source)
 		r.Sources[provider] = SourceYield{}
 		path := pair.RawFile
 		if _, used := r.Checksums[path]; used || path != filepath.Join("raw", filepath.Base(path)) || strings.Contains(filepath.Base(path), `\`) {
@@ -183,7 +183,7 @@ func (r *RankedDiscovery) assignPositions(dir string, papers []library.PaperReco
 				return nil, fmt.Errorf("%s row %d: invalid results.jsonl record %d: %w", path, rank, len(positions)+1, err)
 			}
 			for _, ref := range p.SourceRefs {
-				if rankProvider(ref.Source) != provider {
+				if CanonicalProvider(ref.Source) != provider {
 					return nil, fmt.Errorf("%s row %d: source %q does not match %q", path, rank, ref.Source, pair.Source)
 				}
 			}
@@ -205,7 +205,7 @@ func (r *RankedDiscovery) fuse(papers []library.PaperRecord, positions []Discove
 		best := map[string]int{}
 		for _, index := range group.RecordIndexes {
 			p := positions[index]
-			provider := rankProvider(p.Source)
+			provider := CanonicalProvider(p.Source)
 			if prev, ok := best[provider]; !ok || p.Rank < g.Positions[prev].Rank {
 				best[provider] = len(g.Positions)
 			}

@@ -41,7 +41,7 @@ var (
 	Date    = "unknown"
 )
 
-var topLevelCommands = []string{"help", "vault", "version", "capabilities", "decisions", "benchmark", "automation", "completion", "forge", "project", "doctor", "service", "library", "search", "jobs", "mcp", "citations", "oa", "duplicate", "import", "export", "oss", "pdf", "parse", "index", "knowledge", "graph", "retrieve", "research", "protocol", "screen", "prisma", "extraction", "extract", "evidence", "claim", "analysis", "report", "package", "archive", "ui", "watch", "inbox", "fetch", "provenance", "journal", "goal", "meta", "paper", "rank", "brief", "compare", "lit", "note", "history", "replicate", "audit", "draft"}
+var topLevelCommands = []string{"help", "vault", "version", "capabilities", "decisions", "benchmark", "automation", "completion", "forge", "project", "doctor", "service", "library", "search", "jobs", "mcp", "citations", "oa", "duplicate", "import", "export", "oss", "pdf", "parse", "index", "knowledge", "graph", "retrieve", "research", "protocol", "screen", "prisma", "extraction", "extract", "evidence", "claim", "analysis", "report", "package", "archive", "ui", "watch", "inbox", "fetch", "provenance", "journal", "goal", "meta", "paper", "rank", "brief", "compare", "diff", "lit", "note", "history", "replicate", "audit", "draft"}
 
 type globalOptions struct {
 	JSON     bool
@@ -182,6 +182,8 @@ func ExecuteWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		return executeObsidian(remaining[1:], stdout, stderr, opts)
 	case "audit":
 		return executeAudit(remaining[1:], stdout, stderr, opts)
+	case "diff":
+		return executeDiff(remaining[1:], stdout, stderr, opts)
 	case "paper", "rank", "brief", "compare", "lit", "note", "history", "replicate", "draft":
 		return executeWorkflowCommand(remaining[0], remaining[1:], stdout, stderr, opts)
 	default:
@@ -4153,6 +4155,10 @@ func helpSections() []helpSection {
 				{
 					Usage:       "rforge brief <search-dir> [--out <brief.md>]",
 					Description: "One-page research brief: coverage, stop reason, pair counts, evidence, gaps and safe next steps.",
+				},
+				{
+					Usage:       diffUsage,
+					Description: "Compare two saved search batches offline; distinguish metadata changes from missing coverage.",
 				},
 				{
 					Usage:       "rforge compare <dir1> <dir2> [<dir3>...] [--out <diff.md>] [--labels l1,l2,...]",
