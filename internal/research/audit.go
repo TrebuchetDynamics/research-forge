@@ -1,6 +1,7 @@
 package research
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -96,13 +97,21 @@ func AuditPaper(input, repo, rev, mapping string) (PaperAudit, error) {
 }
 
 // Do not accept e.g. 0.001 inside 0.0015 or 32 inside -32.
-func containsLiteral(text, want string) bool {
-	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_+.-", r) }
-	for before, after, ok := strings.Cut(text, want); ok; before, after, ok = strings.Cut(after, want) {
-		left, _ := utf8.DecodeLastRuneInString(before)
-		right, n := utf8.DecodeRuneInString(after)
-		next, _ := utf8.DecodeRuneInString(after[n:])
-		if !word(left) && (!word(right) || right == '.' && (next == utf8.RuneError || unicode.IsSpace(next))) {
+func containsLiteral(text []byte, start, end int, want string) bool {
+	word := func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_+.-−", r)
+	}
+	// Search within the citation, but check token boundaries against the document.
+	for start < end && want != "" {
+		i := bytes.Index(text[start:end], []byte(want))
+		if i < 0 {
+			return false
+		}
+		left, _ := utf8.DecodeLastRune(text[:start+i])
+		start += i + len(want)
+		right, n := utf8.DecodeRune(text[start:])
+		next, size := utf8.DecodeRune(text[start+n:])
+		if !word(left) && (!word(right) || right == '.' && (size == 0 || unicode.IsSpace(next))) {
 			return true
 		}
 	}

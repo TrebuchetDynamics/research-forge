@@ -1,6 +1,7 @@
 package research
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/oss"
 )
@@ -17,14 +19,16 @@ type auditRepo string
 // Pin the Git directory too: never discover a parent repository or let a
 // partial clone contact a remote to resolve missing objects.
 func (r auditRepo) git(args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"--git-dir=.git", "--no-replace-objects", "-c", "core.hooksPath=" + os.DevNull}, args...)...)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir=.git", "--no-replace-objects", "-c", "core.hooksPath=" + os.DevNull}, args...)...)
 	cmd.Dir = string(r)
 	for _, v := range oss.IsolatedGitEnv() {
 		if !strings.HasPrefix(v, "GIT_") {
 			cmd.Env = append(cmd.Env, v)
 		}
 	}
-	cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1", "GIT_ALLOW_PROTOCOL=", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
 	data, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git %s failed in local repository: %w", args[0], err)

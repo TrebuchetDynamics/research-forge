@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/oss"
 )
@@ -24,7 +26,9 @@ func TestPaperImplementationAudit(t *testing.T) {
 	}
 	git := func(dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", args...)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(oss.IsolatedGitEnv(), "GIT_AUTHOR_DATE=2001-01-01T00:00:00Z", "GIT_COMMITTER_DATE=2001-01-01T00:00:00Z")
 		b, err := cmd.CombinedOutput()
@@ -53,13 +57,12 @@ func TestPaperImplementationAudit(t *testing.T) {
 	commit()
 	write(config, "dirty")
 	input, record, mapping, paper := filepath.Join(dir, "input.json"), filepath.Join(dir, "record.json"), filepath.Join(dir, "map.json"), filepath.Join(dir, "paper.txt")
-	text := "rate 0.001 batch 32"
+	text := "rate 0.001 batch 32 larger rate 0.0015"
 	write(paper, text)
-	req := func(value string) string {
-		start := strings.Index(text, value)
+	req := func(value string, start int) string {
 		return fmt.Sprintf(`{"field":"parameters","reported_value":%s,"source":"paper","status":"reported","paper_locator":{"path":"paper.txt","start":%d,"end":%d,"excerpt_hash":"%x"},"evidence_hash":"%x"}`, value, start, start+len(value), sha256.Sum256([]byte(value)), sha256.Sum256([]byte(text)))
 	}
-	write(input, `{"version":1,"paper_id":"p","results":[{"id":"r","requirements":[`+req("0.001")+","+req("32")+`]}]}`)
+	write(input, `{"version":1,"paper_id":"p","results":[{"id":"r","requirements":[`+req("0.001", strings.Index(text, "0.001"))+","+req("32", strings.Index(text, "32"))+`]}]}`)
 	run := func(t *testing.T, ok bool, args ...string) string {
 		t.Helper()
 		var out, errs bytes.Buffer
@@ -113,6 +116,15 @@ func TestPaperImplementationAudit(t *testing.T) {
 				}
 			}
 		}
+		// Both hashes are correct, but this span clips the last digit of 0.0015.
+		clipped := req("0.001", strings.Index(text, "0.0015"))
+		clippedInput := filepath.Join(dir, "clipped.json")
+		write(clippedInput, `{"version":1,"paper_id":"p","results":[{"id":"r","requirements":[`+clipped+`]}]}`)
+		run(t, true, "replicate", "--input", clippedInput, "--record-out", record)
+		if got := audit(t, true, rev, rate, "--json"); strings.Contains(got, "reported_value") || !strings.Contains(got, "unresolved") {
+			t.Fatal(got)
+		}
+		run(t, true, "replicate", "--input", input, "--record-out", record)
 		write(paper, text+"!")
 		defer write(paper, text)
 		got := audit(t, true, rev, rate, "--json")
