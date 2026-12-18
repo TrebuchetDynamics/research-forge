@@ -375,3 +375,38 @@ failed searches and other **Coverage gaps** are not questions. **Recurring Terms
 uses only corpus titles and abstracts. If a selected results, screening or claim
 ledger JSONL line is damaged, repair the reported line and rerun; the previous
 report and receipt are not replaced.
+
+## Explain a claim
+
+```sh
+rforge --project review claim explain --id shade
+rforge --project review --json claim explain --id shade --research-dir research
+```
+
+The first command prints the same trail as the second command's `data` object,
+but without searching for discovery records. Neither command fetches papers,
+writes a snapshot or grants approval. Use `claim list` to find a missing ID.
+
+- `references` follows the latest claim's evidence order, including conflicting
+  and context references. It uses full ledger coverage, not a ranked answer.
+  Compare `citedHash` with `actualHash` and check `gapReason` before relying on a
+  location. `passageMatch.start` and `end` are half-open UTF-8 byte offsets in
+  the passage; `passageMatch.offsets` locates the match in the parser stream.
+  No passage text is reproduced. For a mismatch, check the parsed document
+  against the cited version before revising the reference.
+- `storedFacets` and `review` show recorded assessments and attribution, not a
+  new judgment. `impacts` lists current inbox events for this claim digest,
+  including notice reasons and evidence digests. `reviewCurrent` checks the
+  reviewer's binding to this claim and event set, not whether every passage
+  passes. A later correction can leave an old approval visible but not current.
+- Only an explicit `--research-dir` selects a local batch directory or its
+  immediate topic directories. Each `candidates` entry links a normalized ID
+  to a completed source/query pair and the first matching one-based `result`
+  in its committed `results.jsonl` range. Sensitive queries are redacted;
+  raw filenames can contain query fragments, so the trail uses a checksum.
+  Even one match is **not proof of original discovery or import**.
+- `engine_verified` concerns the search artifacts only: the batch receipt,
+  engine event, checkpoint, results and raw output must validate together.
+  For `unverified`, restore the matching receipt and files before relying on
+  that hop. `discoveryGap` marks a missing match; `discoveryGaps` reports
+  unreadable or inconsistent batches. Uncommitted results are never matched.
