@@ -98,6 +98,17 @@ func TestResearchSnapshotDiff(t *testing.T) {
 			t.Errorf("expected readable coverage limits: %s", md)
 		}
 	})
+	t.Run("skipped retry", func(t *testing.T) {
+		calls := paperEndpoint(t, true)
+		dir := t.TempDir()
+		run(t, "--project", t.TempDir(), "search", "batch", "--sources", "wigolo", "--query", "dust", "--out", dir, "--continue-on-error")
+		t.Setenv("RFORGE_WIGOLO_URL", "")
+		run(t, "search", "resume", "--failures", filepath.Join(dir, "failures.jsonl"), "--out", dir)
+		r := diff(t, dir, dir)
+		if calls.Load() != 1 || !strings.Contains(strings.Join(r.CoverageWarnings, " "), "provider failures or skips") {
+			t.Fatalf("skipped retry coverage: %+v", r)
+		}
+	})
 	t.Run("boundary", func(t *testing.T) {
 		const unknown = `{"Title":"Ocean heat"}`
 		left := batch(t, a, b, unknown)

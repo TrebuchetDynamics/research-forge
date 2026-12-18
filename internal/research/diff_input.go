@@ -146,14 +146,21 @@ func (s *snapshot) checkState(data []byte) error {
 			return fmt.Errorf("invalid failure for %q / %q", f.Source, f.Query)
 		}
 		seen[key] = true
-		if f.Skipped {
+		if f.Skipped && (!state.RetriedOutsideJob || f.Query == "") {
 			skipped++
 			unavailable[f.Source] = f.Error
 		}
 		f.Error = safeText(f.Error)
 		s.FailedPairs = append(s.FailedPairs, f)
 	}
-	if skipped != s.Skipped || len(state.Failures)-skipped != s.Failures {
+	// search resume counts every remaining failure (including skips) and
+	// computes pending pairs without excluding unconfigured providers.
+	failures := len(state.Failures) - skipped
+	if state.RetriedOutsideJob {
+		failures = len(state.Failures)
+		unavailable = nil
+	}
+	if skipped != s.Skipped || failures != s.Failures {
 		return fmt.Errorf("failure counts disagree with manifest.json")
 	}
 	state.BatchState.Completed = s.Completed
