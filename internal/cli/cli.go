@@ -4146,7 +4146,7 @@ func helpSections() []helpSection {
 				},
 				{
 					Usage:       "rforge lit --research-dir <dir> [--out <dir>]",
-					Description: "Cross-topic literature synthesis: consensus themes, cross-topic papers, open questions, screening status. Writes LIT.md + provenance.",
+					Description: "Summarize Recurring Terms, cross-topic papers and Coverage gaps in LIT.md with provenance. Term counts do not establish scientific agreement.",
 				},
 				{
 					Usage:       "rforge paper <id> [<id>...] [--file <ids.txt>] [--out <file>]",

@@ -52,7 +52,9 @@ rforge brief research/my-topic --out brief.md
 rforge compare research/topic-a research/topic-b --labels A,B --out comparison.md
 
 # When multiple topics are done, synthesize the whole corpus (Feynman `lit` analog):
-# consensus themes, cross-topic papers, open questions, screening status
+# Recurring Terms (JSON keyword_themes) describe vocabulary, not scientific agreement.
+# Count by DOI, then arXiv ID; unresolved rows count as records, not distinct papers.
+# Report Coverage gaps separately from scientific questions.
 rforge lit --research-dir research --out research/synthesis
 
 # Keep per-paper notes in a project for later recall (Feynman `alpha annotate` analog)

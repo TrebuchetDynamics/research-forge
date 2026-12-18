@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources/fields"
 )
 
 // litSession stores one topic dir's data for synthesis.
@@ -50,11 +53,37 @@ type litDecisions struct {
 	Uncertain int
 }
 
-// keywordCount tracks a term across papers.
+// Legacy arXiv categories such as solv-int can themselves contain a v.
+var litArXivVersion = regexp.MustCompile(`v[0-9]+$`)
+
+func (p litPaper) studyID() string {
+	if doi := fields.NormalizeDOI(p.Identifiers.DOI); doi != "" {
+		return "doi:" + doi
+	}
+	arxiv := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(p.Identifiers.ArXivID)), "arxiv:")
+	arxiv = strings.TrimPrefix(strings.TrimSpace(arxiv), "https://arxiv.org/abs/")
+	arxiv = strings.TrimPrefix(arxiv, "http://arxiv.org/abs/")
+	if id := litArXivVersion.ReplaceAllString(arxiv, ""); id != "" {
+		return "arxiv:" + id
+	}
+	return ""
+}
+
+func (p litPaper) preferredTo(other litPaper) bool {
+	a, b := strings.TrimSpace(p.Abstract), strings.TrimSpace(other.Abstract)
+	if n, m := utf8.RuneCountInString(a), utf8.RuneCountInString(b); n != m {
+		return n > m
+	}
+	if a != b {
+		return a < b
+	}
+	return p.Title < other.Title
+}
+
 type keywordCount struct {
-	Term   string
-	Count  int
-	Papers int
+	Term        string
+	Occurrences int
+	Records     int
 }
 
 const litStopwords = "the a an is in of to and that for on with as by at from are this these those their its our was be not we or also we have has been"
@@ -101,9 +130,10 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 	}
 
 	var sessions []litSession
-	totalUniqueDOIs := map[string]struct{}{}
-	doiToTopics := map[string][]string{}
-	doiToPaper := map[string]litPaper{}
+	var records []litPaper
+	recordIndex := map[string]int{}
+	topicsByID := map[string][]string{}
+	totalPapers := 0
 
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -116,18 +146,23 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 		}
 		sessions = append(sessions, s)
 		for _, p := range s.Papers {
-			doi := p.Identifiers.DOI
-			if doi == "" {
-				doi = p.Identifiers.ArXivID
+			totalPapers++
+			id := p.studyID()
+			if id != "" {
+				// ReadDir visits each topic once in lexical order.
+				topics := topicsByID[id]
+				if len(topics) == 0 || topics[len(topics)-1] != topic {
+					topicsByID[id] = append(topics, topic)
+				}
+				if i, ok := recordIndex[id]; ok {
+					if p.preferredTo(records[i]) {
+						records[i] = p
+					}
+					continue
+				}
+				recordIndex[id] = len(records)
 			}
-			if doi == "" {
-				continue
-			}
-			totalUniqueDOIs[doi] = struct{}{}
-			doiToTopics[doi] = append(doiToTopics[doi], topic)
-			if _, exists := doiToPaper[doi]; !exists {
-				doiToPaper[doi] = p
-			}
+			records = append(records, p)
 		}
 	}
 
@@ -135,75 +170,78 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 		return LitResult{}, failure("lit_no_sessions", fmt.Errorf("no valid topic directories found"))
 	}
 
-	// Build keyword consensus: collect tokens from titles + abstracts
+	// Count occurrences in one representative per ID and each unresolved record.
 	stopSet := map[string]bool{}
 	for _, w := range strings.Fields(litStopwords) {
 		stopSet[w] = true
 	}
 	keywordCounts := map[string]*keywordCount{}
-	totalPapers := 0
-	for _, s := range sessions {
-		for _, p := range s.Papers {
-			totalPapers++
-			seen := map[string]bool{}
-			text := strings.ToLower(p.Title + " " + p.Abstract)
-			for _, token := range strings.Fields(text) {
-				token = strings.Trim(token, ".,;:!?\"'()-[]{}")
-				if len(token) < 4 || stopSet[token] {
-					continue
-				}
-				if !isAlphaWord(token) {
-					continue
-				}
-				// Light singularization: plural -> singular for common -s/-es forms,
-				// but never mangle words ending in -is/-us (analysis, focus, status).
-				if strings.HasSuffix(token, "ies") && len(token) > 4 {
-					token = token[:len(token)-3] + "y"
-				} else if strings.HasSuffix(token, "es") && len(token) > 4 && !strings.HasSuffix(token, "ies") {
-					token = token[:len(token)-2]
-				} else if strings.HasSuffix(token, "s") && len(token) > 4 && !strings.HasSuffix(token, "is") && !strings.HasSuffix(token, "us") && !strings.HasSuffix(token, "ss") {
-					token = token[:len(token)-1]
-				}
-				if len(token) < 4 || stopSet[token] {
-					continue
-				}
-				if seen[token] {
-					continue
-				}
+	for _, p := range records {
+		seen := map[string]bool{}
+		text := strings.ToLower(p.Title + " " + p.Abstract)
+		for _, token := range strings.Fields(text) {
+			token = strings.Trim(token, ".,;:!?\"'()-[]{}")
+			if len(token) < 4 || stopSet[token] {
+				continue
+			}
+			if !isAlphaWord(token) {
+				continue
+			}
+			// Light singularization: plural -> singular for common -s/-es forms,
+			// but never mangle words ending in -is/-us (analysis, focus, status).
+			if strings.HasSuffix(token, "ies") && len(token) > 4 {
+				token = token[:len(token)-3] + "y"
+			} else if strings.HasSuffix(token, "es") && len(token) > 4 && !strings.HasSuffix(token, "ies") {
+				token = token[:len(token)-2]
+			} else if strings.HasSuffix(token, "s") && len(token) > 4 && !strings.HasSuffix(token, "is") && !strings.HasSuffix(token, "us") && !strings.HasSuffix(token, "ss") {
+				token = token[:len(token)-1]
+			}
+			if len(token) < 4 || stopSet[token] {
+				continue
+			}
+			kc := keywordCounts[token]
+			if kc == nil {
+				kc = &keywordCount{Term: token}
+				keywordCounts[token] = kc
+			}
+			kc.Occurrences++
+			if !seen[token] {
+				kc.Records++
 				seen[token] = true
-				if _, ok := keywordCounts[token]; !ok {
-					keywordCounts[token] = &keywordCount{Term: token}
-				}
-				keywordCounts[token].Count++
-				keywordCounts[token].Papers++
 			}
 		}
 	}
 
-	// Rank keywords by paper count
 	var ranked []keywordCount
 	for _, kc := range keywordCounts {
-		if kc.Papers >= 2 { // at least 2 papers mention it
+		if kc.Records >= 2 {
 			ranked = append(ranked, *kc)
 		}
 	}
 	sort.Slice(ranked, func(i, j int) bool {
-		if ranked[i].Papers != ranked[j].Papers {
-			return ranked[i].Papers > ranked[j].Papers
+		a, b := ranked[i], ranked[j]
+		if a.Records != b.Records {
+			return a.Records > b.Records
 		}
-		return ranked[i].Count > ranked[j].Count
+		if a.Occurrences != b.Occurrences {
+			return a.Occurrences > b.Occurrences
+		}
+		return a.Term < b.Term
 	})
-	if len(ranked) > 30 {
-		ranked = ranked[:30]
-	}
 
-	// Cross-topic papers
-	crossTopic := map[string][]string{}
-	for doi, topics := range doiToTopics {
+	var crossTopic []string
+	for id, topics := range topicsByID {
 		if len(topics) > 1 {
-			crossTopic[doi] = topics
+			crossTopic = append(crossTopic, id)
 		}
 	}
+	sort.Slice(crossTopic, func(i, j int) bool {
+		a, b := crossTopic[i], crossTopic[j]
+		if len(topicsByID[a]) != len(topicsByID[b]) {
+			return len(topicsByID[a]) > len(topicsByID[b])
+		}
+		return a < b
+	})
 
 	// Summary stats
 	totalDeduped := 0
@@ -222,13 +260,13 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 			hasScreening = true
 			sc = fmt.Sprintf(", %d incl/%d excl/%d uncertain", s.Decided.Included, s.Decided.Excluded, s.Decided.Uncertain)
 		}
-		sessionSummaries = append(sessionSummaries, fmt.Sprintf("- **%s:** %d papers%s", s.Topic, len(s.Papers), sc))
+		sessionSummaries = append(sessionSummaries, fmt.Sprintf("- **%s:** %d records%s", s.Topic, len(s.Papers), sc))
 	}
 
 	// --- Build markdown ---
 	var sb strings.Builder
 	sb.WriteString("# Literature Synthesis\n\n")
-	sb.WriteString(fmt.Sprintf("Generated from **%d topics** with **%d unique papers** across **%d total deduplicated records**.\n\n", len(sessions), len(totalUniqueDOIs), totalDeduped))
+	sb.WriteString(fmt.Sprintf("Generated from **%d topics** with **%d unique papers** across **%d input records**.\n\n", len(sessions), len(recordIndex), totalPapers))
 
 	// Summary table
 	sb.WriteString("## Summary\n\n")
@@ -236,7 +274,7 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 	sb.WriteString(fmt.Sprintf("| Topics | %d |\n", len(sessions)))
 	sb.WriteString(fmt.Sprintf("| Total records (pre-dedupe) | %d |\n", totalResults))
 	sb.WriteString(fmt.Sprintf("| Deduplicated records | %d |\n", totalDeduped))
-	sb.WriteString(fmt.Sprintf("| Unique papers | %d |\n", len(totalUniqueDOIs)))
+	sb.WriteString(fmt.Sprintf("| Unique papers | %d |\n", len(recordIndex)))
 	sb.WriteString(fmt.Sprintf("| Failed query/source pairs | %d |\n", totalFailures))
 	if hasScreening {
 		sb.WriteString("| Screening decisions present | yes |\n")
@@ -250,65 +288,36 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 	}
 	sb.WriteString("\n")
 
-	// Consensus themes
-	sb.WriteString("## Consensus Themes\n\n")
+	sb.WriteString("## Recurring Terms\n\n")
+	unit := "Papers"
+	if unresolved := len(records) - len(recordIndex); unresolved > 0 {
+		unit = "Records"
+		fmt.Fprintf(&sb, "%d records lack a DOI or arXiv ID. Counts include these records and may not represent distinct papers.\n\n", unresolved)
+	}
 	if len(ranked) == 0 {
-		sb.WriteString("_No recurring concepts found across abstracts._\n\n")
+		sb.WriteString("_No recurring terms found in titles and abstracts._\n\n")
 	} else {
-		sb.WriteString("| Term | Papers | Occurrences |\n")
-		sb.WriteString("|------|--------|-------------|\n")
-		for _, kc := range ranked {
-			if kc.Count > 999 {
-				sb.WriteString(fmt.Sprintf("| %s | %d | %d |\n", kc.Term, kc.Papers, kc.Count))
-			}
+		fmt.Fprintf(&sb, "| Term | %s | Occurrences |\n|------|--------|-------------|\n", unit)
+		for _, kc := range ranked[:min(20, len(ranked))] {
+			fmt.Fprintf(&sb, "| %s | %d | %d |\n", kc.Term, kc.Records, kc.Occurrences)
 		}
-		// Show top 20
-		limit := 20
-		if len(ranked) < limit {
-			limit = len(ranked)
-		}
-		sb.WriteString("\n**Top recurring terms:** ")
-		terms := make([]string, 0, limit)
-		for i := 0; i < limit; i++ {
-			terms = append(terms, fmt.Sprintf("`%s` (%d papers)", ranked[i].Term, ranked[i].Papers))
-		}
-		sb.WriteString(strings.Join(terms, ", "))
-		sb.WriteString("\n\n")
+		sb.WriteString("\n")
 	}
 
 	// Cross-topic papers
 	sb.WriteString("## Cross-Topic Papers\n\n")
 	if len(crossTopic) == 0 {
-		sb.WriteString("_No papers appear in more than one topic._\n\n")
+		sb.WriteString("_No identified papers appear in more than one topic._\n\n")
 	} else {
 		sb.WriteString("| Paper | Topics |\n")
 		sb.WriteString("|-------|--------|\n")
-		// Sort by number of topics
-		type ct struct {
-			doi    string
-			title  string
-			topics []string
-		}
-		var cts []ct
-		for doi, topics := range crossTopic {
-			p := doiToPaper[doi]
-			cts = append(cts, ct{doi: doi, title: p.Title, topics: topics})
-		}
-		sort.Slice(cts, func(i, j int) bool {
-			return len(cts[i].topics) > len(cts[j].topics)
-		})
-		for _, c := range cts {
-			title := c.title
-			if t, ok := doiToPaper[c.doi]; ok && t.Title != "" {
-				title = t.Title
-			}
-			sb.WriteString(fmt.Sprintf("| %s | %s |\n", title, strings.Join(c.topics, ", ")))
+		for _, id := range crossTopic {
+			fmt.Fprintf(&sb, "| %s | %s |\n", records[recordIndex[id]].Title, strings.Join(topicsByID[id], ", "))
 		}
 		sb.WriteString("\n")
 	}
 
-	// Open questions
-	sb.WriteString("## Open Questions & Gaps\n\n")
+	sb.WriteString("## Coverage gaps\n\n")
 	noAbstract := 0
 	for _, s := range sessions {
 		for _, p := range s.Papers {
@@ -321,7 +330,7 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 		sb.WriteString(fmt.Sprintf("- **%d failed query/source pair(s)** — retry with `rforge search resume`\n", totalFailures))
 	}
 	if noAbstract > 0 {
-		sb.WriteString(fmt.Sprintf("- **%d records lack abstracts** — these were not available from the source API; consider `rforge oa fetch` + `rforge parse` to extract full text\n", noAbstract))
+		sb.WriteString(fmt.Sprintf("- **%d records lack abstracts** — consider `rforge oa fetch` + `rforge parse` to extract full text\n", noAbstract))
 	}
 	if !hasScreening {
 		sb.WriteString("- **No screening decisions recorded** — run `rforge screen queue --dir <dir> --out queue.csv`, fill decisions, then `rforge screen import`\n")
@@ -379,7 +388,7 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 		"research_dir":   filepath.Base(filepath.Clean(researchDir)),
 		"topics":         len(sessions),
 		"total_papers":   totalPapers,
-		"unique_dois":    len(totalUniqueDOIs),
+		"unique_dois":    len(recordIndex),
 		"keyword_themes": len(ranked),
 		"cross_topic":    len(crossTopic),
 		"failures":       totalFailures,
@@ -400,7 +409,7 @@ func (s Service) Lit(opts LitOptions) (LitResult, error) {
 	return LitResult{
 		SchemaVersion: "2", Command: "rforge lit",
 		ResearchDir: filepath.Base(filepath.Clean(researchDir)),
-		Topics:      len(sessions), TotalPapers: totalPapers, UniqueDOIs: len(totalUniqueDOIs),
+		Topics:      len(sessions), TotalPapers: totalPapers, UniqueDOIs: len(recordIndex),
 		KeywordThemes: len(ranked), CrossTopic: len(crossTopic),
 		Failures: totalFailures, NoAbstract: noAbstract, HasScreening: hasScreening,
 		Timestamp: prov["timestamp"].(string), RunID: run.RunID, ProvenanceLevel: run.Level,
