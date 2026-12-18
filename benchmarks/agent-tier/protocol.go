@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand"
@@ -230,13 +231,24 @@ func validateProtocol(p Protocol, s b.Set) error {
 	}
 	return nil
 }
-func loadPrivate(dir string) (Protocol, Experiment, error) {
+
+type loadedExperiment struct {
+	Experiment
+	digest        string
+	answerDigests []string
+}
+
+func loadPrivate(dir string) (Protocol, loadedExperiment, error) {
 	var p Protocol
-	var e Experiment
+	var e loadedExperiment
 	if err := b.ReadAgentArtifact(dir+"/protocol.json", &p); err != nil {
 		return p, e, err
 	}
-	if err := b.ReadAgentArtifact(dir+"/experiment.json", &e); err != nil {
+	data, err := os.ReadFile(dir + "/experiment.json")
+	if err != nil {
+		return p, e, err
+	}
+	if err := b.DecodeAgentArtifact(data, &e.Experiment); err != nil {
 		return p, e, err
 	}
 	if err := validateProviderPolicy(p.ProviderPolicy); err != nil {
@@ -273,6 +285,24 @@ func loadPrivate(dir string) (Protocol, Experiment, error) {
 		if err := validateProviderEvents(r, p.ProviderPolicy); err != nil {
 			return p, e, err
 		}
+	}
+	if p.Version == 4 {
+		// Hash the validated JSON, not a re-encoded Answer: omitempty would
+		// drop explicit empty references and change the custodian's receipt.
+		var raw struct {
+			Runs []struct {
+				Answer json.RawMessage `json:"answer"`
+			} `json:"runs"`
+		}
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return p, e, err
+		}
+		e.digest = hash(json.RawMessage(data))
+		for _, run := range raw.Runs {
+			e.answerDigests = append(e.answerDigests, hash(run.Answer))
+		}
+	} else {
+		e.digest = hash(e.Experiment)
 	}
 	return p, e, nil
 }

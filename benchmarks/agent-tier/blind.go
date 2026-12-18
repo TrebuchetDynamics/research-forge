@@ -89,7 +89,7 @@ func blind(private, out string) error {
 		return fmt.Errorf("protocol_violation: empty experiment")
 	}
 	bundle := BlindBundle{Version: p.ScorerVersion, SetChecksum: p.SetChecksum, Citation: p.Citation}
-	mapping := Mapping{ExperimentSHA256: hash(e), Labels: map[string]int{}}
+	mapping := Mapping{ExperimentSHA256: e.digest, Labels: map[string]int{}}
 	for i, r := range e.Runs {
 		if err = validateAnswer(r.Answer, r.RunID, p.Citation != nil); err != nil {
 			return err

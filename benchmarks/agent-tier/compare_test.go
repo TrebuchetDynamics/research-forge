@@ -75,6 +75,19 @@ func TestHostResearchReport(t *testing.T) {
 			must(os.Remove(path))
 			must(save(path, v))
 		}
+		// An explicit empty references array is valid and part of the JCS receipt.
+		if host == "pi" {
+			path := private + "/experiment.json"
+			obj := readObject(t, path)
+			for _, item := range obj["runs"].([]any) {
+				run := item.(map[string]any)
+				answer := run["answer"].(map[string]any)
+				answer["claims"].([]any)[0].(map[string]any)["references"] = []any{}
+				run["artifact_receipts"].(map[string]any)["answer_sha256"] = hash(answer)
+			}
+			must(os.Remove(path))
+			must(save(path, obj))
+		}
 		must(blind(private, dir+"/blind"))
 		scores := dir + "/scores.json"
 		must(scoreWithCorpus(set, dir+"/blind", scores, corpus))
@@ -169,6 +182,9 @@ func TestHostResearchReport(t *testing.T) {
 			changed := []byte("{}\n")
 			if path == "scores.json.citations.json" {
 				changed = bytes.ReplaceAll(raw, []byte(`"uncited_claims":1`), []byte(`"uncited_claims":2`))
+			}
+			if path == "private/experiment.json" {
+				changed = bytes.Replace(raw, []byte(`"quote":`), []byte(`"references":[],"quote":`), 1)
 			}
 			if path == "report.json" {
 				changed = bytes.ReplaceAll(raw, []byte("held_out"), []byte("dev"))

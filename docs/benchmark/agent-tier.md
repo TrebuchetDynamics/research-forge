@@ -401,7 +401,7 @@ Update this runbook when protocol/scorer fields, blinding rules, host accounting
 locked-set rules, citation support or analysis changes. Register a new protocol
 before using changed behavior on held-out questions.
 
-## 6. Compare separately authorized trials (v4)
+## 7. Compare separately authorized trials (v4)
 
 `compare` is a read-only custodian step apart from its new JSON output. It
 never runs an agent or retries a request. Do not relabel the pilot or treat

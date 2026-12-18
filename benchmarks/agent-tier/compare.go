@@ -77,7 +77,7 @@ func (j joinedTrial) summarize(private string) (map[string]*armSummary, error) {
 		}
 		hits[Slot{row.QuestionID, row.Repetition, row.Condition}] = *row.Recall.Numerator
 	}
-	for i, r := range j.raw {
+	for i, r := range j.experiment.Runs {
 		a := arms[r.Slot.Condition]
 		a.Observations++
 		a.Stops[r.StopReason]++
@@ -85,7 +85,7 @@ func (j joinedTrial) summarize(private string) (map[string]*armSummary, error) {
 		if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
-		answerOK := hash(r.Answer) == r.Receipts.Answer
+		answerOK := j.experiment.answerDigests[i] == r.Receipts.Answer
 		provenanceOK := len(bytes.TrimSpace(data)) > 0 && hashBytes(data) == r.Receipts.Provenance
 		if !answerOK {
 			a.InvalidAnswers++

@@ -62,10 +62,10 @@ func report(setDir, private, blindDir, scoreFile, out, corpus string) (resultErr
 
 // Both report and compare rebuild the join from the frozen blind files.
 type joinedTrial struct {
-	report    AgentReport
-	audit     map[string]string
-	raw       []RawRun
-	citations map[Slot]citationRow
+	report     AgentReport
+	audit      map[string]string
+	experiment loadedExperiment
+	citations  map[Slot]citationRow
 }
 
 func (j *joinedTrial) load(s b.Set, p Protocol, private, blindDir, scoreFile, corpus string) error {
@@ -76,7 +76,7 @@ func (j *joinedTrial) load(s b.Set, p Protocol, private, blindDir, scoreFile, co
 	if !reflect.DeepEqual(registered, p) {
 		return fmt.Errorf("checksum_mismatch: registration changed")
 	}
-	j.raw = e.Runs
+	j.experiment = e
 	j.citations = make(map[Slot]citationRow)
 	bundle, err := loadBlind(blindDir)
 	if err != nil {
@@ -98,7 +98,7 @@ func (j *joinedTrial) load(s b.Set, p Protocol, private, blindDir, scoreFile, co
 		bundle.Version != p.ScorerVersion || scores.Version != p.ScorerVersion ||
 		!reflect.DeepEqual(bundle.Citation, p.Citation) || !reflect.DeepEqual(freeze.Citation, p.Citation) ||
 		scores.SetChecksum != s.SetChecksum || scores.AnswersSHA256 != ah || mapping.AnswersSHA256 != ah ||
-		mapping.ExperimentSHA256 != hash(e) ||
+		mapping.ExperimentSHA256 != e.digest ||
 		freeze.AnswersSHA256 != ah || freeze.ScoresSHA256 != hash(scores) {
 		return fmt.Errorf("checksum_mismatch: frozen artifacts changed")
 	}
@@ -172,7 +172,7 @@ func (j *joinedTrial) load(s b.Set, p Protocol, private, blindDir, scoreFile, co
 	aggregates, paired := summaries(runs, s.K, p.Repetitions)
 	result := AgentReport{EngineReport: reportHeader(s, p), ProviderAvailability: availability(e.Runs)}
 	result.Runs, result.Aggregates, result.Paired = runs, aggregates, paired
-	audit := map[string]string{"protocol_sha256": hash(p), "experiment_sha256": hash(e), "answers_sha256": ah, "scores_sha256": hash(scores), "mapping_sha256": hash(mapping), "report_sha256": hash(result)}
+	audit := map[string]string{"protocol_sha256": hash(p), "experiment_sha256": e.digest, "answers_sha256": ah, "scores_sha256": hash(scores), "mapping_sha256": hash(mapping), "report_sha256": hash(result)}
 	if p.Citation != nil {
 		audit["citations_sha256"] = freeze.CitationsSHA256
 		audit["freeze_sha256"] = hash(freeze)
