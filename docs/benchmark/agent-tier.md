@@ -72,7 +72,7 @@ define the machine-readable contract:
 
 | Pin | Required content |
 | --- | --- |
-| `schema_version` | 2 or opt-in 3 (provider receipts required; v1 registrations must be re-authored before new execution) |
+| `schema_version` | 2, opt-in 3 or host comparison 4 (provider receipts required; v1 registrations must be re-authored before new execution) |
 | `host` | `name`: `pi` or `codex`; exact installed `version` |
 | `model` | exact `provider` and model `version`, not an auto-routing alias |
 | `sampling` | temperature, top-p, whether paired seeds are supported |
@@ -82,8 +82,8 @@ define the machine-readable contract:
 | `repetitions` | 3 for the pilot |
 | `caps` | identical per-pair token, search-page, tool, HTTP, wall-time caps |
 | `run_order_seed` | signed integer locking schedule generation |
-| `scorer_version` | `agent-v1` (v2) or `agent-v2` (v3) |
-| `citation_metric_version` | `not_implemented` (v2) or `citation-v1` (v3) |
+| `scorer_version` | `agent-v1` (v2) or `agent-v2` (v3/v4) |
+| `citation_metric_version` | `not_implemented` (v2) or `citation-v1` (v3/v4) |
 | `primary_metrics` | `["recall"]` |
 | `secondary_metrics` | all other metrics, in the example's fixed order; never select after scoring |
 | `provider_policy` | `with_sources`: at least two distinct canonical provider names; `continue_on_error: true`; `rate_limit_action: "skip_for_run"` |
@@ -154,7 +154,7 @@ interpose the gate or measure usage, do not run an unmatched comparison.
 
 ### Provider-independent search and outage qualification
 
-The [v2/v3 protocol](../../benchmarks/agent-tier/protocol.go) locks the provider
+The [v2–v4 protocol](../../benchmarks/agent-tier/protocol.go) locks the provider
 policy into its hash and each prepared input. The default with-tools mix is
 **Crossref, Semantic Scholar and arXiv**, without OpenAlex. Author the exact
 condition prompt to use the registered mix through the date/leakage gateway:
@@ -400,3 +400,71 @@ facets. Publish nulls and negative outcomes, not a favorable composite score.
 Update this runbook when protocol/scorer fields, blinding rules, host accounting,
 locked-set rules, citation support or analysis changes. Register a new protocol
 before using changed behavior on held-out questions.
+
+## 7. Compare separately authorized trials (v4)
+
+`compare` is a read-only custodian step apart from its new JSON output. It
+never runs an agent or retries a request. Do not relabel the pilot or treat
+fixture results as live evidence. For a real comparison:
+
+1. Obtain fresh authorization and spending limits **for each host**. Qualify
+   functional native controls and the gateway on both hosts before collection.
+   Register Pi and Codex separately against the same locked held-out set, using
+   the same built evaluator. Follow v3 above, with `schema_version: 4` and one
+   top-level `"required_artifacts":["answer","provenance"]` for **both** arms.
+   Lock host/model versions, prompts, provider policy, sampling and caps before
+   either trial. Keep `skip_for_run` even if a bounded retry after a transient
+   503 is permitted. Never dispatch to a provider again after its first 429.
+2. For each new trial root, run `prepare` into `private/`. Collect the scheduled
+   pairs under the isolation rules above. For zero-based schedule index 0 put
+   the nonempty gateway sidecar at `private/0000.provenance.json` (then `0001`,
+   etc.). Add this private object to each run in `private/experiment.json`:
+
+   ```json
+   {"artifact_receipts":{"answer_sha256":"<answer digest>","provenance_sha256":"<sidecar digest>"}}
+   ```
+
+   Use lowercase SHA-256 hex of the inline `answer` object (JCS without LF)
+   and of the exact sidecar bytes respectively. Use an empty digest for an
+   absent artifact; retain empty answer arrays for a recorded non-answer.
+   Never send these receipts to the scorer. A valid empty bibliography can
+   be artifact-complete. Missing or mismatched artifacts reduce completion,
+   not the scheduled denominator. Changing the frozen experiment is invalid.
+3. Blind, score and report independently as above. After freeze, assemble
+   each private root with `private/` (including schedule and mapping),
+   `blind/answers.json`, `corpus.json`, `scores.json`, `scores.json.freeze.json`,
+   `scores.json.citations.json`, `report.json` and `report.json.audit.json`.
+   Never mount this combined directory for an agent or blind scorer.
+4. Use the pinned binary to reconstruct and check both joins:
+
+   ```sh
+   "$work/agent-tier" compare --set "$setdir" --pi "$work/pi" \
+     --codex "$work/codex" --out "$work/hosts.json"
+   ```
+
+   For `codex: checksum_mismatch: changed report.json`, restore the original
+   archived report and matching audit; do not edit a pin or substitute a split.
+   Invalid comparisons exit nonzero without publishing a table.
+
+Read `panels.pi` and `panels.codex` separately. `protocol_differences` names
+changed registration fields; prompts are represented by a digest. `aggregates`
+and `paired` retain the recall, usage and other estimates and intervals above.
+Within each panel, `conditions` counts **all** scheduled observations, including
+stops and failures. `usable_retrieval` counts observations with at least one
+relevant identity, independent of artifact validity. The frozen recall numerator
+credits each identity once per run. Divide summed actual input plus output tokens
+by summed hits, not by unique papers across runs; zero hits give null. Wall time
+and USD are actual totals, including overruns. Citation facets sum occurrence
+counts before division; zero occurrences give null values. Uncited claims are
+counted separately. Mechanical agreement does not imply semantic support.
+
+An outage observation has a failed event. Each non-skip dispatch is an attempt;
+status 0 in the failure breakdown means no HTTP response. Only a later success
+for the same provider and query **in this observation** closes an open outage.
+Repeated failures before that success count as attempts but one recovered pair.
+An observation may have both recovered and unresolved pairs. Skips never count
+as recoveries. Inspect the stop breakdown and `no_provider_success` alongside
+these counts. Never infer benefit from a broken control or pool hosts.
+
+The [offline comparison test](../../benchmarks/agent-tier/compare_test.go) builds
+both synthetic registrations without host installation, network or spending.

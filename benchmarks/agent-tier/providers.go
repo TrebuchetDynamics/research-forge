@@ -137,3 +137,41 @@ func availability(runs []RawRun) []ProviderAvailability {
 	}
 	return rows
 }
+
+// A recovery closes one outstanding provider/query outage, never a local skip.
+func (a *armSummary) observeEvents(events []ProviderEvent) {
+	type pair struct{ provider, query string }
+	pending := map[pair]bool{}
+	outage, recovered, success := false, false, false
+	for _, e := range events {
+		key := pair{e.Provider, e.Query}
+		switch e.Action {
+		case "skipped":
+			a.Skips++
+			continue
+		case "failed":
+			outage = true
+			a.FailedAttempts++
+			a.Failures[fmt.Sprint(e.HTTPStatus)]++
+			pending[key] = true
+		case "completed":
+			success = true
+			if pending[key] {
+				delete(pending, key)
+				a.RecoveredPairs++
+				recovered = true
+			}
+		}
+		a.Attempts++
+	}
+	if outage {
+		a.Outages++
+	}
+	if recovered {
+		a.Recovered++
+	}
+	if !success {
+		a.NoSuccess++
+	}
+	a.Unresolved += len(pending)
+}

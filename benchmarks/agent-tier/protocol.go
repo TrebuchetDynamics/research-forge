@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand"
@@ -50,24 +51,25 @@ type ProviderPolicy struct {
 	RateLimitAction string   `json:"rate_limit_action"`
 }
 type Protocol struct {
-	Citation        *citationLock  `json:"citation,omitempty"`
-	Version         int            `json:"schema_version"`
-	Host            Host           `json:"host"`
-	Model           Model          `json:"model"`
-	Sampling        Sampling       `json:"sampling"`
-	Prompts         Prompts        `json:"prompts"`
-	RforgeVersion   string         `json:"rforge_version"`
-	Revision        string         `json:"revision"`
-	SetChecksum     string         `json:"set_checksum"`
-	QuestionIDs     []string       `json:"question_ids"`
-	Repetitions     int            `json:"repetitions"`
-	Caps            Caps           `json:"caps"`
-	RunOrderSeed    int64          `json:"run_order_seed"`
-	ScorerVersion   string         `json:"scorer_version"`
-	CitationVersion string         `json:"citation_metric_version"`
-	Primary         []string       `json:"primary_metrics"`
-	Secondary       []string       `json:"secondary_metrics"`
-	ProviderPolicy  ProviderPolicy `json:"provider_policy"`
+	RequiredArtifacts []string       `json:"required_artifacts,omitempty"`
+	Citation          *citationLock  `json:"citation,omitempty"`
+	Version           int            `json:"schema_version"`
+	Host              Host           `json:"host"`
+	Model             Model          `json:"model"`
+	Sampling          Sampling       `json:"sampling"`
+	Prompts           Prompts        `json:"prompts"`
+	RforgeVersion     string         `json:"rforge_version"`
+	Revision          string         `json:"revision"`
+	SetChecksum       string         `json:"set_checksum"`
+	QuestionIDs       []string       `json:"question_ids"`
+	Repetitions       int            `json:"repetitions"`
+	Caps              Caps           `json:"caps"`
+	RunOrderSeed      int64          `json:"run_order_seed"`
+	ScorerVersion     string         `json:"scorer_version"`
+	CitationVersion   string         `json:"citation_metric_version"`
+	Primary           []string       `json:"primary_metrics"`
+	Secondary         []string       `json:"secondary_metrics"`
+	ProviderPolicy    ProviderPolicy `json:"provider_policy"`
 }
 type Slot struct {
 	QuestionID string `json:"question_id"`
@@ -115,18 +117,23 @@ type ProviderEvent struct {
 	Error      string `json:"error"`
 	StopReason string `json:"stop_reason"`
 }
+type artifactReceipts struct {
+	Answer     string `json:"answer_sha256"`
+	Provenance string `json:"provenance_sha256"`
+}
 type RawRun struct {
-	Slot           Slot            `json:"slot"`
-	Model          Model           `json:"model"`
-	Caps           Caps            `json:"caps"`
-	RunID          string          `json:"run_id"`
-	Transcript     string          `json:"transcript"`
-	Artifacts      []string        `json:"workspace_artifacts"`
-	StopReason     string          `json:"stop_reason"`
-	Usage          Usage           `json:"usage"`
-	Gate           Gate            `json:"gate"`
-	Answer         Answer          `json:"answer"`
-	ProviderEvents []ProviderEvent `json:"provider_events"`
+	Receipts       *artifactReceipts `json:"artifact_receipts,omitempty"`
+	Slot           Slot              `json:"slot"`
+	Model          Model             `json:"model"`
+	Caps           Caps              `json:"caps"`
+	RunID          string            `json:"run_id"`
+	Transcript     string            `json:"transcript"`
+	Artifacts      []string          `json:"workspace_artifacts"`
+	StopReason     string            `json:"stop_reason"`
+	Usage          Usage             `json:"usage"`
+	Gate           Gate              `json:"gate"`
+	Answer         Answer            `json:"answer"`
+	ProviderEvents []ProviderEvent   `json:"provider_events"`
 }
 type Experiment struct {
 	ProtocolSHA256 string   `json:"protocol_sha256"`
@@ -224,13 +231,24 @@ func validateProtocol(p Protocol, s b.Set) error {
 	}
 	return nil
 }
-func loadPrivate(dir string) (Protocol, Experiment, error) {
+
+type loadedExperiment struct {
+	Experiment
+	digest        string
+	answerDigests []string
+}
+
+func loadPrivate(dir string) (Protocol, loadedExperiment, error) {
 	var p Protocol
-	var e Experiment
+	var e loadedExperiment
 	if err := b.ReadAgentArtifact(dir+"/protocol.json", &p); err != nil {
 		return p, e, err
 	}
-	if err := b.ReadAgentArtifact(dir+"/experiment.json", &e); err != nil {
+	data, err := os.ReadFile(dir + "/experiment.json")
+	if err != nil {
+		return p, e, err
+	}
+	if err := b.DecodeAgentArtifact(data, &e.Experiment); err != nil {
 		return p, e, err
 	}
 	if err := validateProviderPolicy(p.ProviderPolicy); err != nil {
@@ -240,6 +258,9 @@ func loadPrivate(dir string) (Protocol, Experiment, error) {
 		return p, e, fmt.Errorf("protocol_violation: protocol/schedule/matrix mismatch")
 	}
 	for i, r := range e.Runs {
+		if (p.Version == 4) != (r.Receipts != nil) {
+			return p, e, fmt.Errorf("protocol_violation: artifact receipt format")
+		}
 		if r.Slot != e.Schedule[i] || r.Model != p.Model || r.Caps != p.Caps {
 			return p, e, fmt.Errorf("protocol_violation: unmatched pair")
 		}
@@ -253,7 +274,7 @@ func loadPrivate(dir string) (Protocol, Experiment, error) {
 		if u.InputTokens < 0 || u.OutputTokens < 0 || u.CostUSD < 0 || math.IsNaN(u.CostUSD) || math.IsInf(u.CostUSD, 0) || u.SearchCalls < 0 || u.ToolCalls < 0 || u.HTTPRequests < 0 || u.WallClockMS < 0 {
 			return p, e, fmt.Errorf("protocol_violation: invalid usage")
 		}
-		if u.InputTokens > p.Caps.Tokens-u.OutputTokens || u.SearchCalls > p.Caps.SearchCalls || u.ToolCalls > p.Caps.ToolCalls || u.HTTPRequests > p.Caps.HTTPRequests || u.WallClockMS > p.Caps.WallClockMS {
+		if u.overBudget(p.Caps) {
 			if r.StopReason != "budget_exhausted" {
 				return p, e, fmt.Errorf("protocol_violation: unreported budget overrun")
 			}
@@ -265,5 +286,27 @@ func loadPrivate(dir string) (Protocol, Experiment, error) {
 			return p, e, err
 		}
 	}
+	if p.Version == 4 {
+		// Hash the validated JSON, not a re-encoded Answer: omitempty would
+		// drop explicit empty references and change the custodian's receipt.
+		var raw struct {
+			Runs []struct {
+				Answer json.RawMessage `json:"answer"`
+			} `json:"runs"`
+		}
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return p, e, err
+		}
+		e.digest = hash(json.RawMessage(data))
+		for _, run := range raw.Runs {
+			e.answerDigests = append(e.answerDigests, hash(run.Answer))
+		}
+	} else {
+		e.digest = hash(e.Experiment)
+	}
 	return p, e, nil
+}
+
+func (u Usage) overBudget(caps Caps) bool {
+	return u.InputTokens > caps.Tokens-u.OutputTokens || u.SearchCalls > caps.SearchCalls || u.ToolCalls > caps.ToolCalls || u.HTTPRequests > caps.HTTPRequests || u.WallClockMS > caps.WallClockMS
 }

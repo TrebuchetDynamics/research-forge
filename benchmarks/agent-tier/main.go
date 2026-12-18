@@ -143,9 +143,14 @@ func stub(setDir, out, rateLimitProvider string) error {
 }
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: agent-tier prepare|stub|blind|score|report [flags]")
+		return fmt.Errorf("usage: agent-tier prepare|stub|blind|score|report|compare [flags]")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	var pi, codex string
+	if args[0] == "compare" {
+		flags.StringVar(&pi, "pi", "", "Pi trial root")
+		flags.StringVar(&codex, "codex", "", "Codex trial root")
+	}
 	set := flags.String("set", "", "locked set directory (custodian/scorer only)")
 	protocol := flags.String("protocol", "", "pre-registered protocol JSON")
 	private := flags.String("private", "", "custodian directory (never mount for scorer)")
@@ -167,6 +172,11 @@ func run(args []string) error {
 		return fmt.Errorf("--corpus is restricted to score and report")
 	}
 	switch args[0] {
+	case "compare":
+		if pi == "" || codex == "" || *set == "" {
+			return fmt.Errorf("usage: compare --set SET --pi ROOT --codex ROOT --out FILE")
+		}
+		return compareHosts(*set, pi, codex, *out)
 	case "stub":
 		return stub(*set, *out, *rateLimit)
 	case "prepare":
