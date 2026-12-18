@@ -2,14 +2,17 @@ package research_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
+	"github.com/TrebuchetDynamics/research-forge/internal/search"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
@@ -153,5 +156,32 @@ func TestServiceHistory(t *testing.T) {
 	data, err := os.ReadFile(out)
 	if err != nil || !strings.Contains(string(data), `"doi": "10.1/new"`) {
 		t.Fatalf("history artifact = %s, %v", data, err)
+	}
+}
+
+func TestFailedJobBeforeCheckpointDuringLeaseClose(t *testing.T) {
+	dir := t.TempDir()
+	store := jobs.NewStore(dir)
+	job, err := store.Create(search.BatchJobKind, search.BatchJobInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("output snapshot failed")
+	job, err = store.Run(t.Context(), job.ID, func(context.Context, *jobs.Run) error { return failure })
+	if err != failure {
+		t.Fatalf("run: %v", err)
+	}
+	service := research.Service{}
+	want := service.JobStatus(dir, job).Summary
+	// Hold the lease to reproduce the interval between publishing the failed
+	// job and releasing run.lock, without relying on scheduler timing.
+	lease, err := store.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	got := service.JobStatus(dir, job).Summary
+	if got.StopReason != sources.StopErrorThreshold || got.NextAction != want.NextAction {
+		t.Fatalf("summary under lease: %+v; after release: %+v", got, want)
 	}
 }
