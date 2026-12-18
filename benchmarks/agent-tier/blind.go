@@ -50,10 +50,22 @@ type Freeze struct {
 var markerRE = regexp.MustCompile(`(?i)(^|[^a-z0-9])(rforge|researchforge|pi|codex|with_rforge|without_rforge|provenance|run_id|run-id|native_search|web_search|web_read|mcp)([^a-z0-9]|$)`)
 var labelRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+func (r reference) textFields() []string {
+	return []string{r.Identifier.Scheme, r.Identifier.Value, r.Title, r.ContentHash, r.PassageID, r.Quote}
+}
+
 func validateAnswer(a Answer, runID string, citations bool) error {
 	for _, claim := range a.Claims {
 		if !citations && claim.References != nil {
 			return fmt.Errorf("protocol_violation: references require v3")
+		}
+		// JSON escapes can hide word boundaries (e.g. a newline before a host name).
+		for _, ref := range claim.References {
+			for _, field := range ref.textFields() {
+				if markerRE.MatchString(field) || (runID != "" && strings.Contains(field, runID)) {
+					return fmt.Errorf("protocol_violation: attribution in citation; extract before blinding")
+				}
+			}
 		}
 	}
 	// Raw transcripts/artifacts are discarded, not regex-edited into an answer.
@@ -178,7 +190,7 @@ func scoreWithCorpus(setDir, blindDir, out, corpus string) error {
 			text = append(text, claim.Text, claim.Quote, claim.Locator)
 			for _, r := range claim.References {
 				leakIDs = append(leakIDs, []b.Identifier{r.Identifier})
-				text = append(text, r.Identifier.Scheme, r.Identifier.Value, r.Title, r.ContentHash, r.PassageID, r.Quote)
+				text = append(text, r.textFields()...)
 			}
 		}
 		if err = b.CheckAgentLeak(s, leakIDs, text); err != nil {

@@ -86,6 +86,11 @@ func TestBlindCitationScoring(t *testing.T) {
 					t.Fatalf("evaluator: %v", err)
 				}
 				p.Citation.Evaluator = binary
+				refs[0].Quote = "blue light\ncodex"
+				if err := validateAnswer(e.Runs[0].Answer, "", true); err == nil || !strings.Contains(err.Error(), "attribution") {
+					t.Fatalf("multiline quote attribution: %v", err)
+				}
+				refs[0] = good
 				refs[0].Title = "condition_with_rforge"
 				write()
 				if err := blind(private, blinded); err == nil || !strings.Contains(err.Error(), "attribution") {
