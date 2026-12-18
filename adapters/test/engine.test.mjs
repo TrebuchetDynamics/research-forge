@@ -202,6 +202,11 @@ test('published discovery workflow requires human approval and keeps follow-ups 
 test('published lit guidance separates vocabulary from evidence gaps', async () => {
   for (const path of ['skills/research-forge', 'adapters/skills/research-forge', 'hermes-plugin/skills/research-forge', 'adapters/skills/lit']) {
     const skill = await readFile(new URL(`../../${path}/SKILL.md`, import.meta.url), 'utf8');
+    if (path === 'adapters/skills/lit') {
+      assert.match(skill, /--project/);
+      assert.match(skill, /--questions/);
+      assert.match(skill, /distinct cited papers/);
+    }
     assert.match(skill, /Recurring Terms/);
     assert.match(skill, /Coverage gaps/);
     assert.doesNotMatch(skill, /consensus themes/i);
