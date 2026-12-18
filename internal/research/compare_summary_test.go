@@ -12,6 +12,14 @@ import (
 // and duplicate/no-ID input records leaking into identifiable counts.
 func TestCompareSharedCounts(t *testing.T) {
 	const (
+		shared = `{"title":"Snapshot paper","year":2024,"identifiers":{"DOI":"10.1/snapshot"}}
+{"title":"PubMed","identifiers":{"PMID":"42"}}
+{"title":"OpenAlex","identifiers":{"OpenAlexID":"W123"}}
+{"title":"Semantic","identifiers":{"SemanticScholarID":"S123"}}`
+		other = `{"title":"Same","identifiers":{"ADSBibcode":"42"}}
+{"title":"Same","identifiers":{"CrossrefID":"lens:ABC"}}
+{"title":"Same","identifiers":{"PMID":"42"}}
+{"title":"Same","identifiers":{"OpenAlexID":"https://openalex.org/W42"}}`
 		ab   = `{"title":"AB","identifiers":{"DOI":"10.1/ab"}}`
 		abc  = `{"title":"ABC","identifiers":{"DOI":"10.1/abc"}}`
 		a    = `{"title":"A-only","identifiers":{"ArXivID":"2301.00001"}}`
@@ -24,6 +32,46 @@ func TestCompareSharedCounts(t *testing.T) {
 		summary string
 		papers  []research.ComparisonPaper
 	}{
+		{
+			name: "scholarly IDs", inputs: []string{shared, shared},
+			summary: `- **Total unique papers across all dirs:** 4
+- **In all directories:** 4
+- **Unique to one directory:** 0
+- **A:** 4 papers (4 shared, 0 unique)
+- **B:** 4 papers (4 shared, 0 unique)`,
+			papers: []research.ComparisonPaper{
+				{Title: "OpenAlex", ID: "openalex:W123", In: []string{"A", "B"}},
+				{Title: "PubMed", ID: "pmid:42", In: []string{"A", "B"}},
+				{Title: "Semantic", ID: "semantic_scholar:S123", In: []string{"A", "B"}},
+				{Title: "Snapshot paper", ID: "10.1/snapshot", In: []string{"A", "B"}},
+			},
+		},
+		{
+			name: "typed ties and aliases", inputs: []string{
+				other + `
+{"title":"Same","identifiers":{"PMCID":"pmc123"}}
+{"title":"Same","identifiers":{"DOI":"10.1234/work","ArXivID":"other"}}
+{"title":"Same","identifiers":{"PMID":"42"}}
+{"title":"Only A","identifiers":{"SemanticScholarID":"42"}}` + "\n" + noID,
+				strings.Replace(other, "https://openalex.org/", "", 1) + `
+{"title":"Same","identifiers":{"PMCID":"123","CrossrefID":"lens:other"}}
+{"title":"Same","identifiers":{"DOI":" ","CrossrefID":"https://doi.org/10.1234/WORK","PMID":"other"}}` + "\n" + noID,
+			},
+			summary: `- **Total unique papers across all dirs:** 7
+- **In all directories:** 6
+- **Unique to one directory:** 1
+- **A:** 9 papers (6 shared, 1 unique)
+- **B:** 7 papers (6 shared, 0 unique)`,
+			papers: []research.ComparisonPaper{
+				{Title: "Same", ID: "ads_bibcode:42", In: []string{"A", "B"}},
+				{Title: "Same", ID: "crossref:lens:ABC", In: []string{"A", "B"}},
+				{Title: "Same", ID: "10.1234/work", In: []string{"A", "B"}},
+				{Title: "Same", ID: "openalex:W42", In: []string{"A", "B"}},
+				{Title: "Same", ID: "pmcid:PMC123", In: []string{"A", "B"}},
+				{Title: "Same", ID: "pmid:42", In: []string{"A", "B"}},
+				{Title: "Only A", ID: "semantic_scholar:42", In: []string{"A"}},
+			},
+		},
 		{
 			name: "disjoint", inputs: []string{a, b},
 			summary: `- **Total unique papers across all dirs:** 2
@@ -122,6 +170,14 @@ func TestCompareSharedCounts(t *testing.T) {
 			got, err := (research.Service{}).Compare(research.CompareOptions{Dirs: dirs, Labels: labels})
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, paper := range tc.papers {
+				if len(paper.In) == 2 && len(labels) == 2 && !strings.Contains(got.Markdown, "| "+paper.Title+" | ✓ | ✓ | "+paper.ID+" |") {
+					t.Errorf("missing overlap row for %s", paper.ID)
+				}
+			}
+			if tc.name == "typed ties and aliases" && !strings.Contains(got.Markdown, "**Only A missing** from B:") {
+				t.Error("missing gap for B")
 			}
 			_, summary, found := strings.Cut(got.Markdown, "## Summary\n\n")
 			summary, _, _ = strings.Cut(summary, "\n\n## Gaps")
