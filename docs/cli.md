@@ -137,6 +137,7 @@ Core commands:
   - **Coverage gaps** reports failed searches, missing abstracts, missing screening decisions and open-access gaps, not open scientific questions.
 - `rforge note add|list|clear --project <path> [--paper <id>]` manages per-paper annotations in `data/paper-notes.json`, analogous to a persistent paper-notes layer for later recall
 - `rforge history search <term> --research-dir <dir> [--limit N] [--out <file>]` searches across all research topic directories for matching papers by title, abstract, DOI, or arXiv ID — Feynman session-search analog; finds papers across topics with per-dir origin
+- `rforge audit paper --input <replication.json> --repo <local-dir> --rev <full-commit> --map <bindings.json>` [compares paper and implementation literals offline](#paper-implementation-audit)
 - `rforge replicate <doi|arxiv-id> [--out <plan.md>] [--record-out <record.json>]` resolves paper access, repositories and method summary separately from the replication checklist
 - `rforge replicate --input <v1.json> [--out <plan.md>] [--record-out <record.json>]` checks [per-result evidence offline](#replication-readiness-v1)
 - `rforge draft <doi|arxiv-id> [--out <draft.md>]` generates a structured research-note draft from a resolved paper: identifiers, OA status, method signals extracted from abstract, and placeholder tables for claims, evidence, and limitations — ready for human review and completion
@@ -229,6 +230,54 @@ Example `results.json` beside that eight-byte `paper.txt` (no final newline):
 
 Inspection checks byte identity, not interpretation. No environment is provisioned,
 repository cloned, dataset fetched or experiment run. A plan is not replication.
+
+### Paper implementation audit
+
+Use `checks.json` from `replicate --record-out` above, **not** the `--json`
+envelope. Keep `paper.txt` beside it. For a local checkout with a tracked
+`config.json` containing `{"data":{"split":"test"}}`, save `bindings.json`:
+
+```json
+{
+  "paper_id": "paper-7",
+  "mapped_by": "Ada",
+  "bindings": [
+    {"result_id":"table1", "field":"split", "expected":"test",
+     "path":"config.json", "pointer":"/data/split", "unit":""}
+  ]
+}
+```
+
+```bash
+rev=$(git -C implementation rev-parse HEAD)
+rforge audit paper --input checks.json --repo implementation --rev "$rev" --map bindings.json
+```
+
+- Use a full lowercase commit hash, not `HEAD`, a branch or a short ID. Save
+  that hash for replay. Only regular tracked blobs up to 1 MiB are read;
+  dirty edits are ignored. Paths are slash-separated from the repository
+  root. Escapes, symlinks, submodules and invalid revisions fail the command.
+- Give the human mapper's name or public identifier in `mapped_by`. Each
+  binding selects a v1 result ID and requirement field. `expected` is the
+  literal **text** of the reported value (e.g. `"0.001"` for JSON number
+  `0.001`, no extra quotes for a string). It must occur as a whole value in
+  the cited byte span. Only `reported` or `inspected` entries with verified
+  document and excerpt hashes can supply a reported value. Restore stale
+  evidence and regenerate the record before retrying.
+- Choose one selector: an RFC 6901 JSON `pointer` (`""` for the root), or
+  inclusive one-based `"start_line":2, "end_line":2` instead of `pointer`.
+  The selected text must be a single JSON scalar, not an assignment,
+  expression, array or object. Give the implementation `unit` explicitly
+  (`""` for unitless). No unit conversion, string coercion or numeric tolerance.
+- Markdown lists observations in binding order; `--json` returns `data.commit`,
+  `data.paper_id`, `data.mapped_by` and `data.observations` with paper byte
+  ranges, digests and implementation path, line and blob ID where available.
+  `match` and `mismatch` compare literals only. Absent evidence, pointers or
+  files (including `result_artifacts`) are `missing`; competing bindings for
+  the same result, field and expected text or duplicate keys are `ambiguous`.
+  Uncertain selectors, unsupported literals and unit differences are
+  `unresolved`. Findings return exit 0, not scientific approval or proof that
+  a default was used. No checkout, build or experiment is run.
 
 ## Saved searches and the project inbox
 

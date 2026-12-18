@@ -41,7 +41,7 @@ var (
 	Date    = "unknown"
 )
 
-var topLevelCommands = []string{"help", "vault", "version", "capabilities", "decisions", "benchmark", "automation", "completion", "forge", "project", "doctor", "service", "library", "search", "jobs", "mcp", "citations", "oa", "duplicate", "import", "export", "oss", "pdf", "parse", "index", "knowledge", "graph", "retrieve", "research", "protocol", "screen", "prisma", "extraction", "extract", "evidence", "claim", "analysis", "report", "package", "archive", "ui", "watch", "inbox", "fetch", "provenance", "journal", "goal", "meta", "paper", "rank", "brief", "compare", "lit", "note", "history", "replicate", "draft"}
+var topLevelCommands = []string{"help", "vault", "version", "capabilities", "decisions", "benchmark", "automation", "completion", "forge", "project", "doctor", "service", "library", "search", "jobs", "mcp", "citations", "oa", "duplicate", "import", "export", "oss", "pdf", "parse", "index", "knowledge", "graph", "retrieve", "research", "protocol", "screen", "prisma", "extraction", "extract", "evidence", "claim", "analysis", "report", "package", "archive", "ui", "watch", "inbox", "fetch", "provenance", "journal", "goal", "meta", "paper", "rank", "brief", "compare", "lit", "note", "history", "replicate", "audit", "draft"}
 
 type globalOptions struct {
 	JSON     bool
@@ -180,6 +180,8 @@ func ExecuteWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		return executeVault(remaining[1:], stdout, stderr, opts)
 	case "obsidian":
 		return executeObsidian(remaining[1:], stdout, stderr, opts)
+	case "audit":
+		return executeAudit(remaining[1:], stdout, stderr, opts)
 	case "paper", "rank", "brief", "compare", "lit", "note", "history", "replicate", "draft":
 		return executeWorkflowCommand(remaining[0], remaining[1:], stdout, stderr, opts)
 	default:
@@ -4167,6 +4169,10 @@ func helpSections() []helpSection {
 				{
 					Usage:       "rforge history search <term> --research-dir <dir> [--limit N] [--out <file>]",
 					Description: "Search across past research sessions for matching papers by title, abstract, or ID.",
+				},
+				{
+					Usage:       auditUsage,
+					Description: "Compare verified paper literals with a pinned local Git commit offline.",
 				},
 				{
 					Usage:       replicateUsage,
