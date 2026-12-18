@@ -20,6 +20,13 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
 )
 
+func init() {
+	if os.Getenv("RFORGE_CHECKPOINT_KILL_DIR") != "" {
+		// Reserve the process leader for main so the test traces a separate thread.
+		runtime.LockOSThread()
+	}
+}
+
 // Kill at the actual publication syscall, not an arbitrary sleep: moving the
 // old checkpoint/results away first can destroy the only resumable state.
 func TestJobsResumeKilledDuringPublication(t *testing.T) {
@@ -114,7 +121,34 @@ func killJobAtPublication(t *testing.T, dir, id, target string) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	var tid int
+	defer cmd.Wait() // Reap the leader last; SIGKILL makes its exit unsuccessful.
+	defer func() {
+		if err := cmd.Process.Kill(); err != nil {
+			t.Errorf("kill worker: %v", err)
+		}
+		// Linux delays the leader's exit until its traced thread is reaped.
+		if tid <= 0 || tid == cmd.Process.Pid {
+			return
+		}
+		for {
+			var status syscall.WaitStatus
+			_, err := syscall.Wait4(tid, &status, syscall.WALL, nil)
+			switch err {
+			case syscall.EINTR:
+				continue
+			case syscall.ECHILD:
+				return // The tracing loop already consumed the exit.
+			case nil:
+				if status.Exited() || status.Signaled() {
+					return
+				}
+			default:
+				t.Errorf("reap worker thread %d: %v", tid, err)
+				return
+			}
+		}
+	}()
 	scanner := bufio.NewScanner(pipe)
 	if !scanner.Scan() {
 		t.Fatal("worker did not report its tracing thread")
@@ -122,9 +156,14 @@ func killJobAtPublication(t *testing.T, dir, id, target string) {
 	if strings.HasPrefix(scanner.Text(), "ptrace unavailable:") {
 		t.Skip(scanner.Text()) // Sandboxes may prohibit tracing even child processes.
 	}
-	tid, err := strconv.Atoi(scanner.Text())
-	if err != nil {
-		t.Fatal(err)
+	reported, err := strconv.Atoi(scanner.Text())
+	if err != nil || reported <= 0 {
+		t.Fatalf("invalid worker thread ID: %q", scanner.Text())
+	}
+	tid = reported
+	t.Logf("worker PID=%d, traced TID=%d", cmd.Process.Pid, tid)
+	if tid == cmd.Process.Pid {
+		t.Fatal("expected a nonleader tracing thread")
 	}
 	var status syscall.WaitStatus
 	if _, err := syscall.Wait4(tid, &status, syscall.WALL, nil); err != nil {
@@ -185,8 +224,4 @@ func killJobAtPublication(t *testing.T, dir, id, target string) {
 		}
 		entering = !entering
 	}
-	if err := cmd.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	_ = cmd.Wait()
 }
