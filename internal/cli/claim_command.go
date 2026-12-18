@@ -10,25 +10,33 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/claims"
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
+	"github.com/TrebuchetDynamics/research-forge/internal/research"
+	"github.com/TrebuchetDynamics/research-forge/internal/watch"
 )
 
-const claimUsage = "usage: rforge claim add --file <claim.json> | approve --id <id> --reviewer <name> | list | show --id <id> | check --id <id> | evidence --question <text> [--id <claim>] --project <path> [--json]"
+const claimUsage = "usage: rforge claim add --file <claim.json> | approve --id <id> --reviewer <name> | list | show --id <id> | explain --id <id> [--research-dir <dir>] | check --id <id> | evidence --question <text> [--id <claim>] --project <path> [--json]"
 
 func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
 		return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 	}
 	subcommand := args[0]
+	var researchDir string
 	file, id, question, reviewer := "", "", "", ""
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
 		case "--json":
 			opts.JSON = true
-		case "--project", "--reviewer", "--file", "--id", "--question":
+		case "--research-dir", "--project", "--reviewer", "--file", "--id", "--question":
 			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 				return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 			}
 			switch args[i] {
+			case "--research-dir":
+				if subcommand != "explain" {
+					return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
+				}
+				researchDir = args[i+1]
 			case "--project":
 				opts.Project = args[i+1]
 			case "--reviewer":
@@ -127,7 +135,7 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 			fmt.Fprintf(stdout, "%s\t%s\n", record.ID, record.Text)
 		}
 		return 0
-	case "show", "check", "approve":
+	case "show", "check", "approve", "explain":
 		if id == "" || file != "" || (subcommand == "approve" && reviewer == "") {
 			return writeError(stdout, stderr, opts, 2, "usage", claimUsage)
 		}
@@ -137,6 +145,21 @@ func executeClaim(args []string, stdout, stderr io.Writer, opts globalOptions) i
 		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "claim_read_failed", err.Error())
+		}
+		if subcommand == "explain" {
+			trail, err := explainClaim(opts.Project, researchDir, record)
+			if err != nil {
+				return writeError(stdout, stderr, opts, 1, "claim_explain_failed", err.Error())
+			}
+			if opts.JSON {
+				return writeJSON(stdout, 0, trail)
+			}
+			encoder := json.NewEncoder(stdout)
+			encoder.SetIndent("", "  ")
+			if err := encoder.Encode(trail); err != nil {
+				return writeError(stdout, stderr, opts, 1, "claim_explain_failed", err.Error())
+			}
+			return 0
 		}
 		if subcommand == "approve" {
 			_, events, err := reviewInputs(opts.Project)
@@ -195,9 +218,50 @@ func reviewInputs(project string) ([]claims.CoverageRow, map[string][]claims.Rev
 	if err != nil {
 		return nil, nil, err
 	}
+	return rows, reviewEvents(current.Impacts), nil
+}
+
+func reviewEvents(impacts []watch.Impact) map[string][]claims.ReviewEvent {
 	events := map[string][]claims.ReviewEvent{}
-	for _, impact := range current.Impacts {
+	for _, impact := range impacts {
 		events[impact.ClaimID] = append(events[impact.ClaimID], claims.ReviewEvent{EventID: impact.EventID, EvidenceDigest: impact.Current})
 	}
-	return rows, events, nil
+	return events
+}
+
+func explainClaim(project, dir string, record claims.Claim) (map[string]any, error) {
+	rows, err := claims.ProjectCoverage(project)
+	if err != nil {
+		return nil, err
+	}
+	current, _, err := inboxCoverage(project, rows)
+	if err != nil {
+		return nil, err
+	}
+	var selected []claims.CoverageRow
+	digest := record.Digest()
+	for _, row := range rows {
+		if row.ClaimID == record.ID && row.ClaimDigest == digest {
+			selected = append(selected, row)
+		}
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("claim changed during explanation; retry")
+	}
+	refs, gaps, err := research.ClaimTrail(selected, dir)
+	if err != nil {
+		return nil, err
+	}
+	impacts := []watch.Impact{}
+	for _, impact := range current.Impacts {
+		if impact.ClaimID == record.ID && impact.ClaimDigest == digest {
+			impacts = append(impacts, impact)
+		}
+	}
+	return map[string]any{
+		"claimId": record.ID, "claimDigest": digest, "text": record.Text,
+		"storedFacets": record.Facets, "review": record.Review,
+		"reviewCurrent": record.ReviewCurrent(reviewEvents(impacts)[record.ID]),
+		"references":    refs, "discoveryGaps": gaps, "impacts": impacts,
+	}, nil
 }
