@@ -148,6 +148,9 @@ func normalizeStrings(values []string) []string {
 	return out
 }
 
+// Normalized returns the canonical identifier values used by review grouping.
+func (ids Identifiers) Normalized() Identifiers { return normalizeIdentifiers(ids) }
+
 func normalizeIdentifiers(ids Identifiers) Identifiers {
 	ids.DOI = normalizeDOI(ids.DOI)
 	ids.CrossrefID = normalizeDOI(ids.CrossrefID)
