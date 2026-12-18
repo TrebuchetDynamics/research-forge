@@ -3,13 +3,14 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
 	b "github.com/TrebuchetDynamics/research-forge/internal/benchmarks"
 )
 
-func report(setDir, private, blindDir, scoreFile, out string) (resultErr error) {
+func report(setDir, private, blindDir, scoreFile, out, corpus string) (resultErr error) {
 	s, err := b.LoadAgentSet(setDir)
 	if err != nil {
 		return err
@@ -67,11 +68,30 @@ func report(setDir, private, blindDir, scoreFile, out string) (resultErr error) 
 		}
 	}
 	ah := hash(bundle)
-	if bundle.SetChecksum != s.SetChecksum || scores.Version != scorerVersion || scores.SetChecksum != s.SetChecksum || scores.AnswersSHA256 != ah || mapping.AnswersSHA256 != ah || mapping.ExperimentSHA256 != hash(e) || freeze.AnswersSHA256 != ah || freeze.ScoresSHA256 != hash(scores) {
+	if bundle.SetChecksum != s.SetChecksum ||
+		bundle.Version != p.ScorerVersion || scores.Version != p.ScorerVersion ||
+		!reflect.DeepEqual(bundle.Citation, p.Citation) || !reflect.DeepEqual(freeze.Citation, p.Citation) ||
+		scores.SetChecksum != s.SetChecksum || scores.AnswersSHA256 != ah || mapping.AnswersSHA256 != ah ||
+		mapping.ExperimentSHA256 != hash(e) ||
+		freeze.AnswersSHA256 != ah || freeze.ScoresSHA256 != hash(scores) {
 		return fmt.Errorf("checksum_mismatch: frozen artifacts changed")
 	}
 	if len(mapping.Labels) != len(e.Runs) || len(scores.Scores) != len(e.Runs) || len(bundle.Answers) != len(e.Runs) {
 		return fmt.Errorf("protocol_violation: incomplete matrix")
+	}
+	if _, err = p.Citation.load(corpus); err != nil {
+		return err
+	}
+	var citations citationScores
+	if p.Citation != nil {
+		if err = b.ReadAgentArtifact(scoreFile+".citations.json", &citations); err != nil {
+			return err
+		}
+		if hash(citations) != freeze.CitationsSHA256 || citations.Version != p.CitationVersion || len(citations.Rows) != len(e.Runs) {
+			return fmt.Errorf("checksum_mismatch: frozen citations changed")
+		}
+	} else if freeze.CitationsSHA256 != "" {
+		return fmt.Errorf("protocol_violation: unexpected citation receipt")
 	}
 	answers := map[string]BlindAnswer{}
 	for _, a := range bundle.Answers {
@@ -91,6 +111,12 @@ func report(setDir, private, blindDir, scoreFile, out string) (resultErr error) 
 			return fmt.Errorf("protocol_violation: answer attribution mismatch")
 		}
 		row := score.Run
+		if p.Citation != nil {
+			c, ok := citations.Rows[score.Label]
+			if !ok || hash(c.Correctness) != hash(row.CitationCorrectness) {
+				return fmt.Errorf("checksum_mismatch: citation row")
+			}
+		}
 		row.Condition = raw.Slot.Condition
 		row.Repetition = raw.Slot.Repetition
 		row.StopReason = raw.StopReason
@@ -121,7 +147,12 @@ func report(setDir, private, blindDir, scoreFile, out string) (resultErr error) 
 	result.Runs, result.Aggregates, result.Paired = runs, aggregates, paired
 	// Publish the complete report last: missing audit must not leave an
 	// apparently successful standalone report behind.
-	if err = save(out+".audit.json", map[string]string{"protocol_sha256": hash(p), "experiment_sha256": hash(e), "answers_sha256": ah, "scores_sha256": hash(scores), "mapping_sha256": hash(mapping), "report_sha256": hash(result)}); err != nil {
+	audit := map[string]string{"protocol_sha256": hash(p), "experiment_sha256": hash(e), "answers_sha256": ah, "scores_sha256": hash(scores), "mapping_sha256": hash(mapping), "report_sha256": hash(result)}
+	if p.Citation != nil {
+		audit["citations_sha256"] = freeze.CitationsSHA256
+		audit["freeze_sha256"] = hash(freeze)
+	}
+	if err = save(out+".audit.json", audit); err != nil {
 		return err
 	}
 	return save(out, result)

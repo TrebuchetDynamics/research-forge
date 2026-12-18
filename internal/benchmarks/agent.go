@@ -15,9 +15,17 @@ func ReadAgentArtifact(path string, dst any) error {
 	if err != nil {
 		return err
 	}
-	_, err = decodeStrict(b, dst)
+	return DecodeAgentArtifact(b, dst)
+}
+
+// DecodeAgentArtifact checks the same bytes the scorer checksum-verified.
+func DecodeAgentArtifact(data []byte, dst any) error {
+	_, err := decodeStrict(data, dst)
 	return err
 }
+
+// AgentIdentifier binds citation corpus keys to the bibliography scoring rules.
+func AgentIdentifier(id Identifier) string { return canonicalIdentifier(id) }
 
 // LoadAgentSet validates the full locked package before either scoring or
 // preparing agent inputs. Callers must not expose this return value to agents.
