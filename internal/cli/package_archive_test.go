@@ -97,6 +97,11 @@ func TestPortablePackageVerification(t *testing.T) {
 		}
 	})
 	t.Run("boundary", func(t *testing.T) {
+		// Reject non-regular manifests before opening them (a FIFO could block).
+		must(t, os.MkdirAll("invalid/manifest.json", 0700))
+		if out := run(t, 1, "--json", "package", "verify", "invalid"); !strings.Contains(out, "manifest: read target is not a regular file") {
+			t.Errorf("non-regular manifest: %s", out)
+		}
 		must(t, os.WriteFile("outside", []byte("outside-marker"), 0600))
 		sums, err := os.ReadFile(filepath.Join(restored, "checksums.sha256"))
 		must(t, err)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/documents"
 	"github.com/TrebuchetDynamics/research-forge/internal/evidence"
+	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
 	reportmodel "github.com/TrebuchetDynamics/research-forge/internal/report"
 	"github.com/TrebuchetDynamics/research-forge/internal/screening"
@@ -639,7 +640,7 @@ func readManifest(packagePath string) (Manifest, error) {
 	if err := security.ValidatePathWithinRoot(packagePath, "manifest.json"); err != nil {
 		return Manifest{}, fmt.Errorf("validate package manifest path: %w", err)
 	}
-	data, err := os.ReadFile(filepath.Join(packagePath, "manifest.json"))
+	data, err := filetxn.ReadRegular(filepath.Join(packagePath, "manifest.json"))
 	if err != nil {
 		return Manifest{}, err
 	}
