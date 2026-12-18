@@ -26,8 +26,15 @@ type citationLock struct {
 }
 
 func (p Protocol) validScorer() bool {
+	if p.Version == 4 {
+		if !slices.Equal(p.RequiredArtifacts, []string{"answer", "provenance"}) {
+			return false
+		}
+	} else if p.RequiredArtifacts != nil {
+		return false
+	}
 	return p.Version == 2 && p.ScorerVersion == scorerVersion && p.CitationVersion == "not_implemented" && p.Citation == nil ||
-		p.Version == 3 && p.ScorerVersion == citationScorer && p.CitationVersion == citationMetric && p.Citation.valid()
+		(p.Version == 3 || p.Version == 4) && p.ScorerVersion == citationScorer && p.CitationVersion == citationMetric && p.Citation.valid()
 }
 func (l *citationLock) valid() bool {
 	if l == nil {

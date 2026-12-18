@@ -48,10 +48,36 @@ func report(setDir, private, blindDir, scoreFile, out, corpus string) (resultErr
 			}
 		}
 	}()
-	_, e, err := loadPrivate(private)
+	var joined joinedTrial
+	if err = joined.load(s, p, private, blindDir, scoreFile, corpus); err != nil {
+		return err
+	}
+	// Publish the complete report last: missing audit must not leave an
+	// apparently successful standalone report behind.
+	if err = save(out+".audit.json", joined.audit); err != nil {
+		return err
+	}
+	return save(out, joined.report)
+}
+
+// Both report and compare rebuild the join from the frozen blind files.
+type joinedTrial struct {
+	report    AgentReport
+	audit     map[string]string
+	raw       []RawRun
+	citations map[Slot]citationRow
+}
+
+func (j *joinedTrial) load(s b.Set, p Protocol, private, blindDir, scoreFile, corpus string) error {
+	registered, e, err := loadPrivate(private)
 	if err != nil {
 		return err
 	}
+	if !reflect.DeepEqual(registered, p) {
+		return fmt.Errorf("checksum_mismatch: registration changed")
+	}
+	j.raw = e.Runs
+	j.citations = make(map[Slot]citationRow)
 	bundle, err := loadBlind(blindDir)
 	if err != nil {
 		return err
@@ -116,6 +142,7 @@ func report(setDir, private, blindDir, scoreFile, out, corpus string) (resultErr
 			if !ok || hash(c.Correctness) != hash(row.CitationCorrectness) {
 				return fmt.Errorf("checksum_mismatch: citation row")
 			}
+			j.citations[raw.Slot] = c
 		}
 		row.Condition = raw.Slot.Condition
 		row.Repetition = raw.Slot.Repetition
@@ -145,17 +172,13 @@ func report(setDir, private, blindDir, scoreFile, out, corpus string) (resultErr
 	aggregates, paired := summaries(runs, s.K, p.Repetitions)
 	result := AgentReport{EngineReport: reportHeader(s, p), ProviderAvailability: availability(e.Runs)}
 	result.Runs, result.Aggregates, result.Paired = runs, aggregates, paired
-	// Publish the complete report last: missing audit must not leave an
-	// apparently successful standalone report behind.
 	audit := map[string]string{"protocol_sha256": hash(p), "experiment_sha256": hash(e), "answers_sha256": ah, "scores_sha256": hash(scores), "mapping_sha256": hash(mapping), "report_sha256": hash(result)}
 	if p.Citation != nil {
 		audit["citations_sha256"] = freeze.CitationsSHA256
 		audit["freeze_sha256"] = hash(freeze)
 	}
-	if err = save(out+".audit.json", audit); err != nil {
-		return err
-	}
-	return save(out, result)
+	j.report, j.audit = result, audit
+	return nil
 }
 
 func reportHeader(s b.Set, p Protocol) b.EngineReport {
