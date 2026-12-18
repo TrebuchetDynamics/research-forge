@@ -153,12 +153,12 @@ func LoadCheckpointResults(path string, count *int) ([]library.PaperRecord, erro
 	if err != nil {
 		return nil, err
 	}
-	papers, _, err := checkpointPrefix(path, data, count)
+	papers, _, err := CheckpointPrefix(path, data, count)
 	return papers, err
 }
 
-// checkpointPrefix returns the exact bytes covered by the checkpoint for hashing.
-func checkpointPrefix(path string, data []byte, count *int) ([]library.PaperRecord, []byte, error) {
+// CheckpointPrefix returns the exact bytes covered by the checkpoint for hashing.
+func CheckpointPrefix(path string, data []byte, count *int) ([]library.PaperRecord, []byte, error) {
 	papers := []library.PaperRecord{}
 	remaining := data
 	for i := 0; len(remaining) > 0; i++ {
