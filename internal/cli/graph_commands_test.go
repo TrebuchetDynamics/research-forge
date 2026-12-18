@@ -148,6 +148,22 @@ func TestExecuteGraphPapersDoesNotPartiallyReplaceOutputs(t *testing.T) {
 }
 
 func TestGraphPapersRejectsDamagedCitationsBeforePublishing(t *testing.T) {
+	testGraphPublication(t, "data/citation-graph.json", `{"edges":[{"source":"A","target":"B"}]}`)
+}
+
+func TestGraphPapersRejectsDamagedProjectInputs(t *testing.T) {
+	for _, tc := range []struct{ path, valid string }{
+		{"data/evidence.items.json", `[{"PaperID":"p1","SchemaName":"effects","Status":"accepted"}]`},
+		{"data/screening.events.json", `[{"PaperID":"p1","Stage":"title_abstract","Decision":"include"}]`},
+		{"data/claim-trace.json", `{"claims":[{"claimId":"c1","paperId":"p1"}]}`},
+		{"provenance/events.jsonl", `{"id":"evt1","target":"p1"}`},
+		{"data/provenance.jsonl", `{"id":"evt1","target":"p1"}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) { testGraphPublication(t, tc.path, tc.valid) })
+	}
+}
+
+func testGraphPublication(t *testing.T, relative, valid string) {
 	for _, tc := range []struct {
 		name               string
 		rebuild, directory bool
@@ -160,15 +176,15 @@ func TestGraphPapersRejectsDamagedCitationsBeforePublishing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			project := t.TempDir()
 			data := filepath.Join(project, "data")
-			if err := os.Mkdir(data, 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(project, filepath.Dir(relative)), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			input := filepath.Join(data, "citation-graph.json")
+			input := filepath.Join(project, relative)
 			args := []string{"--project", project, "graph", "papers"}
 			outputs := []string{"knowledge-graph.json", "knowledge-graph.html", "knowledge-graph-report.md"}
 			before := map[string][]byte{}
 			if tc.rebuild {
-				if err := os.WriteFile(input, []byte(`{"edges":[{"source":"A","target":"B"}]}`), 0o600); err != nil {
+				if err := os.WriteFile(input, []byte(valid), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				var out, stderr bytes.Buffer
