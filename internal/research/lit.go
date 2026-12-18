@@ -497,15 +497,15 @@ func loadLitSession(dir, topic string) (litSession, error) {
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			return s, fmt.Errorf("%s:%d: %w", path, i+1, err)
 		}
-		switch entry.Decision {
+		switch strings.ToLower(strings.TrimSpace(entry.Decision)) {
 		case "include":
 			s.Decided.Included++
 		case "exclude":
 			s.Decided.Excluded++
-		case "":
-			return s, fmt.Errorf("%s:%d: missing screening decision", path, i+1)
-		default:
+		case "uncertain":
 			s.Decided.Uncertain++
+		default:
+			return s, fmt.Errorf("%s:%d: expected screening decision include, exclude or uncertain", path, i+1)
 		}
 	}
 	return s, nil

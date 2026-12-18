@@ -80,12 +80,19 @@ func TestLitEvidenceGroups(t *testing.T) {
 			if tc == "compatibility" {
 				run("## Recurring Terms", "unassessed")
 			}
-			args = append([]string{"--project", project}, args...)
+			args = append(args, "--project", project)
 			if tc == "compatibility" {
 				run("## Coverage gaps", "unassessed")
 				old, receipt := read("LIT.md"), read("LIT.provenance.json")
-				for _, path := range []string{filepath.Join(project, claims.RelativePath), filepath.Join(root, "two", "screening.jsonl"), filepath.Join(root, "two", "results-deduped.jsonl")} {
-					if err := os.WriteFile(path, []byte("{broken\n"), 0644); err != nil {
+				screening := filepath.Join(root, "two", "screening.jsonl")
+				for _, bad := range []struct{ path, data string }{
+					{filepath.Join(project, claims.RelativePath), "{broken\n"},
+					{screening, "{broken\n"},
+					{screening, `{"doi":"10.1000/a","decision":"typo"}`},
+					{filepath.Join(root, "two", "results-deduped.jsonl"), "{broken\n"},
+				} {
+					path := bad.path
+					if err := os.WriteFile(path, []byte(bad.data), 0644); err != nil {
 						t.Fatal(err)
 					}
 					var out bytes.Buffer
@@ -138,6 +145,14 @@ func TestLitEvidenceGroups(t *testing.T) {
 			if receipt := read("LIT.provenance.json"); !strings.Contains(receipt, claim.Digest()) || strings.Contains(receipt, "Restricted observation") {
 				t.Error("missing or unsafe claim provenance")
 			}
+			// Repeating the opposing paper without its DOI cannot erase its citation.
+			papers[2].Identifiers.ArXivID = "2401.12345"
+			writeJSONForCLITest(t, filepath.Join(project, "data/library.json"), papers)
+			writeFixtureSearchDir(t, filepath.Join(root, "aliases"), "aliases", []map[string]any{
+				{"title": papers[2].Title, "identifiers": library.Identifiers{ArXivID: "2401.12345v1"}},
+				{"title": papers[2].Title, "identifiers": papers[2].Identifiers},
+			})
+			md = run("contradicts: 1", "method: survey")
 			if err := os.WriteFile(questions, []byte("["), 0644); err != nil {
 				t.Fatal(err)
 			}

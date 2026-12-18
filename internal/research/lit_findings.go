@@ -24,22 +24,27 @@ type litCitation struct {
 
 type litPassage struct{ paper, passage string }
 
-// Index aliases before term deduplication. An alias pointing to two different
-// corpus identities cannot select either paper, even by topic order.
+// An arXiv-only repeat inherits the unique DOI recorded alongside that ID.
+// Two different DOIs for the same arXiv ID remain ambiguous in any topic order.
 func litAliases(sessions []litSession) map[string]string {
 	aliases := map[string]string{}
 	for _, session := range sessions {
 		for _, p := range session.Papers {
 			id := p.studyID()
-			for _, alias := range []string{id, litArXivID(p.Identifiers.ArXivID)} {
-				if alias == "" {
-					continue
-				}
-				if prev, ok := aliases[alias]; ok && prev != id {
-					aliases[alias] = ""
-				} else {
-					aliases[alias] = id
-				}
+			if id == "" {
+				continue
+			}
+			if _, ok := aliases[id]; !ok {
+				aliases[id] = id
+			}
+			alias := litArXivID(p.Identifiers.ArXivID)
+			if alias == "" || alias == id {
+				continue
+			}
+			if prev, ok := aliases[alias]; ok && prev != alias && prev != id {
+				aliases[alias] = ""
+			} else {
+				aliases[alias] = id
 			}
 		}
 	}
