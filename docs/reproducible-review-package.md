@@ -1,6 +1,30 @@
 # Reproducible review package
 
-The Reproducible review package is the first "done" artifact for the Meta-analysis spine. It is a portable ResearchForge package that proves a review can be audited and replayed. Report outputs are included, but the package promise is replayable evidence, provenance, statistics, redaction, and checksums.
+The Reproducible review package is the first "done" artifact for the Meta-analysis spine. It lets a recipient inspect the included evidence, recorded analysis artifacts and reports without the original project. A passing audit establishes consistency with the packaged checksums and the checks listed in the report. It does not authenticate the sender or independently reproduce scientific results.
+
+## Verify a transferred package
+
+```sh
+# Sender: use an approved project, or substitute `rforge package fixture --out review`.
+rforge --project ./project package create --out review
+rforge package archive review review.tar
+
+# Recipient: transfer only review.tar to a clean directory.
+rforge package restore review.tar restored
+rforge package verify restored
+rforge --json package verify restored
+```
+
+`package verify`, `package audit` and `package replay` run the same offline audit once. They inspect the executable bit and exact contents of `replay.sh` without executing it. They do not contact sources, run R, fit models or compare newly computed estimates. See [analysis execution](adr/0010-analysis-execution.md) for that separate workflow.
+
+Read `data.verify` (or the existing `data.audit` and `data.replay`):
+
+- `validation_scope: audit_only` and `statistical_execution: not_run` apply even when `ok` is true.
+- `checks` lists each check actually performed by `code`, `ok` and `message`. These include path containment, file presence, SHA-256 coverage, privacy scanning and applicable evidence, parser and claim checks. Unsafe references stop further inspection.
+- `provenance_level` is computed from the packaged project, not copied from the manifest. A consistent fixture can pass with `unverified` provenance. A conflicting declaration fails the `provenance_level` check.
+- `redactions` counts policy entries by action, not individual files. For example, `documents/local/` and `cache/` are intentionally excluded, not missing inputs. See `redaction-report.json` for details.
+- `replay_inputs` lists present lockfiles, source plans, records, receipts, extraction schema, evidence and analysis artifacts. Presence does not guarantee that a model can run.
+- `blocking_reasons` lists failed checks. Exit 0 means the audit passed, 1 indicates failure and 2 indicates incorrect usage. For `checksums ok=false: checksum mismatch project/reports/report.md`, restore a trusted archive into a new directory and verify again. Do not regenerate checksums to silence the failure.
 
 ## Package goals
 
@@ -14,7 +38,7 @@ A package must allow an independent reviewer to answer:
 - Which evidence items were accepted and what exact source support backs them?
 - Which analysis inputs, model settings, tool versions, outputs, warnings, and checksums produced the statistical result?
 - Which report claims are supported, weak, blocked, or reviewer-approved?
-- Can the package be restored and replayed without private local state?
+- Can the package be restored and verified without private local state?
 
 ## Required package layout
 
@@ -106,11 +130,8 @@ Current package creation writes `packageRole: meta-analysis-spine-first-done-art
 
 ## Checksum requirements
 
-- Every included file has a SHA-256 entry in `checksums.sha256`.
-- Manifest includes the checksum manifest checksum.
-- Analysis outputs include checksums already captured by the analysis module.
-- Parser raw/normalized outputs include input and output checksums.
-- Package audit verifies all checksums before replay.
+- `checksums.sha256` covers every regular file except itself, including `manifest.json`.
+- The checksum list is not signed. Verification cannot detect a coordinated rewrite of both files and their checksums.
 
 ## Redaction requirements
 
@@ -124,22 +145,6 @@ The package must exclude or redact:
 - remote embedding payload caches unless explicitly approved and shareable.
 
 The redaction report must list what was removed or transformed and why.
-
-## Replay requirements
-
-`rforge package replay <package>` must verify, at minimum:
-
-1. manifest schema version is supported;
-2. checksums match;
-3. lockfile and package manifest agree on tool/parser/model versions;
-4. source plans are present and replayable in dry-run/offline mode;
-5. screening audit is internally consistent;
-6. accepted evidence links resolve to included passages or approved asset refs;
-7. analysis input snapshot matches accepted evidence included in the package;
-8. report outputs match claim traceability records or are flagged stale;
-9. redaction report is present and no known private-path/credential patterns remain.
-
-Full live-service replay is optional and must be opt-in; normal replay must remain offline.
 
 ## Audit failure modes
 
@@ -162,11 +167,11 @@ Package audit must fail with actionable error codes for:
 
 The Reproducible review package format is complete when ResearchForge has:
 
-- package create/audit/replay commands;
+- package create/verify/audit/replay commands;
 - deterministic fixture package tests;
 - archive/restore/move tests on a temp directory;
 - redaction tests for paths, credentials, reviewer notes, restricted documents, and cache files;
-- analysis replay checks against known-result fixtures;
+- separate analysis execution checks against known-result fixtures;
 - report claim-trace checks;
 - documentation for what is and is not included in a shareable package;
 - HTMX package preview that shows manifest, redaction, checksums, warnings, and replay status before export.
