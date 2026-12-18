@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
+	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
 	"github.com/TrebuchetDynamics/research-forge/internal/research"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
@@ -105,56 +108,183 @@ func truncateString(s string, maxLen int) string {
 	return s[:maxLen-1] + "…"
 }
 
-// executeReplicate generates a replication plan from a resolved paper ID.
+const replicateUsage = `rforge replicate <doi|arxiv-id> [--out <plan.md>] [--record-out <record.json>] [--depth quick|standard|comprehensive]
+  rforge replicate --input <v1.json> [--out <plan.md>] [--record-out <record.json>]`
+
 func executeReplicate(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(stdout, `Generate a replication plan from a resolved paper.
+		fmt.Fprintln(stdout, `Generate a per-result replication plan. --input checks local evidence offline.
+--json includes the v1 record with the plan summary; --record-out saves just v1.
 
 Usage:
-  rforge replicate <doi|arxiv-id> [--out <plan.md>] [--depth quick|standard|comprehensive]
+  `+replicateUsage+`
 
 Examples:
   rforge replicate 10.1136/bmj.n160 --out replan.md
-  rforge replicate 2301.12345`)
+  rforge replicate --input results.json --record-out checks.json`)
 		return 0
 	}
-
-	// A flag where the identifier belongs is a usage error: resolving the literal
-	// "--out" would spend a network round trip and report a misleading cause.
-	if strings.HasPrefix(args[0], "-") || strings.TrimSpace(args[0]) == "" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge replicate <doi|arxiv-id> [--out <plan.md>] [--depth quick|standard|comprehensive]")
-	}
-
-	paperInput := args[0]
-	outFile := ""
-	for i := 1; i < len(args); i++ {
-		switch args[i] {
-		case "--out":
-			if i+1 < len(args) {
-				outFile = args[i+1]
-				i++
-			}
-		case "--depth":
-			// recognized but unused for now
-			i++
+	usage := func() int { return writeError(stdout, stderr, opts, 2, "usage", "usage: "+replicateUsage) }
+	id := args[0]
+	if id != "--input" {
+		if strings.HasPrefix(id, "-") || strings.TrimSpace(id) == "" {
+			return usage()
 		}
+		args = args[1:]
 	}
-
-	// Resolve the paper
-	httpClient := sources.NewHTTPClient(sources.HTTPClientOptions{})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	resolution, err := sources.ResolvePaper(ctx, httpClient, paperInput)
+	flags := map[string]string{}
+	for len(args) > 0 {
+		if len(args) < 2 || strings.HasPrefix(args[1], "-") || strings.TrimSpace(args[1]) == "" || flags[args[0]] != "" {
+			return usage()
+		}
+		switch args[0] {
+		case "--input":
+			if id != "--input" {
+				return usage()
+			}
+		case "--out", "--record-out", "--depth":
+		default:
+			return usage()
+		}
+		flags[args[0]] = args[1]
+		args = args[2:]
+	}
+	outFile, recordFile := flags["--out"], flags["--record-out"]
+	var resolution sources.PaperResolution
+	var record research.Replication
+	var inputs, codeRepos []string
+	var err error
+	if input := flags["--input"]; input != "" {
+		record, inputs, err = research.ReadReplication(input)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 2, "replicate_input_invalid", err.Error())
+		}
+		resolution.Paper.Title = record.PaperID
+		for _, result := range record.Results {
+			for _, q := range result.Requirements {
+				if repo, ok := q.Value.(string); ok && q.Field == "repository" {
+					codeRepos = append(codeRepos, repo)
+				}
+			}
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		resolution, err = sources.ResolvePaper(ctx, sources.NewHTTPClient(sources.HTTPClientOptions{}), id)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "replicate_resolve_failed", fmt.Sprintf("resolve paper: %v", err))
+		}
+		if !resolution.Resolved {
+			return writeError(stdout, stderr, opts, 1, "replicate_unresolved", fmt.Sprintf("could not resolve %q", id))
+		}
+		codeRepos = metadataRepositories(resolution)
+		record = research.MetadataReplication(id, resolution.OA != nil && resolution.OA.IsOA, codeRepos)
+	}
+	plan := replicationPlan(resolution, record, codeRepos)
+	var outputs []filetxn.Output
+	if outFile != "" {
+		outputs = append(outputs, filetxn.Output{Path: outFile, Data: []byte(plan), Mode: 0644})
+	}
+	if recordFile != "" {
+		data, err := json.MarshalIndent(record, "", "  ")
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "replicate_write_failed", err.Error())
+		}
+		outputs = append(outputs, filetxn.Output{Path: recordFile, Data: append(data, '\n'), Mode: 0644})
+	}
+	if err := prepareReplicationOutputs(inputs, outputs, opts.Project); err != nil {
+		return writeError(stdout, stderr, opts, 1, "replicate_write_failed", err.Error())
+	}
+	failure := "replicate_write_failed"
+	err = filetxn.ReplaceAllThen(outputs, func() error {
+		if opts.Project == "" {
+			return nil
+		}
+		failure = "provenance_append_failed"
+		return recordCLICommand(opts.Project, "replicate", opts, map[string]any{"exitCode": 0})
+	})
 	if err != nil {
-		return writeError(stdout, stderr, opts, 1, "replicate_resolve_failed", fmt.Sprintf("resolve paper: %v", err))
+		return writeError(stdout, stderr, opts, 1, failure, err.Error())
 	}
-	if !resolution.Resolved {
-		return writeError(stdout, stderr, opts, 1, "replicate_unresolved", fmt.Sprintf("could not resolve %q", paperInput))
+	if opts.JSON {
+		p := resolution.Paper
+		if outFile != "" {
+			outFile = filepath.Base(outFile)
+		}
+		return writeJSON(stdout, 0, map[string]any{
+			"paper":    map[string]any{"title": p.Title, "doi": p.Identifiers.DOI, "arxiv": p.Identifiers.ArXivID},
+			"oa":       record.OA,
+			"code":     codeRepos,
+			"planLen":  len(plan),
+			"out":      outFile,
+			"version":  record.Version,
+			"paper_id": record.PaperID,
+			"results":  record.Results,
+		})
 	}
+	fmt.Fprint(stdout, plan)
+	return 0
+}
 
+func prepareReplicationOutputs(inputs []string, outputs []filetxn.Output, project string) error {
+	var targets []string
+	for _, out := range outputs {
+		if err := os.MkdirAll(filepath.Dir(out.Path), 0755); err != nil {
+			return err
+		}
+		targets = append(targets, out.Path)
+	}
+	// The ledger is also a write target, even when no plan is saved.
+	if project != "" {
+		targets = append(targets, filepath.Join(project, provenance.EventsRelativePath))
+	}
+	for _, target := range targets {
+		for _, input := range inputs {
+			if sameReplicationPath(target, input) {
+				return fmt.Errorf("replication outputs must be distinct from each other and all inputs")
+			}
+		}
+		inputs = append(inputs, target)
+	}
+	return nil
+}
+
+// Compare identities for hard links. For missing evidence, walk matching
+// components back to an existing directory (possibly reached via an alias).
+func sameReplicationPath(a, b string) bool {
+	for {
+		x, ex := os.Stat(a)
+		y, ey := os.Stat(b)
+		if ex == nil && ey == nil {
+			return os.SameFile(x, y)
+		}
+		if !os.IsNotExist(ex) || !os.IsNotExist(ey) {
+			return false
+		}
+		if filepath.Base(a) != filepath.Base(b) {
+			return false
+		}
+		pa, pb := replicationParent(a), replicationParent(b)
+		if pa == a || pb == b {
+			return false
+		}
+		a, b = pa, pb
+	}
+}
+
+func replicationParent(path string) string {
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		return "."
+	}
+	if len(dir) > 1 {
+		return strings.TrimSuffix(dir, string(filepath.Separator))
+	}
+	return dir
+}
+
+func metadataRepositories(resolution sources.PaperResolution) []string {
 	p := resolution.Paper
-
 	// Find code repos in URLs and metadata
 	var codeRepos []string
 	githubRE := regexp.MustCompile(`github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+`)
@@ -177,8 +307,11 @@ Examples:
 			uniqueRepos = append(uniqueRepos, r)
 		}
 	}
-	codeRepos = uniqueRepos
+	return uniqueRepos
+}
 
+func replicationPlan(resolution sources.PaperResolution, record research.Replication, codeRepos []string) string {
+	p := resolution.Paper
 	// Build the plan
 	var sb strings.Builder
 	sb.WriteString("# Replication Plan\n\n")
@@ -201,12 +334,14 @@ Examples:
 
 	// OA status
 	sb.WriteString("## Open Access Status\n\n")
-	if resolution.OA != nil && resolution.OA.IsOA {
+	if record.OA == nil {
+		sb.WriteString("- Paper access unknown\n")
+	} else if *record.OA {
 		sb.WriteString("- ✅ **Open access**")
-		if resolution.OA.PDFURL != "" {
+		if resolution.OA != nil && resolution.OA.PDFURL != "" {
 			sb.WriteString(fmt.Sprintf(" ([PDF](%s))", resolution.OA.PDFURL))
 		}
-		if resolution.OA.License != "" {
+		if resolution.OA != nil && resolution.OA.License != "" {
 			sb.WriteString(fmt.Sprintf(" — license: %s", resolution.OA.License))
 		}
 		sb.WriteString("\n")
@@ -219,7 +354,11 @@ Examples:
 	sb.WriteString("## Code Repositories\n\n")
 	if len(codeRepos) > 0 {
 		for _, repo := range codeRepos {
-			sb.WriteString(fmt.Sprintf("- [%s](https://%s)\n", repo, repo))
+			if resolution.Resolved {
+				fmt.Fprintf(&sb, "- [%s](https://%s) — uninspected\n", repo, repo)
+			} else {
+				fmt.Fprintf(&sb, "- %s (see result checks)\n", repo)
+			}
 		}
 	} else {
 		sb.WriteString("_No GitHub repositories detected from paper metadata. Use `rforge oss search-plan` or manual lookup._\n")
@@ -234,36 +373,12 @@ Examples:
 		sb.WriteString("_Abstract not available from source._\n\n")
 	}
 
-	// Replication checklist
-	sb.WriteString("## Replication Checklist\n\n")
-	sb.WriteString("| Step | Status | Notes |\n")
-	sb.WriteString("|------|--------|-------|\n")
-	sb.WriteString("| Environment (code + dependencies) | ")
-	if len(codeRepos) > 0 {
-		sb.WriteString("detected")
-	} else {
-		sb.WriteString("needs identification")
-	}
-	sb.WriteString(" | See Code Repositories section |\n")
-
-	sb.WriteString("| Dataset acquisition | ")
-	if resolution.OA != nil && resolution.OA.IsOA {
-		sb.WriteString("partial")
-		sb.WriteString(" | Paper is OA; dataset links need separate check |\n")
-	} else {
-		sb.WriteString("needs library access")
-		sb.WriteString(" | Paper access required first |\n")
-	}
-
-	sb.WriteString("| Method implementation | needs review | Match abstract description against code |\n")
-	sb.WriteString("| Hyperparameters | needs review | Check paper or linked code/configs |\n")
-	sb.WriteString("| Evaluation metrics | needs review | Identify from paper methodology section |\n")
-	sb.WriteString("| Baseline comparison | needs review | Identify comparison methods from paper |\n")
-	sb.WriteString("| Reproducibility check | planned | Run with recorded environment + seeds |\n")
-	sb.WriteString("\n")
-
+	sb.WriteString(record.Checklist())
 	// Sources
 	sb.WriteString("## Sources\n\n")
+	if !resolution.Resolved {
+		sb.WriteString("- Local v1 record; see per-result sources.\n")
+	}
 	for _, s := range resolution.Sources {
 		sb.WriteString(fmt.Sprintf("- %s: resolved via %s\n", s.Source, s.MatchBy))
 	}
@@ -271,26 +386,5 @@ Examples:
 	sb.WriteString(time.Now().UTC().Format(time.RFC3339))
 	sb.WriteString("*\n")
 
-	plan := sb.String()
-
-	if outFile != "" {
-		if err := os.MkdirAll(filepath.Dir(outFile), 0o755); err != nil {
-			return writeError(stdout, stderr, opts, 1, "replicate_write_failed", err.Error())
-		}
-		if err := os.WriteFile(outFile, []byte(plan), 0o644); err != nil {
-			return writeError(stdout, stderr, opts, 1, "replicate_write_failed", err.Error())
-		}
-	}
-
-	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{
-			"paper":   map[string]any{"title": p.Title, "doi": p.Identifiers.DOI, "arxiv": p.Identifiers.ArXivID},
-			"oa":      resolution.OA != nil && resolution.OA.IsOA,
-			"code":    codeRepos,
-			"planLen": len(plan),
-			"out":     outFile,
-		})
-	}
-	fmt.Fprint(stdout, plan)
-	return 0
+	return sb.String()
 }

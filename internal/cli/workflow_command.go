@@ -20,7 +20,8 @@ func executeWorkflowCommand(command string, args []string, stdout, stderr io.Wri
 		"replicate": executeReplicate,
 		"draft":     executeDraft,
 	}[command]
-	if opts.Project == "" || len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+	// Replicate commits its ledger event inside the output transaction.
+	if command == "replicate" || opts.Project == "" || len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		return run(args, stdout, stderr, opts)
 	}
 	var output bytes.Buffer
