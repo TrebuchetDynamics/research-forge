@@ -37,6 +37,6 @@ func executeLit(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	if opts.JSON {
 		return writeJSON(stdout, 0, result)
 	}
-	fmt.Fprintf(stdout, "wrote LIT.md and LIT.provenance.json to %s\n", request.Out)
+	fmt.Fprintf(stdout, "wrote LIT.md and LIT.provenance.json to %s (%d recurring terms; see Coverage gaps)\n", request.Out, result.KeywordThemes)
 	return 0
 }

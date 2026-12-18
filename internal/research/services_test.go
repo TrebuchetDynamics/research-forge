@@ -104,8 +104,14 @@ func TestServiceCompare(t *testing.T) {
 // Catches loss of cross-topic synthesis, screening data and verified persistence.
 func TestServiceLit(t *testing.T) {
 	root := t.TempDir()
-	a := session(t, root, "a", `{"title":"Scaling models","abstract":"Scaling models","identifiers":{"DOI":"10.1/shared"}}`)
-	session(t, root, "b", `{"title":"Scaling models","abstract":"Scaling models","identifiers":{"DOI":"10.1/shared"}}`)
+	const shared = `{"title":"Scaling models","abstract":"Scaling models","identifiers":{"DOI":"10.1/shared"}}`
+	a := session(t, root, "a", shared)
+	session(t, root, "b", shared)
+	duplicate, err := (research.Service{}).Lit(research.LitOptions{ResearchDir: root, Out: t.TempDir()})
+	if err != nil || duplicate.UniqueDOIs != 1 || duplicate.CrossTopic != 1 || duplicate.KeywordThemes != 0 {
+		t.Fatalf("duplicate-only synthesis = %+v, %v", duplicate, err)
+	}
+	session(t, root, "b", shared+"\n"+`{"title":"Scaling models","identifiers":{"DOI":"10.1/other"}}`)
 	if err := os.WriteFile(filepath.Join(a, "screening.jsonl"), []byte(`{"decision":"include"}`), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +120,7 @@ func TestServiceLit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Topics != 2 || got.UniqueDOIs != 1 || got.CrossTopic != 1 || !got.HasScreening || got.KeywordThemes != 2 {
+	if got.Topics != 2 || got.UniqueDOIs != 2 || got.CrossTopic != 1 || !got.HasScreening || got.KeywordThemes != 2 || !strings.Contains(got.Markdown, "| scaling | 2 | 3 |") {
 		t.Fatalf("lit = %+v", got)
 	}
 	data, err := os.ReadFile(filepath.Join(out, "LIT.md"))
