@@ -1,0 +1,3 @@
+10.1103/physrevlett.116.163602	Macroscopic Quantum Superposition in Cavity Optomechanics
+10.1038/s41534-019-0172-9	Proposal to test quantum wave-particle superposition on massive mechanical resonators
+10.1103/physrevlett.130.133604	Macroscopic Quantum Test with Bulk Acoustic Wave Resonators

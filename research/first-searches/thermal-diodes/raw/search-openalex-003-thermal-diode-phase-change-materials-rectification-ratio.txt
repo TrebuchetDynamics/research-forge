@@ -1,0 +1,3 @@
+10.1002/aenm.201702692	Dual Phase Change Thermal Diodes for Enhanced Rectification Ratios: Theory and Experiment
+10.1063/1.4963317	High-rectification near-field thermal diode using phase change periodic nanostructure
+10.1002/admt.202101060	Dual Phase Change Thermal Diodes with High Rectification for Thermal Management near Room Temperature

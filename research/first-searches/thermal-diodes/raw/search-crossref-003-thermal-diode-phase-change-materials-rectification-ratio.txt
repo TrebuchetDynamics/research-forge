@@ -1,0 +1,3 @@
+10.1115/1.0000385v	Phase Change Thermal Diode Using Al2O3-Cu/Water Hybrid Nanofluids for Thermal Rectification Enhancement
+10.1115/power2020-16278	Phase Change Thermal Diode Using Al2O3-Cu/Water Hybrid Nanofluids for Thermal Rectification Enhancement
+10.1021/acsami.7b18242.s001	Gate-Tunable WSe2/SnSe2 Backward Diode with Ultrahigh-Reverse Rectification Ratio

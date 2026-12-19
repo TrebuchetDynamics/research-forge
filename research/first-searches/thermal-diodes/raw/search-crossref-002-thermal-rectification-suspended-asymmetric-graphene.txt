@@ -1,0 +1,3 @@
+10.1088/1361-6528/ad555d	Room temperature thermal rectification in suspended asymmetric graphene ribbon
+10.1021/acsami.9b22498.s001	Thermal Rectification in Asymmetric Graphene/Hexagonal Boron Nitride van der Waals Heterostructures
+10.1615/ihtc16.nmt.022118	EFFECTIVE THERMAL RECTIFICATION IN SUSPENDED MONOLAYER GRAPHENE

@@ -1,0 +1,3 @@
+10.1103/physrevb.96.064106	Model for topological phononics and phonon diode
+10.1103/physrevlett.101.267203	Thermal Memory: A Storage of Phononic Information
+10.1103/physrevlett.121.194301	Observation of Nonreciprocal Wave Propagation in a Dynamic Phononic Lattice

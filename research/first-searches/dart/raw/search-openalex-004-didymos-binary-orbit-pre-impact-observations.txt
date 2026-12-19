@@ -1,0 +1,3 @@
+10.3847/psj/ad23eb	Pre-impact Thermophysical Properties and the Yarkovsky Effect of NASA DART Target (65803) Didymos
+10.3847/psj/ad62f5	The Dynamical State of the Didymos System before and after the DART Impact
+10.3847/psj/ade8eb	Orbital Capture of Ejecta into Periodic Orbits around Binary Asteroid (65803) Didymos

@@ -1,0 +1,3 @@
+10.1038/s41586-025-09917-9	Probing quantum mechanics with nanoparticle matter-wave interferometry
+10.1007/s11051-014-2271-z	Acoustic wave in a suspension of magnetic nanoparticle with sodium oleate coating
+10.5281/zenodo.24085732	The matter-wave floor on postquantum-classical gravity after the 2026 sodium-cluster experiment

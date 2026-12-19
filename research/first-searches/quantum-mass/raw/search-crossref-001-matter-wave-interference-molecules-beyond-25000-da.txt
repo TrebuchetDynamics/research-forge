@@ -1,0 +1,2 @@
+10.1007/s12045-010-0002-z	Quantum interference of molecules
+10.1103/physreva.78.023612	Theory of near-field matter-wave interference beyond the eikonal approximation

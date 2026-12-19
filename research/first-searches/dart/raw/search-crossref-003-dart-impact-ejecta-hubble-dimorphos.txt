@@ -1,0 +1,3 @@
+10.1088/2058-7058/36/04/06	DART impact ejecta gave Dimorphos an extra push
+10.1051/0004-6361/202661171	Tracking low-velocity ejecta from the DART impact on Dimorphos
+10.5194/epsc-dps2025-698	Reconstruction of ejecta distribution of DART spacecraft impact on asteroid Dimorphos using data from LICIACube/LUKE

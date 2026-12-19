@@ -1,0 +1,119 @@
+{
+  "depth": "standard",
+  "errors": [],
+  "interrupted": false,
+  "limit": 3,
+  "outputs": [
+    {
+      "path": "results.jsonl",
+      "sha256": "f7d82d72c81a5c1ef31c029951387e538425621639791ab36615285f7b43f93f"
+    },
+    {
+      "path": "results-deduped.jsonl",
+      "sha256": "2daa887af1835f8039e6d3077b4aeb336e2a013d44356b96f6268342069ded22"
+    },
+    {
+      "path": "results.md",
+      "sha256": "8049a337c4c68cf44f9f1efb43149b5cc5e2caf5c8fc0e80403f473fad0571f5"
+    },
+    {
+      "path": "failures.jsonl",
+      "sha256": "fe97291d05e0fc8ee8f8ed2f512ed85591e0de0f8c4b979be9ad05431fa79286"
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "33f7a828e1e9aebc573022518a1b3eb13130f99a971c591af9fb207111386770"
+    },
+    {
+      "path": "batch-state.json",
+      "sha256": "a5ae05ed386cb88398e82d901d488ad191705287cc1ca03ff43af734b93a90fe"
+    },
+    {
+      "path": "search-stats.txt",
+      "sha256": "34b6d07797f634eff7b03ffb424ed22cf1864d056fbb409bf38f7d31dd7b6f5b"
+    },
+    {
+      "path": "raw/search-openalex-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "sha256": "35987ec5d6f2317ae7b955bde5ca05b996abce026485591e0595b6c73fdee1cd"
+    },
+    {
+      "path": "raw/search-crossref-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "sha256": "2e2e6c7f016bd413b5e35c0339fc2753986a5f581f8bf99865ddbe2bc61f4944"
+    },
+    {
+      "path": "raw/search-arxiv-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "sha256": "b0fa512d18d3008a26fc9c89fd8a51423116d40fe8c0a6d1bc8e4bcfbe654469"
+    },
+    {
+      "path": "raw/search-openalex-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "sha256": "166cfe7867ca316de4eec5dd780cb1124ae636e9dfa7eb446417d7808acf46e3"
+    },
+    {
+      "path": "raw/search-crossref-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "sha256": "b77544a0142707c14f165f6994e072a4c3759eaec91d02334b42ea48471fef4c"
+    },
+    {
+      "path": "raw/search-arxiv-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "sha256": "d115bb85af7079b4285ea20a5e4fa146ad696b3aee0b2b17f017dcf34c5b5691"
+    },
+    {
+      "path": "raw/search-openalex-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "sha256": "089e891b931312668f1589b539b47e9555b915a30378009367f4f34975170cf1"
+    },
+    {
+      "path": "raw/search-crossref-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "sha256": "a0575754bdec14b4ea339ed9cffed13a6d499a7500dcaabea34054a9127bf3cb"
+    },
+    {
+      "path": "raw/search-arxiv-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "sha256": "13818d41921cf423af7ddafd248a69b49facf4affb22f9e35ddac3f18ca2032c"
+    },
+    {
+      "path": "raw/search-openalex-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "sha256": "64ca893be8273023f155926137c42cb88eb8f8fee6fd87d481c6d8a36cb317eb"
+    },
+    {
+      "path": "raw/search-crossref-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "sha256": "efb84db0d932652185369d00d7d9de6b128d95ba92602ccfa8984b3015b1d5f2"
+    },
+    {
+      "path": "raw/search-arxiv-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "sha256": "94d22d5b2f74dd1d10d8b3a7d167aa563eb54ccc5c7daed82b27c4d306c85da4"
+    },
+    {
+      "path": "raw/search-openalex-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "sha256": "9b16ee2a828520b4709ed24a5427502f240abdaee2d37330aa26eaa20ffcee53"
+    },
+    {
+      "path": "raw/search-crossref-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "sha256": "c144250ebe62c3001df2461f8541d475603532725ed7387a944e661a0bd84eef"
+    },
+    {
+      "path": "raw/search-arxiv-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "sha256": "47de8ebbd4d577ae655b62f4453b14f31caf22acb98052a2061d6f7323a405be"
+    }
+  ],
+  "provenance_level": "engine_verified",
+  "queries": [
+    "matter wave interference molecules beyond 25000 Da",
+    "Schrodinger cat states mechanical oscillator Bild",
+    "quantum superposition macroscopic mechanical resonator",
+    "macroscopicity mechanical quantum superposition measure",
+    "matter wave interference sodium nanoparticles clusters"
+  ],
+  "question": "matter wave interference molecules beyond 25000 Da; Schrodinger cat states mechanical oscillator Bild; quantum superposition macroscopic mechanical resonator; macroscopicity mechanical quantum superposition measure; matter wave interference sodium nanoparticles clusters",
+  "rforge_version": {
+    "commit": "89be842",
+    "date": "2026-12-19T05:38:39Z",
+    "version": "v0.2.3"
+  },
+  "run_id": "b182fd55e67b27abc5f1b38a503af5de",
+  "schema_version": "2",
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "timestamp": "2026-12-19T07:21:39.020826047Z"
+}

@@ -1,0 +1,64 @@
+{
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 20,
+  "coverage": {
+    "unique_records": 42,
+    "queries": [
+      {
+        "query": "solid state thermal rectifier nanotubes Chang",
+        "new_unique": 9,
+        "complete": false
+      },
+      {
+        "query": "thermal rectification suspended asymmetric graphene",
+        "new_unique": 8,
+        "complete": true
+      },
+      {
+        "query": "thermal diode phase change materials rectification ratio",
+        "new_unique": 9,
+        "complete": false
+      },
+      {
+        "query": "thermal rectification heat flux definition review",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "phononic thermal diode nonlinear lattice model",
+        "new_unique": 9,
+        "complete": false
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0,
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T07:20:48Z",
+  "queries": [
+    "solid state thermal rectifier nanotubes Chang",
+    "thermal rectification suspended asymmetric graphene",
+    "thermal diode phase change materials rectification ratio",
+    "thermal rectification heat flux definition review",
+    "phononic thermal diode nonlinear lattice model"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 3,
+  "results": 48,
+  "deduped": 42,
+  "failures": 4
+}

@@ -1,0 +1,3 @@
+10.1126/science.adf7553	Schrödinger cat states of a 16-microgram mechanical oscillator
+10.1021/acs.jpcb.1c00887.s001	Schrodinger-Cat States in LandauZenerStuckelbergMajorana Interferometry: A Multiple Davydov Ansatz Approach
+10.1364/cleo_at.2017.jw2a.26	Schrodinger Cat States and Quasiprobability Distributions

@@ -1,0 +1,3 @@
+	HUBBLE SPACE TELESCOPE OBSERVATIONS OF THE EVOLUTION OF DIMORPHOS'S EJECTA CREATED BY THE DART IMPACT
+10.1038/s41586-023-05811-4	Ejecta from the DART-produced active asteroid Dimorphos
+10.3847/psj/ace827	Characterization of the Ejecta from the NASA/DART Impact on Dimorphos: Observations and Monte Carlo Models

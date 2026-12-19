@@ -1,0 +1,30 @@
+{
+  "budget": {
+    "maxDepth": 1,
+    "maxNodes": 25,
+    "maxApiCalls": 1,
+    "retryBudget": 0
+  },
+  "depth": "standard",
+  "direction": "references",
+  "errors": [],
+  "outputs": [
+    {
+      "path": "ribbon.json",
+      "sha256": "d54d64aaa253bca1ab4785d0d0093abd981cc00837e743dfbe7c5cb9a616edd3"
+    }
+  ],
+  "provenance_level": "engine_verified",
+  "question": "citations: W4399418936",
+  "rforge_version": {
+    "commit": "89be842",
+    "date": "2026-12-19T05:38:39Z",
+    "version": "v0.2.3"
+  },
+  "run_id": "b28aa019536cdee2b3027bbf94704dfc",
+  "schema_version": "2",
+  "sources": [
+    "openalex"
+  ],
+  "timestamp": "2026-12-19T07:20:54.682455269Z"
+}

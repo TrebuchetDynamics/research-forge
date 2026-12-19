@@ -1,0 +1,3 @@
+10.1126/science.adf7553	Schrödinger cat states of a 16-microgram mechanical oscillator
+	Path integral approach on Schrodinger's cat
+10.1007/s11433-013-5152-z	Schrodinger cat states prepared by Bloch oscillation in a spin-dependent optical lattice

@@ -1,0 +1,3 @@
+10.1038/s41586-023-05878-z	Momentum transfer from the DART mission kinetic impact on asteroid Dimorphos
+	Peer Review File Manuscript Title: Momentum Transfer from the DART Mission Kinetic Impact on Asteroid Dimorphos Reviewer Comments & Author Rebuttals
+10.1093/mnras/staf2162	Proximal boulders and momentum transfer from DART-scale 3D impact simulations on asteroid Dimorphos

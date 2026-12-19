@@ -1,0 +1,183 @@
+{
+  "job_id": "job_78df685690b1255bc697e66eaaa9c68e",
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T07:20:48Z",
+  "updatedAt": "2026-12-19T07:21:39Z",
+  "queries": [
+    "matter wave interference molecules beyond 25000 Da",
+    "Schrodinger cat states mechanical oscillator Bild",
+    "quantum superposition macroscopic mechanical resonator",
+    "macroscopicity mechanical quantum superposition measure",
+    "matter wave interference sodium nanoparticles clusters"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 3,
+  "completed": [
+    {
+      "source": "openalex",
+      "query": "matter wave interference molecules beyond 25000 Da",
+      "rawFile": "raw/search-openalex-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "matter wave interference molecules beyond 25000 Da",
+      "rawFile": "raw/search-crossref-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "records": 2
+    },
+    {
+      "source": "arxiv",
+      "query": "matter wave interference molecules beyond 25000 Da",
+      "rawFile": "raw/search-arxiv-001-matter-wave-interference-molecules-beyond-25000-da.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "Schrodinger cat states mechanical oscillator Bild",
+      "rawFile": "raw/search-openalex-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "Schrodinger cat states mechanical oscillator Bild",
+      "rawFile": "raw/search-crossref-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "Schrodinger cat states mechanical oscillator Bild",
+      "rawFile": "raw/search-arxiv-002-schrodinger-cat-states-mechanical-oscillator-bild.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "quantum superposition macroscopic mechanical resonator",
+      "rawFile": "raw/search-openalex-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "quantum superposition macroscopic mechanical resonator",
+      "rawFile": "raw/search-crossref-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "records": 2
+    },
+    {
+      "source": "arxiv",
+      "query": "quantum superposition macroscopic mechanical resonator",
+      "rawFile": "raw/search-arxiv-003-quantum-superposition-macroscopic-mechanical-resonator.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "macroscopicity mechanical quantum superposition measure",
+      "rawFile": "raw/search-openalex-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "macroscopicity mechanical quantum superposition measure",
+      "rawFile": "raw/search-crossref-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "macroscopicity mechanical quantum superposition measure",
+      "rawFile": "raw/search-arxiv-004-macroscopicity-mechanical-quantum-superposition-measure.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "matter wave interference sodium nanoparticles clusters",
+      "rawFile": "raw/search-openalex-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "matter wave interference sodium nanoparticles clusters",
+      "rawFile": "raw/search-crossref-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "records": 2
+    },
+    {
+      "source": "arxiv",
+      "query": "matter wave interference sodium nanoparticles clusters",
+      "rawFile": "raw/search-arxiv-005-matter-wave-interference-sodium-nanoparticles-clusters.txt",
+      "records": 3
+    }
+  ],
+  "failures": [
+    {
+      "source": "semantic-scholar",
+      "query": "matter wave interference molecules beyond 25000 Da",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "Schrodinger cat states mechanical oscillator Bild",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "quantum superposition macroscopic mechanical resonator",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "macroscopicity mechanical quantum superposition measure",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "matter wave interference sodium nanoparticles clusters",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    }
+  ],
+  "result_count": 42,
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 20,
+  "coverage": {
+    "unique_records": 34,
+    "queries": [
+      {
+        "query": "matter wave interference molecules beyond 25000 Da",
+        "new_unique": 8,
+        "complete": false
+      },
+      {
+        "query": "Schrodinger cat states mechanical oscillator Bild",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "quantum superposition macroscopic mechanical resonator",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "macroscopicity mechanical quantum superposition measure",
+        "new_unique": 4,
+        "complete": false
+      },
+      {
+        "query": "matter wave interference sodium nanoparticles clusters",
+        "new_unique": 8,
+        "complete": false
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0
+}

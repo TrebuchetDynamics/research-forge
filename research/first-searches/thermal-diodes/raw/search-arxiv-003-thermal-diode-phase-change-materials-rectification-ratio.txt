@@ -1,0 +1,3 @@
+	Supercooling-enabled giant and tunable thermal rectification ratio of a phase change thermal diode
+	Thermal Rectification of Solid-liquid Phase Change Thermal Diode under the Effect of Supercooling
+10.1016/j.ijthermalsci.2025.110469	Soft thermal diodes: grafted polymers provide a highly tunable thermal rectification

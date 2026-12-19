@@ -1,0 +1,3 @@
+	Cqlib: A High-Performance Software Stack for Quantum Computing
+10.1038/s41534-019-0172-9	Proposal to Test Quantum Wave-Particle Superposition on Massive Mechanical Resonators
+10.22331/q-2025-02-11-1629	Superpositions of thermalisations in relativistic quantum field theory

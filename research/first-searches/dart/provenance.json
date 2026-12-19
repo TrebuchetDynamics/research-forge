@@ -1,0 +1,231 @@
+{
+  "schema_version": "2",
+  "provenance_level": "agent_reported",
+  "runs": [
+    "72d91856865e4eb9f1e62fa51b102f05",
+    "7583dde411ebbf1e3c1f9cc1f17d33d6",
+    "263de07ae453e87eeeb8bc6ab5f99e38",
+    "8680ede80ae818470b9c32db699320f6"
+  ],
+  "entries": [
+    {
+      "provenance_level": "agent_reported",
+      "description": "Agent chose queries, checked the linked primary sources online and wrote report.md. The generated brief.md is an unscreened reading list."
+    }
+  ],
+  "question": "What changed when DART hit Dimorphos?",
+  "depth": "standard",
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "queries": [
+    "orbital period change Dimorphos DART impact",
+    "momentum transfer asteroid Dimorphos kinetic impact",
+    "DART impact ejecta Hubble Dimorphos",
+    "Didymos binary orbit pre impact observations",
+    "Dimorphos post impact orbital evolution DART"
+  ],
+  "timestamp": "2026-12-19T07:24:52Z",
+  "rforge_version": {
+    "commit": "89be842",
+    "date": "2026-12-19T05:38:39Z",
+    "name": "rforge",
+    "version": "v0.2.3"
+  },
+  "search_stats": {
+    "openalex": 15,
+    "crossref": 14,
+    "semantic-scholar": 6,
+    "arxiv": 15,
+    "total_unique_dois": 26,
+    "records": 50,
+    "deduped": 34,
+    "completed_pairs": 17,
+    "failed_pairs": 3,
+    "pending_pairs": 0
+  },
+  "limit": 3,
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "requests_used": 20,
+  "stop_reason": "completed",
+  "coverage": {
+    "unique_records": 34,
+    "queries": [
+      {
+        "query": "orbital period change Dimorphos DART impact",
+        "new_unique": 8,
+        "complete": false
+      },
+      {
+        "query": "momentum transfer asteroid Dimorphos kinetic impact",
+        "new_unique": 6,
+        "complete": true
+      },
+      {
+        "query": "DART impact ejecta Hubble Dimorphos",
+        "new_unique": 11,
+        "complete": true
+      },
+      {
+        "query": "Didymos binary orbit pre impact observations",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "Dimorphos post impact orbital evolution DART",
+        "new_unique": 2,
+        "complete": false
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "citation_expand_attempted": [
+    "W4322739110",
+    "W4322732450",
+    "W4322732317"
+  ],
+  "citation_expand_succeeded": [
+    "W4322739110",
+    "W4322732450",
+    "W4322732317"
+  ],
+  "outputs": [
+    {
+      "path": "batch-state.json",
+      "sha256": "b88190afdda4970ee363e948cabe76469833ee17c5b7992d3219d8e9eec97405"
+    },
+    {
+      "path": "brief.md",
+      "sha256": "577bb0803a24dab3eede7a7d3160ac71cd361e85573e084c44444722a5290065"
+    },
+    {
+      "path": "ejecta.json",
+      "sha256": "7f1a9b06d7f69d07d6dc5d651b040f77ffaf7be1cab019aa7780763b5e67839e"
+    },
+    {
+      "path": "failures.jsonl",
+      "sha256": "6eb2d208c819cccb5a4111a1a93a4594d773277c9d60c919cd625c24c9146840"
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "8ac3df9ab47c758798dd26c04419680038d3b76f332a37a0f8dd917cadbfb332"
+    },
+    {
+      "path": "momentum.json",
+      "sha256": "c29763d93cd252ebe20ec28640917c47bc38d800761584fadce25dd323ee1c64"
+    },
+    {
+      "path": "period.json",
+      "sha256": "05bfc01523eb6b40585de918e1dcbc121295dcd0428319bc4e26b793cc1401fd"
+    },
+    {
+      "path": "queries.txt",
+      "sha256": "cb4b50ee7f2b9e68cfa136d024ead13369173e89bb89ad9d8964328836f47340"
+    },
+    {
+      "path": "raw/search-arxiv-001-orbital-period-change-dimorphos-dart-impact.txt",
+      "sha256": "1fb208b467d7ba0eafebbad99d1f3e9272d48d2afa40aa7c1aa1cfdd6130e05a"
+    },
+    {
+      "path": "raw/search-arxiv-002-momentum-transfer-asteroid-dimorphos-kinetic-impact.txt",
+      "sha256": "7d7d0349838362802f34ca99df2d31a24cf343d2043ee2f2e6be667aa701533d"
+    },
+    {
+      "path": "raw/search-arxiv-003-dart-impact-ejecta-hubble-dimorphos.txt",
+      "sha256": "bb558a48eddc735ae8a144ef269232fba2e59fe6e16be462a294d8d1dc831669"
+    },
+    {
+      "path": "raw/search-arxiv-004-didymos-binary-orbit-pre-impact-observations.txt",
+      "sha256": "16ccfa7781f2f7aa51c6f8c28a5d19a532a63786270182d123290f03b5917427"
+    },
+    {
+      "path": "raw/search-arxiv-005-dimorphos-post-impact-orbital-evolution-dart.txt",
+      "sha256": "f1d2754db67c8fb179c271749ef074f4ac35069306d862636ec02ec47942c474"
+    },
+    {
+      "path": "raw/search-crossref-001-orbital-period-change-dimorphos-dart-impact.txt",
+      "sha256": "750259b1ed9bcead79123e36000f48bea6c9e37db92c2c709823aa6c0654567d"
+    },
+    {
+      "path": "raw/search-crossref-002-momentum-transfer-asteroid-dimorphos-kinetic-impact.txt",
+      "sha256": "8c8924239c8c5787ef54c451c2802988517b0654e95bf5be77ce880ca1c539d9"
+    },
+    {
+      "path": "raw/search-crossref-003-dart-impact-ejecta-hubble-dimorphos.txt",
+      "sha256": "9659ed7d6b90edb4af51d1ab421c65a309df0d3fc910a4c83bec20483c8a3c6a"
+    },
+    {
+      "path": "raw/search-crossref-004-didymos-binary-orbit-pre-impact-observations.txt",
+      "sha256": "c9d3ae04661b6169f9b3afbca5f3c56bde354a62dd076fb338dd3662d0de8c22"
+    },
+    {
+      "path": "raw/search-crossref-005-dimorphos-post-impact-orbital-evolution-dart.txt",
+      "sha256": "a79ebf29ab49bfa9165add04512e0e2371555b05dcf7075c404411f113f4c4ed"
+    },
+    {
+      "path": "raw/search-openalex-001-orbital-period-change-dimorphos-dart-impact.txt",
+      "sha256": "286d20e7bb7e872547530e9364c3bbcdf35a951f905e7ecd48ceb4bbc0a67c0f"
+    },
+    {
+      "path": "raw/search-openalex-002-momentum-transfer-asteroid-dimorphos-kinetic-impact.txt",
+      "sha256": "9c659017621c5d8b9540b65a3a10392809f47ebd8e05b0246fb91923bee9b2dd"
+    },
+    {
+      "path": "raw/search-openalex-003-dart-impact-ejecta-hubble-dimorphos.txt",
+      "sha256": "4cf2fd214604d586a05312bdd0ad00ed369a0652611bd957cb74f6a72bbd716d"
+    },
+    {
+      "path": "raw/search-openalex-004-didymos-binary-orbit-pre-impact-observations.txt",
+      "sha256": "86dd1c209b20040a294a7b7367ced79fa648c5b759504214e3bf73bcd5efb2e1"
+    },
+    {
+      "path": "raw/search-openalex-005-dimorphos-post-impact-orbital-evolution-dart.txt",
+      "sha256": "15fa4e89eb4d5868874f62fd87024cc52a08d2c47d170e165e9d1425050b83c7"
+    },
+    {
+      "path": "raw/search-semantic-scholar-002-momentum-transfer-asteroid-dimorphos-kinetic-impact.txt",
+      "sha256": "de683c464653a519974853db55be03894c4b846187e8eecc02d7243679d1a1d5"
+    },
+    {
+      "path": "raw/search-semantic-scholar-003-dart-impact-ejecta-hubble-dimorphos.txt",
+      "sha256": "aaf99d4a7d92655d766bbe38afd778112dfe36dfba01aa6c68b6863193da59c0"
+    },
+    {
+      "path": "report.md",
+      "sha256": "20ff7aff7c6dc8b85f22a1b3b8d27813ef484a1fa55a7093349435f852164bb0"
+    },
+    {
+      "path": "results-deduped.jsonl",
+      "sha256": "7dec394e9adbe43bfb74eb2f18e0fc58c456f3104fde86819fcdeb643f181e85"
+    },
+    {
+      "path": "results.jsonl",
+      "sha256": "044216babf231ef05d85a67bd48bc0f94650b52f4ab9c17ca120665238c98b24"
+    },
+    {
+      "path": "results.md",
+      "sha256": "afc81744aeb1fadd1a8cb161cf7317725864c96003ced7d3cac47852563ad629"
+    },
+    {
+      "path": "search-stats.txt",
+      "sha256": "c3acbdd52f7adc9f4280a726ea9a4583bae064ca440d471c6aa4e0f14960673e"
+    }
+  ],
+  "errors": [
+    "Semantic Scholar HTTP 429 for query 1: orbital period change Dimorphos DART impact",
+    "Semantic Scholar HTTP 429 for query 4: Didymos binary orbit pre impact observations",
+    "Semantic Scholar HTTP 429 for query 5: Dimorphos post impact orbital evolution DART",
+    "OpenAlex period.json has 26 nodes and 25 edges despite --max-records 8 (maxNodes 8 in the receipt)."
+  ]
+}

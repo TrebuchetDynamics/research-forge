@@ -111,7 +111,12 @@ and `audit-report.json`.
 
 ## Scientific research examples
 
-These saved investigations show the workflow on real physics questions:
+Start with [three searches you can inspect offline](./research/first-searches/README.md).
+Trace DART's orbit measurement to its source, compare two ways of reporting
+heat flow, or recover a quantum experiment that a keyword search missed.
+Each walkthrough includes the original queries and a live rerun option.
+
+For a deeper investigation, explore the evidence tables and citation audits:
 
 - [Majorana zero modes — Comprehensive](./research/frontier-science/frontier-20261021-vfs2-live/majorana/report.md): distinguishing topological signatures from trivial alternatives in nanowires.
 - [Nickelates — Standard](./research/frontier-science/frontier-20261021-vfs2-live/nickelates/report.md): comparing structural conditions and measurements relevant to pairing.

@@ -1,0 +1,3 @@
+10.1103/physrevlett.110.160403	Macroscopicity of Mechanical Quantum Superposition States
+10.1103/physreva.100.032111	Macroscopicity of quantum mechanical superposition tests via hypothesis falsification
+10.1126/science.290.5492.773	Quantum Superposition of Macroscopic Persistent-Current States

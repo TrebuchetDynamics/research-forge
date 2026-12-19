@@ -1,0 +1,3 @@
+	Ejecta fate and deposition in the Didymos-Dimorphos system after the DART impact
+	Tracking low-velocity ejecta from the DART impact on Dimorphos
+10.1051/0004-6361/202662657	Post-DART impact ejecta re-accumulation on Dimorphos and implications for Hera gravity measurements

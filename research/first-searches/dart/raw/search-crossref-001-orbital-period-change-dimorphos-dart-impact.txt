@@ -1,0 +1,3 @@
+10.5194/epsc2022-404	Hypervelocity impact simulations of DART on asteroid Dimorphos: Impact-generated porosity and gravity anomalies
+10.5194/epsc2022-707	Resurfacing of Dimorphos in the Antipodal Hemisphere of the DART impact.
+10.5194/epsc2024-1188	Boulder reaccumulation on Dimorphos after the DART Impact

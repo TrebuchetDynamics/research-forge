@@ -1,0 +1,3 @@
+	Thermal Rectification In Asymmetric Graphene Ribbons
+10.1063/1.3659474	Thermal rectification in thickness-asymmetric graphene nanoribbons
+10.1016/j.carbon.2017.09.014	Nanostructures in suspended mono- and bilayer epitaxial graphene

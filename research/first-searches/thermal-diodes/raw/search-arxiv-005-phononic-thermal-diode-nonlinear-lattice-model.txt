@@ -1,0 +1,3 @@
+10.2172/919086	Heavy-Quark Masses from the Fermilab Method in Three-Flavor Lattice QCD
+	Form factors for $B$ to $Kll$ semileptonic decay from three-flavor lattice QCD
+	Exploring Models for New Physics on the Lattice

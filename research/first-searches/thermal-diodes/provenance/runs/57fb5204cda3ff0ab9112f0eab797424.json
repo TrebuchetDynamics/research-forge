@@ -1,0 +1,123 @@
+{
+  "depth": "standard",
+  "errors": [],
+  "interrupted": false,
+  "limit": 3,
+  "outputs": [
+    {
+      "path": "results.jsonl",
+      "sha256": "349514abebfad061a25c3fc46bb3723f046b895539805b0c00fc31615a9e6e99"
+    },
+    {
+      "path": "results-deduped.jsonl",
+      "sha256": "49bf06f6ccdfb1fd28bcadac5a7af77e074d45787d20ab3092f4b86a2cc08fc5"
+    },
+    {
+      "path": "results.md",
+      "sha256": "12a9a054531ead2f058568818ccd18d35d8113432523c22b26c1749ef565e387"
+    },
+    {
+      "path": "failures.jsonl",
+      "sha256": "c0fa81bd4e42f1287d042fd880980477645f1c2b9ef6b2dc52c5d6fc925e4f19"
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "5759788d511de2ebf0696932c2549c97acea52b54e9fd8745e19229024c78b0d"
+    },
+    {
+      "path": "batch-state.json",
+      "sha256": "e01a5ff0105ed50fab5f6f235eb56d79886333045d3206090c24f0c620107608"
+    },
+    {
+      "path": "search-stats.txt",
+      "sha256": "5dd4b1bbd5c6eef1a3637a619fed5f47b8d48e7262f4edb6c768ad464e802ab5"
+    },
+    {
+      "path": "raw/search-openalex-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "sha256": "51b99523ea24d7b79765a61b4a2c34a82945457ca224f53e843d5f981c854e7e"
+    },
+    {
+      "path": "raw/search-crossref-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "sha256": "1b98b8026cd2cca661959c33ab0e7e9421dce2a733afed515735f4e1447a810d"
+    },
+    {
+      "path": "raw/search-arxiv-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "sha256": "e3951d4ccd474d3d745e132516c02cd83833d6bc539a9c1c12d09cdb0c66ca8a"
+    },
+    {
+      "path": "raw/search-openalex-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "sha256": "e0868cf4518bc4f2424b6799773739b1473e0b67aae4e1e74393e260462fe69a"
+    },
+    {
+      "path": "raw/search-crossref-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "sha256": "e7b43b9738ef7486118e92d67e44717f27220bd66cb1c7e7521c8cf1756cbc86"
+    },
+    {
+      "path": "raw/search-semantic-scholar-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "sha256": "8ee6882a693fb47f2b391400425455151da5d861fe4cef792c34ef3e8139e724"
+    },
+    {
+      "path": "raw/search-arxiv-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "sha256": "14f9f731bb5aceec5ceb4c0142fd9fa4357ac7476a05326a5250eeab6d70ea09"
+    },
+    {
+      "path": "raw/search-openalex-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "sha256": "421befc50fb1431fb4dd1132e056b915ee0d5bdf2cbb2d9ce5aaafa2a9b317b6"
+    },
+    {
+      "path": "raw/search-crossref-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "sha256": "55dbb05ba9fbd7e9a110e3cbb67df7d37ec1476d028fbc7aad508f786b8089a7"
+    },
+    {
+      "path": "raw/search-arxiv-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "sha256": "1c218b23d009def5837fa11f6ae80e4fb0d1dd7f404d1e257a7bd79b50b3feab"
+    },
+    {
+      "path": "raw/search-openalex-004-thermal-rectification-heat-flux-definition-review.txt",
+      "sha256": "a0f18c3b0d67496e64e243b986a358b0e019377564b2aff019ba517ac1466e94"
+    },
+    {
+      "path": "raw/search-crossref-004-thermal-rectification-heat-flux-definition-review.txt",
+      "sha256": "392ace729ae39ac75296ecc9eb4346437922a63b5a42396855824c7b75cbbb1c"
+    },
+    {
+      "path": "raw/search-arxiv-004-thermal-rectification-heat-flux-definition-review.txt",
+      "sha256": "fe092439cf9ea6ad788baaecbbcf24ab41d436f9b50a93adf42aff5f28b89675"
+    },
+    {
+      "path": "raw/search-openalex-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "sha256": "be3a08ddd113357eff55976fc68472bd4cf43abb9b85619313c177039b629281"
+    },
+    {
+      "path": "raw/search-crossref-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "sha256": "f1b129ffeae11563f598124403e2e02c4ce12f4ca16aab6c634184f98f395f42"
+    },
+    {
+      "path": "raw/search-arxiv-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "sha256": "9f2b8a6a663419ed5490417680306217512dde2ab57846a318f1b3625a33b825"
+    }
+  ],
+  "provenance_level": "engine_verified",
+  "queries": [
+    "solid state thermal rectifier nanotubes Chang",
+    "thermal rectification suspended asymmetric graphene",
+    "thermal diode phase change materials rectification ratio",
+    "thermal rectification heat flux definition review",
+    "phononic thermal diode nonlinear lattice model"
+  ],
+  "question": "solid state thermal rectifier nanotubes Chang; thermal rectification suspended asymmetric graphene; thermal diode phase change materials rectification ratio; thermal rectification heat flux definition review; phononic thermal diode nonlinear lattice model",
+  "rforge_version": {
+    "commit": "89be842",
+    "date": "2026-12-19T05:38:39Z",
+    "version": "v0.2.3"
+  },
+  "run_id": "57fb5204cda3ff0ab9112f0eab797424",
+  "schema_version": "2",
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "timestamp": "2026-12-19T07:20:48.805041349Z"
+}

@@ -1,0 +1,49 @@
+{
+  "data": {
+    "resolution": {
+      "input": "10.1038/s41567-019-0663-9",
+      "paper": {
+        "Abstract": "",
+        "Authors": [],
+        "Identifiers": {
+          "ADSBibcode": "",
+          "ArXivID": "",
+          "CrossrefID": "",
+          "DOI": "10.1038/s41567-019-0663-9",
+          "OpenAlexID": "W2976647396",
+          "PMCID": "",
+          "PMID": "",
+          "SemanticScholarID": "",
+          "ZoteroItemKey": ""
+        },
+        "License": "",
+        "OpenAccess": false,
+        "Publisher": "",
+        "SourcePayload": "",
+        "SourceRefs": [],
+        "Title": "Quantum superposition of molecules beyond 25 kDa",
+        "URLs": [
+          "https://doi.org/10.1038/s41567-019-0663-9"
+        ],
+        "Venue": "",
+        "Year": 2019
+      },
+      "resolved": true,
+      "sources": [
+        {
+          "matchBy": "doi",
+          "rawRef": "crossref:/works/10.1038/s41567-019-0663-9",
+          "source": "crossref",
+          "title": "Quantum superposition of molecules beyond 25 kDa"
+        },
+        {
+          "matchBy": "doi",
+          "rawRef": "openalex:/works?filter=doi%3A10.1038%2Fs41567-019-0663-9&per-page=1",
+          "source": "openalex",
+          "title": "Quantum superposition of molecules beyond 25 kDa"
+        }
+      ]
+    }
+  },
+  "ok": true
+}

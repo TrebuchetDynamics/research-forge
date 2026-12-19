@@ -1,0 +1,3 @@
+10.1587/nolta.14.475	Modeling of a lattice model for nonlinear wave propagation in phononic crystals
+10.2139/ssrn.5681904	Passive Energy Redirection in a Phononic Lattice Network through Nonlinear Wave Scattering Mechanisms
+10.2139/ssrn.4195343	Phononic Transport in 1t’- Mote2: Anisotropic Structure with an Isotropic Lattice Thermal Conductivity

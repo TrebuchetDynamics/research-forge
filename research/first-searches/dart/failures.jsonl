@@ -1,0 +1,3 @@
+{"source":"semantic-scholar","query":"orbital period change Dimorphos DART impact","error":"source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"}
+{"source":"semantic-scholar","query":"Didymos binary orbit pre impact observations","error":"source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"}
+{"source":"semantic-scholar","query":"Dimorphos post impact orbital evolution DART","error":"source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"}

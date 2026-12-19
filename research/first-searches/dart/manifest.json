@@ -1,0 +1,64 @@
+{
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 20,
+  "coverage": {
+    "unique_records": 34,
+    "queries": [
+      {
+        "query": "orbital period change Dimorphos DART impact",
+        "new_unique": 8,
+        "complete": false
+      },
+      {
+        "query": "momentum transfer asteroid Dimorphos kinetic impact",
+        "new_unique": 6,
+        "complete": true
+      },
+      {
+        "query": "DART impact ejecta Hubble Dimorphos",
+        "new_unique": 11,
+        "complete": true
+      },
+      {
+        "query": "Didymos binary orbit pre impact observations",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "Dimorphos post impact orbital evolution DART",
+        "new_unique": 2,
+        "complete": false
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0,
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T07:19:57Z",
+  "queries": [
+    "orbital period change Dimorphos DART impact",
+    "momentum transfer asteroid Dimorphos kinetic impact",
+    "DART impact ejecta Hubble Dimorphos",
+    "Didymos binary orbit pre impact observations",
+    "Dimorphos post impact orbital evolution DART"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 3,
+  "results": 50,
+  "deduped": 34,
+  "failures": 3
+}

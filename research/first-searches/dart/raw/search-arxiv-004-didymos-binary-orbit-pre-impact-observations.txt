@@ -1,0 +1,3 @@
+	Near-IR Spectral Observations of the Didymos System -- Daily Evolution Before and After the DART Impact, Indicates Dimorphos Originated from Didymos
+10.3847/psj/ae29ec	A change of the rotation period of asteroid (65803) Didymos caused by the DART impact
+10.3847/psj/ad62f5	The Dynamical State of the Didymos System Before and After the DART Impact

@@ -1,0 +1,3 @@
+10.3847/psj/ace827	Characterization of the Ejecta from the NASA/DART Impact on Dimorphos: Observations and Monte Carlo Models
+	Characterization of the ejecta from NASA/DART impact on Dimorphos: observations and Monte Carlo models
+10.3847/psj/ad26f8	On the Fate of Slow Boulders Ejected after DART Impact on Dimorphos

@@ -1,0 +1,184 @@
+{
+  "job_id": "job_d84bbeed240e0e7378e889b35aef37b9",
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T07:19:57Z",
+  "updatedAt": "2026-12-19T07:20:48Z",
+  "queries": [
+    "solid state thermal rectifier nanotubes Chang",
+    "thermal rectification suspended asymmetric graphene",
+    "thermal diode phase change materials rectification ratio",
+    "thermal rectification heat flux definition review",
+    "phononic thermal diode nonlinear lattice model"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 3,
+  "completed": [
+    {
+      "source": "openalex",
+      "query": "solid state thermal rectifier nanotubes Chang",
+      "rawFile": "raw/search-openalex-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "solid state thermal rectifier nanotubes Chang",
+      "rawFile": "raw/search-crossref-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "solid state thermal rectifier nanotubes Chang",
+      "rawFile": "raw/search-arxiv-001-solid-state-thermal-rectifier-nanotubes-chang.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "thermal rectification suspended asymmetric graphene",
+      "rawFile": "raw/search-openalex-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "thermal rectification suspended asymmetric graphene",
+      "rawFile": "raw/search-crossref-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "records": 3
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "thermal rectification suspended asymmetric graphene",
+      "rawFile": "raw/search-semantic-scholar-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "thermal rectification suspended asymmetric graphene",
+      "rawFile": "raw/search-arxiv-002-thermal-rectification-suspended-asymmetric-graphene.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "thermal diode phase change materials rectification ratio",
+      "rawFile": "raw/search-openalex-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "thermal diode phase change materials rectification ratio",
+      "rawFile": "raw/search-crossref-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "thermal diode phase change materials rectification ratio",
+      "rawFile": "raw/search-arxiv-003-thermal-diode-phase-change-materials-rectification-ratio.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "thermal rectification heat flux definition review",
+      "rawFile": "raw/search-openalex-004-thermal-rectification-heat-flux-definition-review.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "thermal rectification heat flux definition review",
+      "rawFile": "raw/search-crossref-004-thermal-rectification-heat-flux-definition-review.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "thermal rectification heat flux definition review",
+      "rawFile": "raw/search-arxiv-004-thermal-rectification-heat-flux-definition-review.txt",
+      "records": 3
+    },
+    {
+      "source": "openalex",
+      "query": "phononic thermal diode nonlinear lattice model",
+      "rawFile": "raw/search-openalex-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "records": 3
+    },
+    {
+      "source": "crossref",
+      "query": "phononic thermal diode nonlinear lattice model",
+      "rawFile": "raw/search-crossref-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "records": 3
+    },
+    {
+      "source": "arxiv",
+      "query": "phononic thermal diode nonlinear lattice model",
+      "rawFile": "raw/search-arxiv-005-phononic-thermal-diode-nonlinear-lattice-model.txt",
+      "records": 3
+    }
+  ],
+  "failures": [
+    {
+      "source": "semantic-scholar",
+      "query": "solid state thermal rectifier nanotubes Chang",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "thermal diode phase change materials rectification ratio",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "thermal rectification heat flux definition review",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "phononic thermal diode nonlinear lattice model",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    }
+  ],
+  "result_count": 48,
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 20,
+  "coverage": {
+    "unique_records": 42,
+    "queries": [
+      {
+        "query": "solid state thermal rectifier nanotubes Chang",
+        "new_unique": 9,
+        "complete": false
+      },
+      {
+        "query": "thermal rectification suspended asymmetric graphene",
+        "new_unique": 8,
+        "complete": true
+      },
+      {
+        "query": "thermal diode phase change materials rectification ratio",
+        "new_unique": 9,
+        "complete": false
+      },
+      {
+        "query": "thermal rectification heat flux definition review",
+        "new_unique": 7,
+        "complete": false
+      },
+      {
+        "query": "phononic thermal diode nonlinear lattice model",
+        "new_unique": 9,
+        "complete": false
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0
+}

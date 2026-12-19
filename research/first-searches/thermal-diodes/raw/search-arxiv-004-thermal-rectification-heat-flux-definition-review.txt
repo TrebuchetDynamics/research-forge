@@ -1,0 +1,3 @@
+10.1103/physrevb.79.144306	Thermal rectification in nonlinear quantum circuits
+10.1103/physreve.107.064124	Heat rectification, heat fluxes, and spectral matching
+	Transition of thermal rectification in silicon nanocones

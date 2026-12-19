@@ -1,0 +1,3 @@
+10.1038/s41586-023-05878-z	Momentum Transfer from the DART Mission Kinetic Impact on Asteroid Dimorphos
+10.1007/978-3-319-46179-3_4	Shape models and physical properties of asteroids
+10.1038/s41586-023-05805-2	Orbital Period Change of Dimorphos Due to the DART Kinetic Impact

@@ -1,0 +1,3 @@
+10.5194/epsc-dps2025-1783	Effects of proximal boulders on ejecta and momentum transfer: Comparison of 2D and 3D hypervelocity impact simulations on Asteroid Dimorphos
+10.5194/epsc2022-404	Hypervelocity impact simulations of DART on asteroid Dimorphos: Impact-generated porosity and gravity anomalies
+10.5194/egusphere-egu24-12996	Simulating NASA DART impact: Insights into the interior of asteroid Dimorphos
