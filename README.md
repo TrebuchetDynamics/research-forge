@@ -82,6 +82,8 @@ papers with downloaded PDFs; see [bibliography scopes](./docs/cli.md#bibliograph
 
 ### What stays on disk
 
+A new run of the walkthrough typically produces these files:
+
 ```text
 my-research/
 ├── CITATIONS.md
@@ -93,11 +95,21 @@ my-research/
     ├── failures.jsonl          # source/query errors, including rate limits
     ├── batch-state.json        # resume checkpoint
     ├── search-stats.txt        # source coverage
-    └── raw/                   # saved source/query responses
+    └── raw/                    # summaries by source and query
 ```
 
-You can examine a [tracked search manifest](./research/open-source-project-search/manifest.json)
-and its surrounding files to see the format without running a search.
+Each line in [`raw/`](./research/open-source-project-search/raw/) is a summary,
+not the provider’s response: a DOI (possibly empty), a tab, then the title with
+whitespace trimmed and collapsed to single spaces. A failed or rate-limited
+source/query pair may have no file.
+
+**“237 UNIQUE” counts deduplicated records, not necessarily distinct papers.**
+The historical [manifest](./research/open-source-project-search/manifest.json)
+reports 280 results. The snapshot retains
+[237 deduplicated records](./research/open-source-project-search/results-deduped.jsonl)
+and [10 failures](./research/open-source-project-search/failures.jsonl).
+The original [results.jsonl](./research/open-source-project-search/results.jsonl)
+is empty, and there is no `batch-state.json` checkpoint to resume this run.
 
 ## How it works
 
@@ -105,9 +117,15 @@ and its surrounding files to see the format without running a search.
 
 Five stages: frame the topic, search broadly, keep the trail, screen first,
 cite or replay. Each stage writes an ordinary file. Discovery saves the manifest,
-results and failures. Dedupe keeps one record per paper. Screening and open-access download
-add `pdfs/`. Citations and review packages add `CITATIONS.md`, `checksums.sha256`
-and `audit-report.json`.
+results and failures.
+
+Batch search groups records by trimmed, lowercased DOI. If the DOI is missing,
+it uses the lowercased title with whitespace trimmed and collapsed to single
+spaces. Two records with the same title can therefore remain separate if only
+one has a DOI.
+
+Screening and open-access download add `pdfs/`. Citations and review packages
+add `CITATIONS.md`, `checksums.sha256` and `audit-report.json`.
 
 ## Scientific research examples
 
