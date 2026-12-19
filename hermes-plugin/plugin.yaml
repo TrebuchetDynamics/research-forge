@@ -1,6 +1,6 @@
 {
   "name": "research-forge",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Passive research methodology skill with rforge provenance and human review gates.",
   "author": "TrebuchetDynamics",
   "license": "MIT",
