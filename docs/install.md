@@ -296,13 +296,17 @@ creating a new generic `skills` copy. It still checks existing generic skills.
 On a fresh install, use `./install.sh --skip skills`
 if you only need the native integrations and the engine.
 
-A standalone copy left over from an earlier curl install can shadow a plugin in
-the same host. For Claude Code, Codex, Pi and Pi-Bolt, the installer detects such legacy
-copies (`~/.claude/skills/research-forge`, `~/.codex/skills/…`,
-`~/.pi/agent/skills/…`) and moves them to `<name>.bak` instead of deleting them.
-Existing copies are never overwritten without a backup. Hermes standalone skills
-are never moved automatically: inspect the natively selected profile/home and
-preserve customizations when resolving a duplicate manually.
+Claude Code can discover a `SKILL.md` even when its folder ends in `.bak`.
+Rerun `./install.sh --only claude` to move legacy ResearchForge skills and old
+`.bak` or `.bak.N` copies from `~/.claude/skills/` to `~/.claude/research-forge-backups/`.
+Use `./install.sh update --only claude` to refresh the plugin at the same time.
+Start a new Claude Code session and use `/research-forge:research-forge`.
+
+Codex, Pi and Pi-Bolt use the same backup layout beside their `skills/` directory.
+The generic `skills` component keeps the active skills in `~/.agents/skills/`
+and saves replaced copies and older backups in `~/.agents/research-forge-backups/`.
+The installer numbers backups to preserve existing copies. Preview moves with
+`--dry-run`. Review Hermes standalone skills and project-local copies manually.
 
 ## Removal
 
@@ -339,7 +343,7 @@ commands.
 | `--dry-run` reports a host `not found` | That host's CLI is not on `PATH`; install it or select other components with `--only`. |
 | `cannot run hermes` | The launcher exists but cannot start. Check `hermes --version`. Automatic selection skips that launcher. An explicit Hermes request still fails. |
 | A host component fails while others install | Components are independent; rerun the failed one with `--only`, or `./install.sh update`. |
-| Skills appear twice in a host | Inspect legacy standalone copies. Claude Code, Codex, Pi and Pi-Bolt installs move them to `.bak`; Hermes installs preserve them. For Hermes, inspect the selected profile/home and manually back up or move a conflicting copy only after reviewing its customizations. |
+| Skills appear twice in a host | [Check for legacy skills and backups](#avoid-duplicate-skills) and restart the host. For Hermes, review customizations in the selected profile before moving a conflicting copy. |
 | `rforge` not found after install | `~/.local/bin` is not on `PATH`; add the `export PATH=…` line printed by the installer. |
 
 ## Development

@@ -666,10 +666,65 @@ func TestLegacySkillCopyIsQuarantinedWhenPluginInstalls(t *testing.T) {
 	if _, err := os.Stat(legacy); err == nil {
 		t.Errorf("legacy skill copy still shadows the plugin at %s", legacy)
 	}
-	if _, err := os.Stat(legacy + ".bak"); err != nil {
-		t.Errorf("legacy copy was not preserved as a backup: %v", err)
+	s.mustNotExist(".claude", "skills", "research-forge.bak")
+	s.mustExist(".claude", "research-forge-backups", "research-forge.bak", "SKILL.md")
+	wantContains(t, out, "research-forge-backups", "quarantine report")
+}
+
+func TestSkillBackupsMigrateOutsideDiscoveryOnce(t *testing.T) {
+	s := newSandbox(t, "claude")
+	s.seed("claude", "research-forge")
+	write := func(dir, content string) {
+		t.Helper()
+		if err := os.MkdirAll(s.path(dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s.writeScript(s.path(dir, "SKILL.md"), content)
 	}
-	wantContains(t, out, "bak", "quarantine report")
+	write(".claude/research-forge-backups/research-forge.bak", "preserved")
+	write(".claude/skills/research-forge.bak", "old")
+	write(".claude/skills/research-forge.bak.2", "older")
+	write(".claude/skills/research-forge.bak.notes", "notes")
+	write(".claude/skills/brief.bak", "unrelated brief")
+	write(".agents/skills/lit.bak", "ResearchForge lit workflow")
+	write(".agents/skills/research-forge.bak", "earlier")
+	write(".agents/skills/research-forge", "replaced")
+	before := snapshot(t, s.home)
+	out, code, _ := s.run("--only", "skills,claude", "--dry-run")
+	if code != 0 || len(diffSnapshots(before, snapshot(t, s.home))) != 0 {
+		t.Fatalf("migration preview failed or changed home: %s", out)
+	}
+	wantContains(t, out, "research-forge-backups", "migration preview")
+	wantContains(t, out, ".agents/research-forge-backups/research-forge.bak.1", "distinct preview destination")
+	out, code, _ = s.run("--only", "skills,claude")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	for dir, want := range map[string]string{
+		".claude/research-forge-backups/research-forge.bak":   "preserved",
+		".claude/research-forge-backups/research-forge.bak.1": "old",
+		".claude/research-forge-backups/research-forge.bak.2": "older",
+		".claude/skills/research-forge.bak.notes":             "notes",
+		".claude/skills/brief.bak":                            "unrelated brief",
+		".agents/research-forge-backups/lit.bak":              "ResearchForge lit workflow",
+		".agents/research-forge-backups/research-forge.bak":   "earlier",
+		".agents/research-forge-backups/research-forge.bak.1": "replaced",
+	} {
+		if data, err := os.ReadFile(s.path(dir, "SKILL.md")); err != nil || string(data) != want {
+			t.Errorf("%s content = %q, want %q (error %v)", dir, data, want, err)
+		}
+	}
+	s.mustNotExist(".claude/skills/research-forge.bak")
+	s.mustNotExist(".claude/skills/research-forge.bak.2")
+	s.mustNotExist(".agents/skills/lit.bak")
+	s.mustNotExist(".agents/skills/research-forge.bak")
+	s.mustExist(".agents/skills/research-forge/SKILL.md")
+	before = snapshot(t, s.home)
+	out, code, _ = s.run("--only", "skills,claude")
+	if code != 0 || len(diffSnapshots(before, snapshot(t, s.home))) != 0 {
+		t.Fatalf("rerun failed or changed home: %s", out)
+	}
+	wantContains(t, out, "0 installed, 2 current", "repeat migration")
 }
 
 // --- skills source modes -------------------------------------------------------------

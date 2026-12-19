@@ -52,8 +52,9 @@ curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/research-forge/ma
 ```
 
 It never uses `sudo` or edits host configuration, keeps components independent
-(one failure does not stop the rest), and moves a legacy standalone skill copy to
-`<name>.bak` when it installs a plugin for the same host. The per-host commands
+(one failure does not stop the rest), and moves legacy ResearchForge skills
+and their old backups out of the Claude Code, Codex and Pi skill directories.
+See [backup locations](install.md#avoid-duplicate-skills). The per-host commands
 in the sections below are exactly what its components run, and remain the manual
 path when you prefer to run them yourself. See
 [installation](install.md) for component keys, `--menu`, `--dry-run`, PATH and
@@ -85,16 +86,15 @@ See [engine installation](install.md) for platforms and installer options.
 
 ## Migrate a curl-installed skill first
 
-Before installing a plugin by hand, **delete the old standalone `research-forge`
-skill copy** from the host's user and project skill directories. The unified
-installer does this for the hosts it installs, keeping a `.bak` copy. Common
-locations are
+Before installing a plugin by hand, **move old standalone ResearchForge skills
+and their backups outside the host's skill directories**. A folder renamed to
+`research-forge.bak` can still expose its `SKILL.md`. Common locations to check are
 `~/.agents/skills/research-forge`, `~/.claude/skills/research-forge`,
 `~/.codex/skills/research-forge`, `~/.pi/agent/skills/research-forge` and
 `~/.hermes/skills/research-forge` (or the selected Hermes profile's `skills/`).
 Check project-local `.agents/skills/`, `.claude/skills/` and `.pi/skills/` too.
-Remove only the old ResearchForge skill, not the parent skills directory or any
-research artifacts. Leaving it behind can shadow the plugin or duplicate discovery.
+Keep any customizations and leave unrelated skills and research artifacts in place.
+The installer leaves project directories and Hermes profiles alone during migration.
 
 ## Claude Code
 

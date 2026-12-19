@@ -564,18 +564,6 @@ selected_keys() {
   printf '%s' "${out# }"
 }
 
-# set_aside moves a path to <name>.bak, or .bak.N when that is taken, so an
-# earlier backup is never overwritten.
-set_aside() {
-  local path="$1" backup n
-  backup="${path}.bak"; n=1
-  while [ -e "$backup" ] || [ -L "$backup" ]; do
-    backup="${path}.bak.${n}"; n=$((n + 1))
-  done
-  mv "$path" "$backup" || return 1
-  printf '%s' "$backup"
-}
-
 # --- binary ---------------------------------------------------------------------
 
 # build_checkout compiles this checkout into <dir>/<name>, stamping the same
@@ -744,7 +732,7 @@ skill_source_dir() {
 }
 
 install_one_skill() {
-  local name="$1" root="$2" src dst backup
+  local name="$1" root="$2" src dst
   src=$(skill_source_dir "$name")
   dst="$root/$name"
 
@@ -767,33 +755,51 @@ install_one_skill() {
   fi
 
   COMPONENT_STATUS=installed
-  if [ "$DRY_RUN" = 1 ]; then run cp -R "$src/." "$dst/"; return; fi
-  if [ -e "$dst" ] || [ -L "$dst" ]; then
-    backup=$(set_aside "$dst") || return 1
-    detail "replaced $name (old copy kept at $(basename "$backup"))"
-  fi
-  mkdir -p "$dst" && run cp -R "$src/." "$dst/"
+  backup_skill "$root" "$name" || return 1
+  ensure_dir "$dst" && run cp -R "$src/." "$dst/"
 }
 
-quarantine_skill() {
-  local path="$1" backup
-  if [ ! -e "$path" ] && [ ! -L "$path" ]; then return 0; fi
+# Hosts scan SKILL.md even in directories named *.bak. Keep all generations
+# next to the discovery root, including copies left by older installers.
+PLANNED_BACKUPS=$'\n'
+backup_skill() {
+  local root="$1" name="$2" path dir backup n=1
+  path="$root/$name"
+  [ -e "$path" ] || [ -L "$path" ] || return 0
+  dir="${root%/*}/research-forge-backups"
+  ensure_dir "$dir" || return 1
+  case "$name" in
+    *.bak|*.bak.*) backup="$dir/$name" ;;
+    *) backup="$dir/$name.bak" ;;
+  esac
+  while [ -e "$backup" ] || [ -L "$backup" ] ||
+        [[ "$PLANNED_BACKUPS" = *$'\n'"$backup"$'\n'* ]]; do
+    backup="$dir/${name%%.bak*}.bak.$n"
+    n=$((n + 1))
+  done
+  run mv "$path" "$backup" || return 1
+  if [ "$DRY_RUN" = 1 ]; then PLANNED_BACKUPS+="$backup"$'\n'; fi
   COMPONENT_STATUS=installed
-  if [ "$DRY_RUN" = 1 ]; then
-    run mv "$path" "$path.bak"
-    return 0
-  fi
-  backup=$(set_aside "$path") || return 1
-  detail "moved legacy skill $(basename "$(dirname "$path")")/$(basename "$path") to $(basename "$backup")"
+  detail "saved $name at $backup"
 }
 
-# quarantine_legacy_skills removes standalone copies that would shadow a native
-# plugin in the same host. Only the public skills are touched.
+# Short workflow names such as "brief" can also belong to other tools.
 quarantine_legacy_skills() {
-  local root="$1" skill
+  local root="$1" mode="${2:-native}" skill path
   [ -d "$root" ] || return 0
   for skill in $PUBLIC_SKILLS; do
-    quarantine_skill "$root/$skill" || return 1
+    for path in "$root/$skill" "$root/$skill.bak" "$root/$skill.bak."[0-9]*; do
+      [ -f "$path/SKILL.md" ] || continue
+      if [ "$path" = "$root/$skill" ]; then
+        [ "$mode" = native ] || continue
+      elif [ "$path" != "$root/$skill.bak" ]; then
+        [[ "${path##*.bak.}" =~ ^[0-9]+$ ]] || continue
+      fi
+      if [ "$skill" != research-forge ]; then
+        grep -Eiq 'research[- ]?forge|rforge' "$path/SKILL.md" || continue
+      fi
+      backup_skill "$root" "${path##*/}" || return 1
+    done
   done
 }
 
@@ -814,6 +820,7 @@ install_skills() {
 
   COMPONENT_STATUS=current
   ensure_dir "$root" || return 1
+  quarantine_legacy_skills "$root" generic || return 1
   for skill in $PUBLIC_SKILLS; do
     install_one_skill "$skill" "$root" || failed=1
   done
