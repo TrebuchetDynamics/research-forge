@@ -1,18 +1,30 @@
 # ResearchForge
 
-Search scholarly databases and build a reading list from your terminal or coding
-agent. ResearchForge saves the queries, results and source failures on your computer.
+**ResearchForge is an open-source command-line tool for literature reviews.**
+It helps researchers search several academic databases at once, screen papers
+and trace claims in a report back to the studies that support them.
 
-[Quick start](#quick-start) · [Agents](#use-it-from-an-agent) · [Examples](#scientific-research-examples) · [CLI docs](./docs/cli.md)
+## Why use ResearchForge?
 
-**[What changed when DART hit Dimorphos?](./research/first-searches/dart/report.md)**
-Explore the saved search offline.
+When you write the methods section of a paper or thesis, you need to explain
+how you found and selected your sources. ResearchForge saves that work as you go.
 
-[![Five DART queries across four sources returned 50 records, 34 after deduplication. Semantic Scholar rate limited queries 1, 4 and 5.](./assets/readme/dart-coverage.svg)](./research/first-searches/dart/batch-state.json)
+- **Build one reading list.** Combine results from OpenAlex, Crossref, arXiv
+  and other sources. ResearchForge groups duplicate records and shows which
+  searches failed so you know what to retry.
+- **Document your decisions.** In a systematic review, record who screened
+  each study and why they included or excluded it.
+- **Show where a number came from.** Link a finding to the passage that
+  supports it. Share a [review package](./docs/reproducible-review-package.md)
+  a colleague can check offline.
 
-[Five queries](./research/first-searches/dart/queries.txt) returned 50 records.
-The [brief](./research/first-searches/dart/brief.md) reports 34 after deduplication.
-The [failure log](./research/first-searches/dart/failures.jsonl) explains the three gaps.
+Run `rforge` on your computer. You can search without setting up a project
+or connecting an [AI agent](#use-it-from-an-agent).
+
+**See a real example.** [Trace a 33-minute change in an asteroid's orbit to
+the paper that measured it](./research/first-searches/dart/report.md). No installation required.
+
+[Search for papers](#quick-start) · [Start a review](#when-a-search-becomes-a-review) · [Examples](#scientific-research-examples) · [CLI docs](./docs/cli.md)
 
 ## Quick start
 
@@ -68,8 +80,9 @@ rforge version
 
 ### 2. Search and inspect
 
-This smaller search sends **one query to OpenAlex and arXiv**.
-It saves metadata locally without downloading PDFs.
+How did NASA's DART mission change the orbit of the asteroid Dimorphos?
+This example sends **one query to OpenAlex and arXiv** and saves paper
+details locally without downloading PDFs.
 
 ```sh
 dir=./my-research/dart
@@ -82,8 +95,8 @@ rforge brief "$dir" \
   --out "$dir/brief.md"
 ```
 
-Check coverage in `my-research/dart/brief.md`. A completed search can still
-have missing results.
+Open `my-research/dart/brief.md` to see the paper titles and links.
+Check which sources responded. A completed search can still have missing results.
 
 ### 3. Build a reading list
 
@@ -181,9 +194,24 @@ then restart the session or gateway or use `/reload-mcp`.
 
 ## Scientific research examples
 
-[Offline walkthroughs and live reruns](./research/first-searches/README.md)
+### How much did DART change the orbit of Dimorphos?
 
-- [DART](./research/first-searches/dart/report.md) — Separate measurements from estimates.
+After the impact, Dimorphos took [about 33 minutes less](./research/first-searches/dart/report.md)
+to orbit Didymos. The first paper in the [search brief](./research/first-searches/dart/brief.md)
+studies the spin of Didymos. To find the paper that measured the orbit of
+Dimorphos, look for `05805-2` in the [full results](./research/first-searches/dart/results.md).
+
+[![Five DART queries across four sources returned 50 records, 34 after deduplication. Semantic Scholar rate limited queries 1, 4 and 5.](./assets/readme/dart-coverage.svg)](./research/first-searches/dart/batch-state.json)
+
+[Five queries](./research/first-searches/dart/queries.txt) across four sources
+returned 50 records, 34 after deduplication. Semantic Scholar rejected three
+requests because of rate limits. The [failure log](./research/first-searches/dart/failures.jsonl)
+identifies the exact queries to retry.
+
+### More examples
+
+[Read the walkthroughs offline or rerun the searches](./research/first-searches/README.md)
+
 - [Thermal diodes](./research/first-searches/thermal-diodes/report.md) — Compare ratios and percentages.
 - [Quantum superposition](./research/first-searches/quantum-mass/report.md) — Find a paper missed by keywords.
 
@@ -194,8 +222,8 @@ Agents wrote these reports without peer review or human scientific approval.
 
 ## When a search becomes a review
 
-Guided projects record decisions and require human approval for the question,
-screening, full-text acquisition, evidence, analysis, claims and export.
+The quick start saves a reading list. Start a [review project](./docs/quickstart.md)
+to record your selection criteria, screening decisions and evidence.
 
 ```sh
 rforge project create ./my-review --title "DART and Dimorphos"
@@ -204,12 +232,15 @@ rforge forge init --project ./my-review \
 rforge forge status --project ./my-review
 ```
 
+The guided workflow requires human approval for the question, screening,
+full-text acquisition, evidence, analysis, claims and export.
 [Review packages](./docs/reproducible-review-package.md) support offline audits and replay.
 
 ## Trust boundaries
 
 - **Privacy.** Check what you can share with [external sources](./docs/outbound-api-data-flow.md) before searching.
 - **Evidence.** Quotas, outages and incomplete metadata limit coverage. Read and screen papers before relying on briefs, rankings or citations.
+- **Statistics.** `rforge analysis run` currently returns [simulated statistics](./docs/adr/0010-analysis-execution.md). Do not report them as study results.
 - **Full text.** ResearchForge uses legal open-access routes and never bypasses paywalls. Privacy, licensing and export checks still apply.
 
 ## Development
