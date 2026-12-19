@@ -17,16 +17,17 @@ project records the decisions that need human approval.
 
 ## Install with agent skills
 
-Run this in Bash to install `rforge` and the six public research skills for
-your user. The installer detects Claude Code, Codex, Pi, Pi-Bolt and Hermes
-on your `PATH` and configures each available host.
+For the CLI and agent skills, run this once in Bash. It installs `rforge`
+for your user and adds plugins for Claude Code, Codex, Pi, Pi-Bolt and Hermes
+when it finds them on your `PATH`. For the CLI alone, use the
+[source build](#1-install-the-current-source) instead.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/research-forge/main/install.sh | bash
 ```
 
 From a checkout, run `./install.sh --dry-run` to preview changes or
-`./install.sh --menu` to choose hosts. Restart your agent after installation.
+`./install.sh --menu` to choose hosts.
 
 ## Quick start
 
@@ -34,9 +35,22 @@ This walkthrough asks **what has been published about phononic thermal diodes?**
 It searches two sources, saves a brief, and creates an unscreened bibliography.
 It does not download papers or make inclusion decisions.
 
-### 1. Install the current source
+### 1. Check your installation
 
-With Git and Go 1.26+ installed:
+**Already installed?** Run `rforge version`. If it prints a version, go to
+[step 2](#2-search-and-inspect). If Bash reports `rforge: command not found`,
+add the binary directory to your `PATH` and try again:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+rforge version
+```
+
+<a name="1-install-the-current-source"></a>
+
+**CLI-only alternative:** With Git and Go 1.26+, build from source instead of
+using the agent installer. This installs only `rforge` for your user, without
+`sudo` or changes to your agents.
 
 ```sh
 git clone https://github.com/TrebuchetDynamics/research-forge.git
@@ -46,9 +60,7 @@ export PATH="$HOME/.local/bin:$PATH"
 rforge version
 ```
 
-This installs only the `rforge` binary for your user, without `sudo` or changes
-to agent configuration. Building from the checkout keeps the executable and this
-walkthrough on the same revision. See the [installation guide](./docs/install.md)
+See the [installation guide](./docs/install.md)
 for release binaries, updates, Windows setup and agent integrations.
 
 ### 2. Search and inspect
@@ -82,6 +94,8 @@ papers with downloaded PDFs; see [bibliography scopes](./docs/cli.md#bibliograph
 
 ### What stays on disk
 
+A new run of the walkthrough typically produces these files:
+
 ```text
 my-research/
 ├── CITATIONS.md
@@ -93,11 +107,21 @@ my-research/
     ├── failures.jsonl          # source/query errors, including rate limits
     ├── batch-state.json        # resume checkpoint
     ├── search-stats.txt        # source coverage
-    └── raw/                   # saved source/query responses
+    └── raw/                    # summaries by source and query
 ```
 
-You can examine a [tracked search manifest](./research/open-source-project-search/manifest.json)
-and its surrounding files to see the format without running a search.
+Each line in [`raw/`](./research/open-source-project-search/raw/) is a summary,
+not the provider’s response: a DOI (possibly empty), a tab, then the title with
+whitespace trimmed and collapsed to single spaces. A failed or rate-limited
+source/query pair may have no file.
+
+**“237 UNIQUE” counts deduplicated records, not necessarily distinct papers.**
+The historical [manifest](./research/open-source-project-search/manifest.json)
+reports 280 results. The snapshot retains
+[237 deduplicated records](./research/open-source-project-search/results-deduped.jsonl)
+and [10 failures](./research/open-source-project-search/failures.jsonl).
+The original [results.jsonl](./research/open-source-project-search/results.jsonl)
+is empty, and there is no `batch-state.json` checkpoint to resume this run.
 
 ## How it works
 
@@ -105,9 +129,15 @@ and its surrounding files to see the format without running a search.
 
 Five stages: frame the topic, search broadly, keep the trail, screen first,
 cite or replay. Each stage writes an ordinary file. Discovery saves the manifest,
-results and failures. Dedupe keeps one record per paper. Screening and open-access download
-add `pdfs/`. Citations and review packages add `CITATIONS.md`, `checksums.sha256`
-and `audit-report.json`.
+results and failures.
+
+Batch search groups records by trimmed, lowercased DOI. If the DOI is missing,
+it uses the lowercased title with whitespace trimmed and collapsed to single
+spaces. Two records with the same title can therefore remain separate if only
+one has a DOI.
+
+Screening and open-access download add `pdfs/`. Citations and review packages
+add `CITATIONS.md`, `checksums.sha256` and `audit-report.json`.
 
 ## Scientific research examples
 
@@ -176,17 +206,35 @@ for the complete workflow and offline package audit/replay commands.
 
 ## Use it from an agent
 
-Native integrations are available for **Claude Code, Codex, Pi, Pi-Bolt and Hermes**.
-They expose research skills and engine tools without changing host approvals,
-permissions or schedules. The CLI-only install above does not install them.
+After installing the plugins, make sure your **host process** has the `rforge`
+binary directory (normally `~/.local/bin`) on its `PATH`. The plugin MCP
+launcher also needs Node 22+ on that path. Restart your agent, then try the
+[research skill](./skills/research-forge/SKILL.md):
 
-Follow [agent setup](./docs/agent-install.md) for your host, then ask:
+- **Claude Code:** `/research-forge:research-forge <question>`
+- **Codex:** `$research-forge:research-forge <question>`
+- **Pi and Pi-Bolt:** `/skill:research-forge <question>`
+- **Hermes:** Ask it to load `skill_view(name="research-forge:research-forge")`
+  and research your question. The skill needs no MCP entry.
+
+For example:
 
 > Use research-forge to research phononic thermal diodes. Save the search,
 > source coverage and a report with references and limitations.
 
-The [research skill](./skills/research-forge/SKILL.md) defines the workflow and
-human gates. Other stdio MCP clients can connect directly to `rforge mcp serve`;
+Claude Code, Codex, Pi and Pi-Bolt also provide typed tools and five workflows
+that you invoke explicitly: `lit`, `paper`, `brief`, `compare` and `replicate`.
+See [agent setup](./docs/agent-install.md) for each host’s commands.
+
+**Hermes registers only the methodology skill.** For typed tools, follow the
+[manual Hermes setup](./docs/agent-install.md#hermes). Keep a separate full
+checkout and add an `rforge` entry under `mcp_servers` in your profile’s
+`config.yaml`. Use `node` with the absolute path to `adapters/mcp.mjs` in that
+checkout, not the isolated plugin. Run `hermes mcp test rforge`, then restart
+the session or gateway or use `/reload-mcp`.
+
+Integrations leave host approvals, permissions and schedules unchanged.
+Standalone stdio clients can run `rforge mcp serve` directly without a plugin;
 see [manual MCP setup](./docs/cli.md#mcp-stdio-server).
 
 ## Trust boundaries
