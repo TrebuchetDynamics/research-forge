@@ -685,7 +685,8 @@ func TestSkillBackupsMigrateOutsideDiscoveryOnce(t *testing.T) {
 	write(".claude/skills/research-forge.bak", "old")
 	write(".claude/skills/research-forge.bak.2", "older")
 	write(".claude/skills/research-forge.bak.notes", "notes")
-	write(".claude/skills/brief.bak", "unrelated brief")
+	write(".claude/skills/research-forge.bak.1.notes.bak.2", "notes")
+	write(".claude/skills/brief.bak", "PowerForge brief")
 	write(".agents/skills/lit.bak", "ResearchForge lit workflow")
 	write(".agents/skills/research-forge.bak", "earlier")
 	write(".agents/skills/research-forge", "replaced")
@@ -705,7 +706,8 @@ func TestSkillBackupsMigrateOutsideDiscoveryOnce(t *testing.T) {
 		".claude/research-forge-backups/research-forge.bak.1": "old",
 		".claude/research-forge-backups/research-forge.bak.2": "older",
 		".claude/skills/research-forge.bak.notes":             "notes",
-		".claude/skills/brief.bak":                            "unrelated brief",
+		".claude/skills/research-forge.bak.1.notes.bak.2":     "notes",
+		".claude/skills/brief.bak":                            "PowerForge brief",
 		".agents/research-forge-backups/lit.bak":              "ResearchForge lit workflow",
 		".agents/research-forge-backups/research-forge.bak":   "earlier",
 		".agents/research-forge-backups/research-forge.bak.1": "replaced",
@@ -773,6 +775,15 @@ func TestPiBoltSeparatePackages(t *testing.T) {
 			wantContains(t, log, host+" "+action+" git:", "distinct user package stores")
 		}
 	}
+	legacy := s.path(".pi", "agent", "skills", "research-forge")
+	if err := os.MkdirAll(legacy, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.writeScript(filepath.Join(legacy, "SKILL.md"), "old copy")
+	out, code, _ := s.run("--only", "pi,pi-bolt", "--dry-run")
+	if code != 0 || strings.Count(out, "mv "+legacy) != 1 {
+		t.Fatalf("expected one move from the shared skill directory: %s", out)
+	}
 }
 
 func TestPiBoltSelection(t *testing.T) {
@@ -799,11 +810,18 @@ func TestPiBoltSelection(t *testing.T) {
 func TestPiPackageSkipsDuplicateGenericSkills(t *testing.T) {
 	s := newSandbox(t, "pi")
 	s.seed("pi", "research-forge")
+	backup := s.path(".agents", "skills", "research-forge.bak")
+	if err := os.MkdirAll(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.writeScript(filepath.Join(backup, "SKILL.md"), "old copy")
 	out, code, _ := s.run("--only", "skills")
 	if code != 0 {
 		t.Fatalf("exit code = %d; output:\n%s", code, out)
 	}
 	s.mustNotExist(".agents", "skills", "research-forge", "SKILL.md")
+	s.mustNotExist(".agents", "skills", "research-forge.bak")
+	s.mustExist(".agents", "research-forge-backups", "research-forge.bak", "SKILL.md")
 	wantContains(t, out, "Pi package", "duplicate reason")
 }
 

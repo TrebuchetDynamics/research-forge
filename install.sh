@@ -793,10 +793,10 @@ quarantine_legacy_skills() {
       if [ "$path" = "$root/$skill" ]; then
         [ "$mode" = native ] || continue
       elif [ "$path" != "$root/$skill.bak" ]; then
-        [[ "${path##*.bak.}" =~ ^[0-9]+$ ]] || continue
+        [[ "${path#"$root/$skill.bak."}" =~ ^[0-9]+$ ]] || continue
       fi
       if [ "$skill" != research-forge ]; then
-        grep -Eiq 'research[- ]?forge|rforge' "$path/SKILL.md" || continue
+        grep -Eiqw 'research[- ]?forge|rforge' "$path/SKILL.md" || continue
       fi
       backup_skill "$root" "${path##*/}" || return 1
     done
@@ -811,7 +811,8 @@ install_skills() {
   if ! component_installed skills && { component_installed pi || component_installed pi-bolt; }; then
     COMPONENT_STATUS="skipped"
     detail "the Pi package already provides the public skills at user scope"
-    return 0
+    quarantine_legacy_skills "$root" generic
+    return
   fi
 
   if [ "$COMMAND" = "update" ] && ! component_installed skills; then
@@ -901,9 +902,12 @@ install_pi() {
       return 1
     fi
   fi
+  # Pi and Pi-Bolt share the skill directory even with separate package stores.
+  if [ -z "$PI_MANAGED_BY" ]; then
+    quarantine_legacy_skills "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills" || return 1
+  fi
   PI_MANAGED_BY="$client"
   PI_MANAGED_DIR="$package_dir"
-  quarantine_legacy_skills "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills" || return 1
   detail "$PI_SOURCE"
   return 0
 }
