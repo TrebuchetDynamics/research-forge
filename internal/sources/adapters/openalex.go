@@ -66,12 +66,8 @@ func (c OpenAlexConnector) Search(ctx context.Context, query core.SourceQuery) (
 	if strings.TrimSpace(query.PageCursor) != "" {
 		params["cursor"] = strings.TrimSpace(query.PageCursor)
 	}
-	body, err := c.http.Get(ctx, "/works", params)
+	payload, err := c.fetchWorks(ctx, params)
 	if err != nil {
-		return core.SourceResponse{}, err
-	}
-	var payload openAlexWorksResponse
-	if err := json.Unmarshal(body, &payload); err != nil {
 		return core.SourceResponse{}, err
 	}
 	records := make([]core.SourceRecord, 0, len(payload.Results))
@@ -79,6 +75,16 @@ func (c OpenAlexConnector) Search(ctx context.Context, query core.SourceQuery) (
 		records = append(records, openAlexRecord(work))
 	}
 	return core.SourceResponse{Records: records, RawRef: rawOpenAlexRef(params), NextPageCursor: strings.TrimSpace(payload.Meta.NextCursor)}, nil
+}
+
+func (c OpenAlexConnector) fetchWorks(ctx context.Context, params map[string]string) (openAlexWorksResponse, error) {
+	var payload openAlexWorksResponse
+	body, err := c.http.Get(ctx, "/works", params)
+	if err != nil {
+		return payload, err
+	}
+	err = json.Unmarshal(body, &payload)
+	return payload, err
 }
 
 func openAlexRecord(work openAlexWork) core.SourceRecord {
@@ -161,6 +167,7 @@ type openAlexEntityPayload struct {
 }
 
 type openAlexMeta struct {
+	Count      *int   `json:"count"`
 	NextCursor string `json:"next_cursor"`
 }
 
@@ -375,6 +382,9 @@ func (c OpenAlexConnector) ExpandCitationGraph(ctx context.Context, query OpenAl
 	expansion.SeedID = workID
 	expansion.RawRef = rawOpenAlexGraphRef(workID, direction, limit)
 	if references {
+		if work.ReferencedWorks != nil {
+			expansion.ReferenceTotal = new(len(work.ReferencedWorks))
+		}
 		var refs []string
 		for _, ref := range normalizeOpenAlexIDs(work.ReferencedWorks) {
 			if _, exists := expansion.Records[ref]; !exists {
@@ -410,11 +420,17 @@ func (c OpenAlexConnector) ExpandCitationGraph(ctx context.Context, query OpenAl
 	}
 	if direction == core.SemanticScholarDirectionCitations || direction == core.SemanticScholarDirectionBoth {
 		expansion.RequestsUsed++
-		response, err := c.Search(ctx, core.SourceQuery{Terms: "", Limit: limit, Filters: map[string]string{"filter": "cites:" + workID}})
+		response, err := c.fetchWorks(ctx, map[string]string{
+			"filter":   "cites:" + workID,
+			"per-page": strconv.Itoa(limit),
+			"sort":     "cited_by_count:desc",
+		})
 		if err != nil {
 			return core.CitationGraphExpansion{}, err
 		}
-		for _, record := range response.Records {
+		expansion.CitingTotal = response.Meta.Count
+		for _, citing := range response.Results {
+			record := openAlexRecord(citing)
 			if record.SourceID == "" {
 				continue
 			}

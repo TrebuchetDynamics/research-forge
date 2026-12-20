@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -340,5 +341,38 @@ func TestOpenAlexConnectorBatchesOnlyKeptReferences(t *testing.T) {
 	}
 	if got.RequestsUsed != 3 || len(got.Edges) != 51 || len(got.Records) != 51 || got.Edges[0].TargetID != "W1" || got.Records["W1"].SourceID != "W1" || got.Records["W1"].Title != "" || got.Records["W51"].Title != "Last" {
 		t.Fatalf("requests=%d edges=%d first=%+v last=%+v", got.RequestsUsed, len(got.Edges), got.Records["W1"], got.Records["W51"])
+	}
+}
+
+func TestOpenAlexConnectorReportsCoverageAndSortsCitingWorks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case r.URL.Path == "/works/W1":
+			fmt.Fprint(w, `{"id":"W1","referenced_works":["W3","W2","W4","W5","W6"]}`)
+		case q.Get("filter") == "openalex:W3|W2":
+			fmt.Fprint(w, `{"results":[]}`)
+		case q.Get("filter") == "cites:W1":
+			if q.Get("sort") != "cited_by_count:desc" || q.Get("per-page") != "2" {
+				t.Errorf("unexpected citing request: %s", r.URL)
+			}
+			fmt.Fprint(w, `{"meta":{"count":40},"results":[{"id":"W8"},{"id":"W7"}]}`)
+		default:
+			t.Errorf("unexpected request: %s", r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	c := NewOpenAlexConnector(transport.NewHTTPClient(transport.HTTPClientOptions{BaseURL: server.URL, Timeout: time.Second}))
+	got, err := c.ExpandCitationGraph(t.Context(), OpenAlexGraphQuery{WorkID: "W1", Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReferenceTotal == nil || *got.ReferenceTotal != 5 || got.CitingTotal == nil || *got.CitingTotal != 40 {
+		t.Fatalf("wrong totals: %+v", got)
+	}
+	want := []core.CitationEdge{{SourceID: "W1", TargetID: "W3"}, {SourceID: "W1", TargetID: "W2"}, {SourceID: "W8", TargetID: "W1"}, {SourceID: "W7", TargetID: "W1"}}
+	if !slices.Equal(got.Edges, want) {
+		t.Fatalf("edges: %v", got.Edges)
 	}
 }
