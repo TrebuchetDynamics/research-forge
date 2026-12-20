@@ -1,6 +1,8 @@
 package research
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/TrebuchetDynamics/research-forge/internal/search"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
@@ -97,7 +100,13 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 	// Build the brief
 	var sb strings.Builder
 	if topic != "" {
-		fmt.Fprintf(&sb, "# Research Brief: %s\n\n", topic)
+		fmt.Fprintf(&sb, "# Research Brief: %s", topic)
+		if others := len(manifest.Queries) - 1; others == 1 {
+			sb.WriteString(" (+1 other query)")
+		} else if others > 1 {
+			fmt.Fprintf(&sb, " (+%d other queries)", others)
+		}
+		sb.WriteString("\n\n")
 	} else {
 		sb.WriteString("# Research Brief\n\n")
 	}
@@ -123,18 +132,24 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 		sb.WriteString("\n")
 	}
 
-	sb.WriteString("## Top Papers\n\n")
-	sb.WriteString("| # | Title | Year | Venue | OA |\n")
-	sb.WriteString("|---|-------|------|-------|----|\n")
-	if len(papers) == 0 {
-		sb.WriteString("| | _No deduplicated records found_ | | | |\n")
+	if ranked, ok := rankedBriefPapers(searchDir); ok {
+		papers = ranked
+		sb.WriteString("## Top Ranked Papers\n\n")
 	} else {
+		sb.WriteString("## Most Recent Papers\n\n")
+		fmt.Fprintf(&sb, "To rank papers, run `rforge search rank-results --dir %s`.\n\n", searchDir)
 		sort.Slice(papers, func(i, j int) bool {
 			if papers[i].Year != papers[j].Year {
 				return papers[i].Year > papers[j].Year
 			}
 			return papers[i].Title < papers[j].Title
 		})
+	}
+	sb.WriteString("| # | Title | Year | Venue | OA |\n")
+	sb.WriteString("|---|-------|------|-------|----|\n")
+	if len(papers) == 0 {
+		sb.WriteString("| | _No deduplicated records found_ | | | |\n")
+	} else {
 		limit := 25
 		if len(papers) < limit {
 			limit = len(papers)
@@ -195,6 +210,39 @@ func (s Service) Brief(opts BriefOptions) (BriefResult, error) {
 		Summary: summary, TotalRecords: total, Deduped: deduped, Failures: manifest.Failures,
 		BriefSize: len(brief), Out: outFile, Papers: papers, Markdown: brief,
 	}, nil
+}
+
+// Saved group indexes address results.jsonl, not the deduplicated snapshot.
+func rankedBriefPapers(dir string) ([]Paper, bool) {
+	data, err := os.ReadFile(filepath.Join(dir, search.RankedResultsFile))
+	var ranking search.RankedDiscovery
+	if err != nil || json.Unmarshal(data, &ranking) != nil || ranking.Groups == nil {
+		return nil, false
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "results.jsonl"))
+	if err != nil || ranking.Checksums["results.jsonl"] != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		return nil, false
+	}
+	var rows [][]byte
+	for line := range bytes.SplitSeq(raw, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) > 0 {
+			rows = append(rows, line)
+		}
+	}
+	papers := make([]Paper, 0, len(ranking.Groups))
+	for _, group := range ranking.Groups {
+		if len(group.RecordIndexes) == 0 {
+			return nil, false
+		}
+		// The ranker uses the first record as the group's representative.
+		index := group.RecordIndexes[0]
+		var paper Paper
+		if index < 0 || index >= len(rows) || json.Unmarshal(rows[index], &paper) != nil || !paper.hasTitle() {
+			return nil, false
+		}
+		papers = append(papers, paper)
+	}
+	return papers, true
 }
 
 func (m *searchManifest) read(dir string) error {
