@@ -25,13 +25,15 @@ type CitationEdge struct {
 	TargetID string
 }
 
-// CitationGraphExpansion is a normalized Semantic Scholar graph neighborhood.
+// CitationGraphExpansion is a normalized citation graph neighborhood.
 type CitationGraphExpansion struct {
-	StopReason   StopReason `json:"stop_reason"`
-	RequestsUsed int        `json:"requests_used"`
-	SeedID       string
-	SeedRecord   *SourceRecord `json:"seedRecord,omitempty"` // Separate from neighbours counted and imported.
-	Edges        []CitationEdge
-	Records      map[string]SourceRecord
-	RawRef       string
+	StopReason     StopReason `json:"stop_reason"`
+	RequestsUsed   int        `json:"requests_used"`
+	SeedID         string
+	SeedRecord     *SourceRecord `json:"seedRecord,omitempty"` // Separate from neighbours counted and imported.
+	ReferenceTotal *int          `json:"referenceTotal,omitempty"`
+	CitingTotal    *int          `json:"citingTotal,omitempty"`
+	Edges          []CitationEdge
+	Records        map[string]SourceRecord
+	RawRef         string
 }

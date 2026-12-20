@@ -4123,7 +4123,7 @@ func helpSections() []helpSection {
 					Description: "Build CITATIONS.md (default: <dir>/CITATIONS.md). Scope defaults to downloaded with metadata enrichment; discovered is local-only, unscreened, and not evidence of inclusion or full-text review.",
 				},
 				{
-					Usage:       "rforge citations expand --source semantic-scholar|openalex|crossref --paper <id> --direction references|citations|both --depth N --out <file>",
+					Usage:       "rforge citations expand --source semantic-scholar|openalex|crossref --paper <id> --direction references|citations|both [--limit N] --depth N --out <file>",
 					Description: "Build a citation network graph around a seed paper.",
 				},
 				{
