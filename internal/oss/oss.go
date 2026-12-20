@@ -19,6 +19,7 @@ var repoPartPattern = regexp.MustCompile(`^[A-Za-z0-9_.~-]+$`)
 
 // RepositoryStudyInput is caller-provided OSS repository study metadata.
 type RepositoryStudyInput struct {
+	Disposition     string
 	Name            string
 	Area            string
 	RefreshInterval string
@@ -44,6 +45,9 @@ type OSSRepositoryStudy struct {
 	Archived        bool
 	Stale           bool
 
+	Disposition         string
+	DispositionReason   string   `json:",omitempty"`
+	ArchivedUnknown     bool     `json:",omitempty"`
 	Description         string   `json:",omitempty"`
 	LicenseSPDX         string   `json:",omitempty"`
 	Stars               *int     `json:",omitempty"`
@@ -58,8 +62,22 @@ type OSSRepositoryStudy struct {
 // ErrInvalidReference identifies invalid repository input before any clone or output.
 var ErrInvalidReference = fmt.Errorf("repository must be owner/repo, host/path or https://host/path")
 
+const defaultDisposition = "pattern-reference"
+
+func validateDisposition(value string) error {
+	if !validInventoryDisposition(value) || strings.TrimSpace(value) != value {
+		return fmt.Errorf("invalid disposition %q: expected pattern-reference, adapter-only, integrate, needs-license-review or avoid", value)
+	}
+	return nil
+}
+
 // NewRepositoryStudy normalizes a GitHub shorthand or HTTPS forge reference.
 func NewRepositoryStudy(input RepositoryStudyInput) (OSSRepositoryStudy, error) {
+	if input.Disposition == "" {
+		input.Disposition = defaultDisposition
+	} else if err := validateDisposition(input.Disposition); err != nil {
+		return OSSRepositoryStudy{}, err
+	}
 	ref := strings.TrimSpace(input.Name)
 	if strings.Contains(ref, "..") {
 		return OSSRepositoryStudy{}, ErrInvalidReference
@@ -90,6 +108,7 @@ func NewRepositoryStudy(input RepositoryStudyInput) (OSSRepositoryStudy, error) 
 	last := len(parts) - 1
 	return OSSRepositoryStudy{
 		SchemaVersion:   "1",
+		Disposition:     input.Disposition,
 		Name:            name,
 		Host:            host,
 		URL:             "https://" + host + "/" + path,
@@ -141,6 +160,25 @@ func (r Registry) Add(study OSSRepositoryStudy) error {
 	}
 	items = append(items, study)
 	return r.write(items)
+}
+
+// SetDisposition records a reviewer decision without changing forge or clone metadata.
+func (r Registry) SetDisposition(name, disposition, reason string) error {
+	if err := validateDisposition(disposition); err != nil {
+		return err
+	}
+	items, err := r.List()
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if items[i].Name == name {
+			items[i].Disposition = disposition
+			items[i].DispositionReason = reason
+			return r.write(items)
+		}
+	}
+	return fmt.Errorf("oss repository not found")
 }
 
 // RecordClone preserves existing study metadata or registers a new study.
@@ -223,8 +261,12 @@ func (s *OSSRepositoryStudy) fetchMetadata(months int) error {
 		}
 		s.Stale = activity.Before(now.AddDate(0, -months, 0))
 	}
+	// A partial response must not turn an unobserved archive status into false.
 	if repo.Archived != nil {
+		s.ArchivedUnknown = false
 		s.Archived = *repo.Archived
+	} else if s.MetadataRefreshedAt == "" && !s.Archived {
+		s.ArchivedUnknown = true
 	}
 	s.Description = repo.Description
 	s.LicenseSPDX = repo.License
@@ -256,6 +298,9 @@ func (r Registry) List() ([]OSSRepositoryStudy, error) {
 		return nil, err
 	}
 	for i := range items {
+		if items[i].Disposition == "" {
+			items[i].Disposition = defaultDisposition
+		}
 		if items[i].Host == "" {
 			items[i].Host = "github.com"
 			items[i].URL = "https://github.com/" + items[i].Name
