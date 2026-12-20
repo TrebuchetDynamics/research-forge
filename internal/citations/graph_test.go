@@ -1,6 +1,9 @@
 package citations
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestCitationGraphStoresBackwardForwardAndClusterScaffolds(t *testing.T) {
 	graph := NewGraph()
@@ -33,5 +36,23 @@ func TestCitationGraphExportInteroperableJSON(t *testing.T) {
 	want := "{\n  \"nodes\": [\n    {\n      \"id\": \"paper-a\"\n    },\n    {\n      \"id\": \"paper-b\"\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"paper-a\",\n      \"target\": \"paper-b\"\n    }\n  ]\n}\n"
 	if string(exported) != want {
 		t.Fatalf("export mismatch:\n%s", exported)
+	}
+}
+
+func TestGraphExportOmitsEmptyNodeFields(t *testing.T) {
+	g := NewGraph()
+	g.AddCitation("A", "B")
+	data, err := g.ExportJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var graph struct{ Nodes []map[string]any }
+	if err := json.Unmarshal(data, &graph); err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range graph.Nodes {
+		if len(node) != 1 || node["id"] == nil {
+			t.Errorf("expected ID only: %v", node)
+		}
 	}
 }
