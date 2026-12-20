@@ -4293,3 +4293,77 @@ func TestExecuteSearchStatsSortedOutput(t *testing.T) {
 		t.Fatalf("output not sorted: alpha=%d middle=%d zebra=%d\n%s", alphaIdx, middleIdx, zebraIdx, out)
 	}
 }
+
+func TestExecuteOSSAddAcceptsURLAndHostPath(t *testing.T) {
+	const name = "gitlab.com/group/sub/project"
+	const url = "https://" + name
+	for _, ref := range []string{url, name} {
+		t.Run(ref, func(t *testing.T) {
+			dir := t.TempDir()
+			mustRunCLI(t, "--project", dir, "oss", "add", ref)
+			out := mustRunCLI(t, "--json", "--project", dir, "oss", "list")
+			var result struct {
+				Data struct {
+					Repositories []struct{ Name, Host, URL, Owner, Repo string }
+				}
+			}
+			if err := json.Unmarshal(out, &result); err != nil {
+				t.Fatal(err)
+			}
+			items := result.Data.Repositories
+			if len(items) != 1 || items[0].Name != name || items[0].Host != "gitlab.com" || items[0].URL != url || items[0].Owner != "group/sub" || items[0].Repo != "project" {
+				t.Fatalf("list: %s", out)
+			}
+			mustRunCLI(t, "--project", dir, "oss", "refresh", url+".git", "--stale")
+			mustRunCLI(t, "--project", dir, "oss", "note", url)
+			mustRunCLI(t, "--project", dir, "oss", "scan", name, "--topic", "design")
+			for _, file := range []string{"notes/" + name + "/general.md", "scans/" + name + "/design.json"} {
+				if _, err := os.Stat(filepath.Join(dir, "opensource", file)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestRepositoryReferenceCompatibilityAndSafety(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "data", "oss.json")
+	if err := os.WriteFile(path, []byte(`[{"Name":"old/project","Owner":"old","Repo":"project","ClonePath":"opensource/clones/old/project"}]`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"http://host/a/b", "https://user:pw@host/a/b", "https://user@host/a/b", "file:///tmp/x", "host/a/../b", "host/a//b", "host/a/./b", "host/a/b?x", "host/a/b#", "https://host/a/%2e%2e/b", "git://host/a/b", "git@host:a/b"} {
+		if code := Execute([]string{"--project", dir, "oss", "add", ref}, new(bytes.Buffer), new(bytes.Buffer)); code != 2 {
+			t.Errorf("add %q: exit %d", ref, code)
+		}
+	}
+	mustRunCLI(t, "--project", dir, "oss", "add", "owner/repo")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []struct{ Name, Host, URL, ClonePath string }
+	if err := json.Unmarshal(data, &items); err != nil || len(items) != 2 {
+		t.Fatalf("registry: %s (%v)", data, err)
+	}
+	for i, name := range []string{"old/project", "owner/repo"} {
+		item := items[i]
+		if item.Host != "github.com" || item.Name != name || item.URL != "https://github.com/"+name || item.ClonePath != filepath.Join("opensource", "clones", name) {
+			t.Errorf("study: %+v", item)
+		}
+	}
+	mustRunCLI(t, "--project", dir, "oss", "refresh", "https://github.com/owner/repo.git", "--stale")
+}
+
+func TestExecuteOSSInvalidReferenceExitCode(t *testing.T) {
+	dir := t.TempDir()
+	for _, cmd := range [][]string{{"clone", "host/a/../b"}, {"scan", "host/a/../b", "--topic", "design"}, {"note", "host/a/../b"}} {
+		var stderr bytes.Buffer
+		if code := Execute(append([]string{"--project", dir, "oss"}, cmd...), new(bytes.Buffer), &stderr); code != 2 || !strings.Contains(stderr.String(), "https://host/path") {
+			t.Errorf("%v: exit %d, stderr %s", cmd, code, stderr.String())
+		}
+	}
+}

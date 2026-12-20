@@ -73,3 +73,41 @@ func runGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v failed: %v\n%s", args, err, output)
 	}
 }
+
+func TestCloneRepositoryUsesReferenceURL(t *testing.T) {
+	const name = "gitlab.com/group/sub/project"
+	dir := t.TempDir()
+	runner := &fakeCloneRunner{}
+	result, err := CloneRepository(context.Background(), dir, name, "", runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("calls: %v", runner.calls)
+	}
+	call := runner.calls[0]
+	if (call.URL != "https://"+name && call.URL != "https://"+name+".git") || call.Destination != filepath.Join(dir, "opensource", "clones", name) || result.Name != name {
+		t.Fatalf("clone: %+v result: %+v", call, result)
+	}
+}
+
+func TestCloneRepositoryRejectsSymlinkInSubgroup(t *testing.T) {
+	project, outside := t.TempDir(), t.TempDir()
+	// A previously cloned repository can contain a symlink where a
+	// longer reference would place its next subgroup.
+	parent := filepath.Join(project, "opensource", "clones", "forge.test", "group", "project")
+	if err := os.MkdirAll(parent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(parent, "sub")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	runner := &fakeCloneRunner{}
+	_, err := CloneRepository(context.Background(), project, "forge.test/group/project/sub/repo", "", runner)
+	if err == nil || len(runner.calls) != 0 {
+		t.Fatalf("clone through subgroup symlink: err=%v calls=%v", err, runner.calls)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "repo")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected destination outside clones: %v", err)
+	}
+}

@@ -12,7 +12,8 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 )
 
-var repoNamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+var repoHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$`)
+var repoPartPattern = regexp.MustCompile(`^[A-Za-z0-9_.~-]+$`)
 
 // RepositoryStudyInput is caller-provided OSS repository study metadata.
 type RepositoryStudyInput struct {
@@ -27,6 +28,8 @@ type RepositoryStudyInput struct {
 type OSSRepositoryStudy struct {
 	SchemaVersion   string
 	Name            string
+	Host            string
+	URL             string
 	Owner           string
 	Repo            string
 	ClonePath       string
@@ -36,19 +39,47 @@ type OSSRepositoryStudy struct {
 	Stale           bool
 }
 
-// NewRepositoryStudy validates owner/repo names and creates study metadata.
+// ErrInvalidReference identifies invalid repository input before any clone or output.
+var ErrInvalidReference = fmt.Errorf("repository must be owner/repo, host/path or https://host/path")
+
+// NewRepositoryStudy normalizes a GitHub shorthand or HTTPS forge reference.
 func NewRepositoryStudy(input RepositoryStudyInput) (OSSRepositoryStudy, error) {
-	name := strings.TrimSpace(input.Name)
-	if !repoNamePattern.MatchString(name) || strings.Contains(name, "..") || strings.HasSuffix(name, ".git") {
-		return OSSRepositoryStudy{}, fmt.Errorf("repository name must be owner/repo")
+	ref := strings.TrimSpace(input.Name)
+	if strings.Contains(ref, "..") {
+		return OSSRepositoryStudy{}, ErrInvalidReference
 	}
-	parts := strings.Split(name, "/")
+	host, path := "github.com", ref
+	if strings.Count(ref, "/") > 1 {
+		raw := strings.TrimPrefix(ref, "https://")
+		host, path, _ = strings.Cut(raw, "/")
+		host = strings.ToLower(host)
+		if !repoHostPattern.MatchString(host) {
+			return OSSRepositoryStudy{}, ErrInvalidReference
+		}
+		path = strings.TrimSuffix(path, ".git")
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 || (host == "github.com" && len(parts) != 2) || strings.HasSuffix(path, ".git") {
+		return OSSRepositoryStudy{}, ErrInvalidReference
+	}
+	for _, part := range parts {
+		if part == "." || !repoPartPattern.MatchString(part) {
+			return OSSRepositoryStudy{}, ErrInvalidReference
+		}
+	}
+	name := path
+	if host != "github.com" {
+		name = host + "/" + path
+	}
+	last := len(parts) - 1
 	return OSSRepositoryStudy{
 		SchemaVersion:   "1",
 		Name:            name,
-		Owner:           parts[0],
-		Repo:            parts[1],
-		ClonePath:       filepath.Join("opensource", "clones", parts[0], parts[1]),
+		Host:            host,
+		URL:             "https://" + host + "/" + path,
+		Owner:           strings.Join(parts[:last], "/"),
+		Repo:            parts[last],
+		ClonePath:       filepath.Join("opensource", "clones", name),
 		Area:            strings.TrimSpace(input.Area),
 		RefreshInterval: strings.TrimSpace(input.RefreshInterval),
 		Archived:        input.Archived,
@@ -137,6 +168,12 @@ func (r Registry) List() ([]OSSRepositoryStudy, error) {
 	if err := json.Unmarshal(data, &items); err != nil {
 		return nil, err
 	}
+	for i := range items {
+		if items[i].Host == "" {
+			items[i].Host = "github.com"
+			items[i].URL = "https://github.com/" + items[i].Name
+		}
+	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	return items, nil
 }
@@ -162,16 +199,35 @@ func writeRegistryFile(path string, data []byte, mode os.FileMode) error {
 	return filetxn.Replace(path, data, mode)
 }
 
-// ResolveClonePath returns the safe local clone location for owner/repo.
+// ResolveClonePath returns the safe local clone location for a repository reference.
 func ResolveClonePath(projectPath, name string) (string, error) {
 	study, err := NewRepositoryStudy(RepositoryStudyInput{Name: name})
 	if err != nil {
 		return "", err
 	}
+	return study.resolveClonePath(projectPath)
+}
+
+func (study OSSRepositoryStudy) resolveClonePath(projectPath string) (string, error) {
 	root := filepath.Clean(filepath.Join(projectPath, "opensource", "clones"))
 	resolved := filepath.Clean(filepath.Join(projectPath, study.ClonePath))
 	if resolved != root && !strings.HasPrefix(resolved, root+string(os.PathSeparator)) {
 		return "", fmt.Errorf("clone path escapes opensource/clones")
+	}
+	// A longer subgroup path can cross a symlink in an earlier checkout.
+	current := root
+	for _, part := range strings.Split(study.Name, "/") {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if os.IsNotExist(err) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("clone path contains a symlink: %s", current)
+		}
 	}
 	return resolved, nil
 }

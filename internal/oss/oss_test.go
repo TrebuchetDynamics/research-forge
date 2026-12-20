@@ -28,7 +28,7 @@ func TestNewRepositoryStudyValidatesOwnerRepoAndStoresMetadata(t *testing.T) {
 }
 
 func TestNewRepositoryStudyRejectsUnsafeNames(t *testing.T) {
-	badNames := []string{"research-forge", "../owner/repo", "owner/../repo", "owner/repo.git", "owner/repo/extra", "owner repo/name"}
+	badNames := []string{"research-forge", "../owner/repo", "owner/../repo", "owner/repo.git", "github.com/owner/repo/extra", "owner repo/name"}
 	for _, name := range badNames {
 		if _, err := NewRepositoryStudy(RepositoryStudyInput{Name: name}); err == nil {
 			t.Fatalf("NewRepositoryStudy(%q) returned nil error", name)

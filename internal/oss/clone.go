@@ -84,7 +84,14 @@ func CloneRepository(ctx context.Context, projectPath, name, remoteURL string, r
 	if runner == nil {
 		return CloneResult{}, fmt.Errorf("clone runner is required")
 	}
-	path, err := ResolveClonePath(projectPath, name)
+	study, err := NewRepositoryStudy(RepositoryStudyInput{Name: name})
+	if err != nil {
+		return CloneResult{}, err
+	}
+	if remoteURL == "" {
+		remoteURL = study.URL + ".git"
+	}
+	path, err := study.resolveClonePath(projectPath)
 	if err != nil {
 		return CloneResult{}, err
 	}
@@ -95,5 +102,5 @@ func CloneRepository(ctx context.Context, projectPath, name, remoteURL string, r
 	if err := runner.Clone(ctx, request); err != nil {
 		return CloneResult{}, err
 	}
-	return CloneResult{Name: name, Path: path}, nil
+	return CloneResult{Name: study.Name, Path: path}, nil
 }

@@ -144,7 +144,7 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "add":
 		name, area, ok := parseOSSAdd(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss add <owner/repo> [--area <area>]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss add <owner/repo|host/path|https://host/path> [--area <area>]")
 		}
 		study, err := oss.NewRepositoryStudy(oss.RepositoryStudyInput{Name: name, Area: area})
 		if err != nil {
@@ -176,12 +176,12 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "clone":
 		name, remoteURL, ok := parseOSSClone(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss clone <owner/repo> [--url <url>]")
-		}
-		if remoteURL == "" {
-			remoteURL = "https://github.com/" + name + ".git"
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss clone <owner/repo|host/path|https://host/path> [--url <url>]")
 		}
 		result, err := oss.CloneRepository(context.Background(), opts.Project, name, remoteURL, oss.GitCloneRunner{})
+		if err == oss.ErrInvalidReference {
+			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_clone_failed", fmt.Sprintf("clone repository: %v", err))
 		}
@@ -193,8 +193,13 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "refresh":
 		name, metadata, ok := parseOSSRefresh(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo> [--interval <interval>] [--stale] [--archived]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo|host/path|https://host/path> [--interval <interval>] [--stale] [--archived]")
 		}
+		study, err := oss.NewRepositoryStudy(oss.RepositoryStudyInput{Name: name})
+		if err != nil {
+			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
+		name = study.Name
 		if err := registry.RefreshMetadata(name, metadata); err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_refresh_failed", fmt.Sprintf("refresh metadata: %v", err))
 		}
@@ -206,9 +211,12 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "scan":
 		name, topic, ok := parseOSSScan(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss scan <owner/repo> --topic <topic>")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss scan <owner/repo|host/path|https://host/path> --topic <topic>")
 		}
 		scan, err := oss.WriteTopicScan(opts.Project, name, topic)
+		if err == oss.ErrInvalidReference {
+			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_scan_failed", fmt.Sprintf("write scan: %v", err))
 		}
@@ -234,9 +242,12 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "note":
 		name, area, ok := parseOSSAdd(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss note <owner/repo> [--area <area>]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss note <owner/repo|host/path|https://host/path> [--area <area>]")
 		}
 		path, err := oss.WriteStudyNote(opts.Project, name, area)
+		if err == oss.ErrInvalidReference {
+			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_note_failed", fmt.Sprintf("write note: %v", err))
 		}
@@ -247,7 +258,7 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		return 0
 	case "license-check":
 		if len(args) != 2 {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss license-check <owner/repo>")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss license-check <owner/repo|host/path|https://host/path>")
 		}
 		clonePath, err := oss.ResolveClonePath(opts.Project, args[1])
 		if err != nil {
