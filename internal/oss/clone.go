@@ -59,6 +59,7 @@ func (r CloneRequest) Args() []string {
 // CloneRunner runs a repository clone through an injectable boundary.
 type CloneRunner interface {
 	Clone(context.Context, CloneRequest) error
+	Head(context.Context, string) (string, error)
 }
 
 // GitCloneRunner runs git clone directly without shell interpolation.
@@ -73,10 +74,25 @@ func (GitCloneRunner) Clone(ctx context.Context, request CloneRequest) error {
 	return cmd.Run()
 }
 
+// Head returns the revision checked out in the clone.
+func (GitCloneRunner) Head(ctx context.Context, path string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
+	cmd.Dir = path
+	cmd.Env = IsolatedGitEnv()
+	output, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("read clone HEAD: %w", err)
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
 // CloneResult describes a completed local clone registration.
 type CloneResult struct {
-	Name string
-	Path string
+	Name    string
+	Path    string
+	URL     string
+	Commit  string
+	License string
 }
 
 // CloneRepository resolves a safe clone path and invokes the provided shallow clone runner.
@@ -102,5 +118,13 @@ func CloneRepository(ctx context.Context, projectPath, name, remoteURL string, r
 	if err := runner.Clone(ctx, request); err != nil {
 		return CloneResult{}, err
 	}
-	return CloneResult{Name: study.Name, Path: path}, nil
+	commit, err := runner.Head(ctx, path)
+	if err != nil {
+		return CloneResult{}, err
+	}
+	license, err := DetectLicenseFile(path)
+	if err != nil {
+		return CloneResult{}, err
+	}
+	return CloneResult{Name: study.Name, Path: path, URL: remoteURL, Commit: commit, License: license.Kind}, nil
 }

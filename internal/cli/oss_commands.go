@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -185,10 +186,13 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_clone_failed", fmt.Sprintf("clone repository: %v", err))
 		}
+		if err := registry.RecordClone(result, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return writeError(stdout, stderr, opts, 1, "oss_clone_failed", fmt.Sprintf("record clone: %v", err))
+		}
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"clone": result})
 		}
-		fmt.Fprintf(stdout, "cloned OSS repository %s to %s\n", result.Name, result.Path)
+		fmt.Fprintf(stdout, "cloned OSS repository %s to %s at %s\n", result.Name, result.Path, result.Commit)
 		return 0
 	case "refresh":
 		name, metadata, ok := parseOSSRefresh(args[1:])
@@ -263,6 +267,9 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		clonePath, err := oss.ResolveClonePath(opts.Project, args[1])
 		if err != nil {
 			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
+		if _, err := os.Stat(clonePath); os.IsNotExist(err) {
+			return writeError(stdout, stderr, opts, 1, "oss_not_cloned", fmt.Sprintf("%s is not cloned; run rforge --project %q oss clone %s", args[1], opts.Project, args[1]))
 		}
 		license, err := oss.DetectLicenseFile(clonePath)
 		if err != nil {

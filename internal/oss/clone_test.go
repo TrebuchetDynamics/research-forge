@@ -18,6 +18,10 @@ func (f *fakeCloneRunner) Clone(ctx context.Context, request CloneRequest) error
 	return nil
 }
 
+func (f *fakeCloneRunner) Head(ctx context.Context, path string) (string, error) {
+	return "0123456789abcdef0123456789abcdef01234567", nil
+}
+
 func TestCloneRepositoryUsesShallowCloneRunnerAndSafePath(t *testing.T) {
 	projectPath := t.TempDir()
 	runner := &fakeCloneRunner{}

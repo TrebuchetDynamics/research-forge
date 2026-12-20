@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/analysis"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
@@ -1937,7 +1938,8 @@ func sawAction(events []provenance.Event, action string) bool {
 	return false
 }
 
-func TestExecuteOSSCloneWithLocalFakeRepository(t *testing.T) {
+func localOSSRemote(t *testing.T) string {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
@@ -1951,8 +1953,16 @@ func TestExecuteOSSCloneWithLocalFakeRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(remote, "README.md"), []byte("# fake repo\n"), 0o644); err != nil {
 		t.Fatalf("write readme: %v", err)
 	}
-	runGitCommand(t, remote, "add", "README.md")
+	if err := os.WriteFile(filepath.Join(remote, "LICENSE"), []byte("MIT License\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitCommand(t, remote, "add", "README.md", "LICENSE")
 	runGitCommand(t, remote, "commit", "-m", "initial")
+	return remote
+}
+
+func TestExecuteOSSCloneWithLocalFakeRepository(t *testing.T) {
+	remote := localOSSRemote(t)
 	dir := filepath.Join(t.TempDir(), "demo")
 	if code := Execute([]string{"project", "create", dir, "--title", "Demo Review"}, new(bytes.Buffer), new(bytes.Buffer)); code != 0 {
 		t.Fatalf("project create exit code = %d", code)
@@ -1967,14 +1977,63 @@ func TestExecuteOSSCloneWithLocalFakeRepository(t *testing.T) {
 	}
 }
 
-func runGitCommand(t *testing.T, dir string, args ...string) {
+func listedOSSStudy(t *testing.T, dir string) map[string]any {
+	t.Helper()
+	out := mustRunCLI(t, "--json", "--project", dir, "oss", "list")
+	var list struct {
+		Data struct{ Repositories []map[string]any }
+	}
+	if err := json.Unmarshal(out, &list); err != nil || len(list.Data.Repositories) != 1 {
+		t.Fatalf("want one study: %s (%v)", out, err)
+	}
+	return list.Data.Repositories[0]
+}
+
+func TestExecuteOSSCloneRecordsCommitAndLicense(t *testing.T) {
+	dir, remote := t.TempDir(), localOSSRemote(t)
+	head := runGitCommand(t, remote, "rev-parse", "HEAD")
+	mustRunCLI(t, "--project", dir, "oss", "add", "owner/repo", "--area", "tools")
+	out := mustRunCLI(t, "--project", dir, "oss", "clone", "owner/repo", "--url", remote)
+	study := listedOSSStudy(t, dir)
+	if len(head) != 40 || !strings.Contains(string(out), head) || study["Area"] != "tools" || study["CloneURL"] != remote || study["CloneCommit"] != head || study["CloneLicense"] != "MIT" {
+		t.Fatalf("head=%s clone=%s study=%v", head, out, study)
+	}
+	stamp, _ := study["ClonedAt"].(string)
+	if _, err := time.Parse(time.RFC3339, stamp); err != nil || !strings.HasSuffix(stamp, "Z") {
+		t.Fatalf("ClonedAt=%q", stamp)
+	}
+}
+
+func TestExecuteOSSCloneRegistersStudy(t *testing.T) {
+	dir, remote := t.TempDir(), localOSSRemote(t)
+	out := mustRunCLI(t, "--json", "--project", dir, "oss", "clone", "owner/repo", "--url", remote)
+	study := listedOSSStudy(t, dir)
+	head := runGitCommand(t, remote, "rev-parse", "HEAD")
+	if study["Name"] != "owner/repo" || study["Area"] != "" || study["CloneCommit"] != head || !strings.Contains(string(out), head) {
+		t.Fatalf("clone=%s study=%v", out, study)
+	}
+}
+
+func TestExecuteOSSLicenseCheckRequiresClone(t *testing.T) {
+	dir := t.TempDir()
+	mustRunCLI(t, "--project", dir, "oss", "add", "owner/repo")
+	var out bytes.Buffer
+	code := Execute([]string{"--json", "--project", dir, "oss", "license-check", "owner/repo"}, &out, new(bytes.Buffer))
+	if code != 1 || !strings.Contains(out.String(), `"code":"oss_not_cloned"`) || !strings.Contains(out.String(), "oss clone owner/repo") {
+		t.Fatalf("exit=%d output=%s", code, &out)
+	}
+}
+
+func runGitCommand(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = oss.IsolatedGitEnv()
-	if output, err := cmd.CombinedOutput(); err != nil {
+	output, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("git %v failed: %v\n%s", args, err, output)
 	}
+	return strings.TrimSpace(string(output))
 }
 
 func TestExecuteReportBuildAndAudit(t *testing.T) {

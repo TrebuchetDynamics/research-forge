@@ -33,6 +33,10 @@ type OSSRepositoryStudy struct {
 	Owner           string
 	Repo            string
 	ClonePath       string
+	CloneURL        string
+	CloneCommit     string
+	ClonedAt        string
+	CloneLicense    string
 	Area            string
 	RefreshInterval string
 	Archived        bool
@@ -124,6 +128,30 @@ func (r Registry) Add(study OSSRepositoryStudy) error {
 		}
 	}
 	items = append(items, study)
+	return r.write(items)
+}
+
+// RecordClone preserves existing study metadata or registers a new study.
+func (r Registry) RecordClone(result CloneResult, clonedAt string) error {
+	items, err := r.List()
+	if err != nil {
+		return err
+	}
+	i := 0
+	for i < len(items) && items[i].Name != result.Name {
+		i++
+	}
+	if i == len(items) {
+		study, err := NewRepositoryStudy(RepositoryStudyInput{Name: result.Name})
+		if err != nil {
+			return err
+		}
+		items = append(items, study)
+	}
+	items[i].CloneURL = result.URL
+	items[i].CloneCommit = result.Commit
+	items[i].ClonedAt = clonedAt
+	items[i].CloneLicense = result.License
 	return r.write(items)
 }
 
