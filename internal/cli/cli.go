@@ -4335,7 +4335,7 @@ func helpSections() []helpSection {
 				{Usage: "rforge oss inventory-drift <manifest.json>", Description: "Check inventory notes for drift."},
 				{Usage: "rforge oss inventory-refresh <manifest.json> --source github [--base-url <url>]", Description: "Refresh GitHub metadata."},
 				{Usage: "rforge oss inventory-policy <manifest.json> [--stale-after 18mo] [--now <rfc3339>]", Description: "Check inventory policy and freshness."},
-				{Usage: "rforge --project <path> oss add|list|clone|refresh|scan|report|note|license-check", Description: "Manage repository studies in a project."},
+				{Usage: "rforge --project <path> oss add|list|clone|refresh|scan|disposition|report|note|license-check", Description: "Manage repository studies in a project."},
 			},
 		},
 		{
