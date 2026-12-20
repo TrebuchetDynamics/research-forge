@@ -968,6 +968,10 @@ func downloadPDF(pdfURL, destPath string) error {
 }
 
 func readResultsJSONL(path string) ([]library.PaperRecord, error) {
+	return readResultsWithIdentifierPolicy(path, true)
+}
+
+func readResultsWithIdentifierPolicy(path string, requireIdentifier bool) ([]library.PaperRecord, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -995,7 +999,7 @@ func readResultsJSONL(path string) ([]library.PaperRecord, error) {
 		if strings.TrimSpace(r.Title) == "" {
 			return nil, fmt.Errorf("decode results.jsonl line %d: paper title is required", index+1)
 		}
-		if !resultHasIdentifier(r.Identifiers) {
+		if requireIdentifier && !resultHasIdentifier(r.Identifiers) {
 			return nil, fmt.Errorf("decode results.jsonl line %d: at least one paper identifier is required", index+1)
 		}
 		records = append(records, r)

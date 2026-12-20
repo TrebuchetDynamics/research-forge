@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 	"github.com/TrebuchetDynamics/research-forge/internal/library"
+	"github.com/TrebuchetDynamics/research-forge/internal/research"
 )
 
 // ── types ─────────────────────────────────────────────────────────────────────
@@ -21,6 +23,7 @@ import (
 type screenDirEntry struct {
 	DOI       string `json:"doi"`
 	ArXivID   string `json:"arxiv_id"`
+	ID        string `json:"id,omitempty"`
 	Decision  string `json:"decision"`
 	Stage     string `json:"stage"`
 	Reviewer  string `json:"reviewer"`
@@ -46,12 +49,12 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge screen queue --dir <dir> --out <queue.csv>")
 	}
 
-	records, err := readResultsJSONL(filepath.Join(dir, "results.jsonl"))
+	records, err := readResultsWithIdentifierPolicy(filepath.Join(dir, "results.jsonl"), false)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "results_read_failed", fmt.Sprintf("read results.jsonl: %v", err))
 	}
 
-	decided, err := screenDirLoadDecided(dir)
+	entries, err := screenDirLoadEntries(dir)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "screening_read_failed", err.Error())
 	}
@@ -68,7 +71,7 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 	var payload bytes.Buffer
 	w := csv.NewWriter(&payload)
 
-	if err := w.Write([]string{"doi", "arxiv_id", "title", "authors", "year", "abstract", "source", "decision", "reason"}); err != nil {
+	if err := w.Write([]string{"doi", "arxiv_id", "id", "title", "authors", "year", "abstract", "source", "decision", "reason"}); err != nil {
 		return writeError(stdout, stderr, opts, 1, "csv_write_failed", err.Error())
 	}
 
@@ -93,8 +96,12 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 		doi := strings.TrimSpace(rec.Identifiers.DOI)
 		arxivID := strings.TrimSpace(rec.Identifiers.ArXivID)
 		key := screenDirRecordKey(rec)
-		if key == "" || decided[key] {
+		if key == "" || entries[key].Decision != "" {
 			continue
+		}
+		id := ""
+		if doi == "" && arxivID == "" {
+			id = key
 		}
 		source := ""
 		if len(rec.SourceRefs) > 0 {
@@ -105,7 +112,7 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 		if described.Year > 0 {
 			year = fmt.Sprintf("%d", described.Year)
 		}
-		if err := w.Write([]string{doi, arxivID, rec.Title, screenDirFormatAuthors(described), year, described.Abstract, source, "", ""}); err != nil {
+		if err := w.Write([]string{doi, arxivID, id, rec.Title, screenDirFormatAuthors(described), year, described.Abstract, source, "", ""}); err != nil {
 			return writeError(stdout, stderr, opts, 1, "csv_write_failed", err.Error())
 		}
 		pending++
@@ -156,7 +163,7 @@ func executeScreenDirImport(args []string, stdout, stderr io.Writer, opts global
 		return writeError(stdout, stderr, opts, 1, "csv_parse_failed", err.Error())
 	}
 	if len(rows) < 2 {
-		fmt.Fprintln(stdout, "imported 0 decisions")
+		fmt.Fprintln(stdout, "imported 0 decisions from 0 rows")
 		return 0
 	}
 
@@ -172,26 +179,16 @@ func executeScreenDirImport(args []string, stdout, stderr io.Writer, opts global
 	}
 	doiIdx := colIdx("doi")
 	arxivIdx := colIdx("arxiv_id")
+	idIdx := colIdx("id")
 	decIdx := colIdx("decision")
 	reasonIdx := colIdx("reason")
 
 	// Load existing entries then overwrite per-identifier (last-write-wins).
-	existing, err := screenDirLoadEntries(dir)
+	byKey, err := screenDirLoadEntries(dir)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "screening_read_failed", err.Error())
 	}
-	byKey := map[string]screenDirEntry{}
-	for _, e := range existing {
-		k := e.DOI
-		if k == "" {
-			k = e.ArXivID
-		}
-		if k != "" {
-			byKey[k] = e
-		}
-	}
-
-	imported := 0
+	imported := map[string]bool{}
 	now := time.Now().UTC().Format(time.RFC3339)
 	for rowIndex, row := range rows[1:] {
 		if decIdx < 0 || decIdx >= len(row) {
@@ -217,10 +214,11 @@ func executeScreenDirImport(args []string, stdout, stderr io.Writer, opts global
 		if arxivIdx >= 0 && arxivIdx < len(row) {
 			arxivID = strings.TrimSpace(row[arxivIdx])
 		}
-		key := doi
-		if key == "" {
-			key = arxivID
+		id := ""
+		if doi == "" && arxivID == "" && idIdx >= 0 && idIdx < len(row) {
+			id = strings.TrimSpace(row[idIdx])
 		}
+		key := cmp.Or(doi, arxivID, id)
 		if key == "" {
 			continue
 		}
@@ -231,19 +229,20 @@ func executeScreenDirImport(args []string, stdout, stderr io.Writer, opts global
 		byKey[key] = screenDirEntry{
 			DOI:       doi,
 			ArXivID:   arxivID,
+			ID:        id,
 			Decision:  decision,
 			Stage:     "title_abstract",
 			Reviewer:  reviewer,
 			Reason:    reason,
 			Timestamp: now,
 		}
-		imported++
+		imported[key] = true
 	}
 
 	if err := screenDirWriteEntries(dir, byKey); err != nil {
 		return writeError(stdout, stderr, opts, 1, "screening_write_failed", err.Error())
 	}
-	fmt.Fprintf(stdout, "imported %d decisions into %s\n", imported, filepath.Join(dir, "screening.jsonl"))
+	fmt.Fprintf(stdout, "imported %d decisions from %d rows into %s\n", len(imported), len(rows)-1, filepath.Join(dir, "screening.jsonl"))
 	return 0
 }
 
@@ -261,19 +260,39 @@ func executeScreenDirProgress(args []string, stdout, stderr io.Writer, opts glob
 		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge screen progress --dir <dir>")
 	}
 
-	records, err := readResultsJSONL(filepath.Join(dir, "results.jsonl"))
+	records, err := readResultsWithIdentifierPolicy(filepath.Join(dir, "results.jsonl"), false)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "results_read_failed", fmt.Sprintf("read results.jsonl: %v", err))
 	}
-	totalRecords := len(records)
 
 	entries, err := screenDirLoadEntries(dir)
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "screening_read_failed", err.Error())
 	}
-	included, excluded, uncertain := 0, 0, 0
-	for _, e := range entries {
-		switch strings.ToLower(e.Decision) {
+	papers := map[string]bool{}
+	queuePending, missingIdentifier := 0, 0
+	for _, rec := range records {
+		key := screenDirRecordKey(rec)
+		if key == "" {
+			missingIdentifier++
+			continue
+		}
+		papers[key] = true
+		if entries[key].Decision == "" {
+			queuePending++
+		}
+	}
+	included, excluded, uncertain, unmatched := 0, 0, 0, 0
+	for key, e := range entries {
+		decision, ok := canonicalScreenDirDecision(e.Decision)
+		if !ok {
+			continue
+		}
+		if !papers[key] {
+			unmatched++
+			continue
+		}
+		switch decision {
 		case "include":
 			included++
 		case "exclude":
@@ -283,47 +302,35 @@ func executeScreenDirProgress(args []string, stdout, stderr io.Writer, opts glob
 		}
 	}
 	decided := included + excluded + uncertain
-	pending := totalRecords - decided
-	if pending < 0 {
-		pending = 0
-	}
-
-	decidedSet := screenDirDecidedSet(entries)
-	queuePending, missingIdentifier := 0, 0
-	for _, rec := range records {
-		key := screenDirRecordKey(rec)
-		if key == "" {
-			missingIdentifier++
-		} else if !decidedSet[key] {
-			queuePending++
-		}
-	}
+	pending := len(papers) - decided
 
 	if opts.JSON {
 		return writeJSON(stdout, 0, map[string]any{
-			"total":              totalRecords,
-			"decided":            decided,
-			"included":           included,
-			"excluded":           excluded,
-			"uncertain":          uncertain,
-			"pending":            pending,
-			"queue_pending":      queuePending,
-			"missing_identifier": missingIdentifier,
+			"total":               len(papers),
+			"decided":             decided,
+			"included":            included,
+			"excluded":            excluded,
+			"uncertain":           uncertain,
+			"pending":             pending,
+			"records":             len(records),
+			"unmatched_decisions": unmatched,
+			"queue_pending":       queuePending,
+			"missing_identifier":  missingIdentifier,
 		})
 	}
-	fmt.Fprintf(stdout, "total: %d  decided: %d  pending: %d\n", totalRecords, decided, pending)
+	fmt.Fprintf(stdout, "total: %d  decided: %d  pending: %d\n", len(papers), decided, pending)
 	fmt.Fprintf(stdout, "  include: %d  exclude: %d  uncertain: %d\n", included, excluded, uncertain)
-	fmt.Fprintf(stdout, "  queue_pending: %d  missing_identifier: %d\n", queuePending, missingIdentifier)
+	fmt.Fprintf(stdout, "  records: %d  queue_pending: %d  missing_identifier: %d  unmatched_decisions: %d\n", len(records), queuePending, missingIdentifier, unmatched)
 	return 0
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-func screenDirLoadEntries(dir string) ([]screenDirEntry, error) {
+func screenDirLoadEntries(dir string) (map[string]screenDirEntry, error) {
 	path := filepath.Join(dir, "screening.jsonl")
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
-		return []screenDirEntry{}, nil
+		return map[string]screenDirEntry{}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -335,7 +342,7 @@ func screenDirLoadEntries(dir string) ([]screenDirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var entries []screenDirEntry
+	entries := map[string]screenDirEntry{}
 	for index, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -345,10 +352,11 @@ func screenDirLoadEntries(dir string) ([]screenDirEntry, error) {
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			return nil, fmt.Errorf("decode screening log line %d: %w", index+1, err)
 		}
-		if strings.TrimSpace(e.DOI) == "" && strings.TrimSpace(e.ArXivID) == "" {
-			return nil, fmt.Errorf("decode screening log line %d: DOI or arXiv ID is required", index+1)
+		key := cmp.Or(strings.TrimSpace(e.DOI), strings.TrimSpace(e.ArXivID), strings.TrimSpace(e.ID))
+		if key == "" {
+			return nil, fmt.Errorf("decode screening log line %d: DOI, arXiv ID or id is required", index+1)
 		}
-		entries = append(entries, e)
+		entries[key] = e
 	}
 	return entries, nil
 }
@@ -363,35 +371,12 @@ func canonicalScreenDirDecision(value string) (string, bool) {
 	return "", false
 }
 
-// screenDirRecordKey matches queue eligibility: trimmed DOI first, then arXiv.
 func screenDirRecordKey(rec library.PaperRecord) string {
-	if doi := strings.TrimSpace(rec.Identifiers.DOI); doi != "" {
-		return doi
+	ids := rec.Identifiers
+	if key := cmp.Or(strings.TrimSpace(ids.DOI), strings.TrimSpace(ids.ArXivID)); key != "" {
+		return key
 	}
-	return strings.TrimSpace(rec.Identifiers.ArXivID)
-}
-
-func screenDirLoadDecided(dir string) (map[string]bool, error) {
-	entries, err := screenDirLoadEntries(dir)
-	if err != nil {
-		return nil, err
-	}
-	return screenDirDecidedSet(entries), nil
-}
-
-// screenDirDecidedSet preserves the queue's historical key and decision rules.
-func screenDirDecidedSet(entries []screenDirEntry) map[string]bool {
-	decided := map[string]bool{}
-	for _, e := range entries {
-		k := e.DOI
-		if k == "" {
-			k = e.ArXivID
-		}
-		if k != "" && e.Decision != "" {
-			decided[k] = true
-		}
-	}
-	return decided
+	return research.TypedIdentifier(ids)
 }
 
 func screenDirWriteEntries(dir string, byKey map[string]screenDirEntry) error {

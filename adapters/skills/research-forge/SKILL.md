@@ -388,7 +388,7 @@ The two-stage screening pipeline follows PRISMA 2020: title/abstract screen firs
 
 ```sh
 # 1. Export pending papers to a self-contained CSV for reviewer decisions
-#    Columns filled by rforge: doi, arxiv_id, title, authors, year, abstract, source
+#    Columns filled by rforge: doi, arxiv_id, id, title, authors, year, abstract, source
 #    Columns filled by reviewer: decision (include|exclude|uncertain) and reason
 rforge screen queue --dir <topic-dir> --out queue.csv
 
@@ -396,7 +396,7 @@ rforge screen queue --dir <topic-dir> --out queue.csv
 rforge screen import --dir <topic-dir> --csv queue.csv [--reviewer <name>]
 #    Writes decisions to <topic-dir>/screening.jsonl (last-write-wins on re-import)
 
-# 3. Check progress
+# 3. Progress counts unique screenable papers; records and missing_identifier count saved records, queue_pending counts CSV rows, and unmatched_decisions counts decisions outside the results.
 rforge screen progress --dir <topic-dir>
 rforge screen progress --dir <topic-dir> --json   # machine-readable counts
 ```

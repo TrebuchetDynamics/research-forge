@@ -35,9 +35,8 @@ type comparisonRecord struct {
 
 // DOI and arXiv keep their original display, but never share a key space.
 func comparisonID(ids library.Identifiers) (key, display string) {
-	normalized := ids.Normalized()
 	if doi := strings.TrimSpace(ids.DOI); doi != "" {
-		return "doi:" + normalized.DOI, doi
+		return "doi:" + ids.Normalized().DOI, doi
 	}
 	if arxiv := strings.TrimSpace(ids.ArXivID); arxiv != "" {
 		return "arxiv:" + arxiv, arxiv
@@ -45,6 +44,13 @@ func comparisonID(ids library.Identifiers) (key, display string) {
 	if doi := library.NoticeDOI(ids.CrossrefID); doi != "" {
 		return "doi:" + doi, doi
 	}
+	key = TypedIdentifier(ids)
+	return key, key
+}
+
+// TypedIdentifier returns the first scholarly key for records without a DOI or arXiv ID.
+func TypedIdentifier(ids library.Identifiers) string {
+	normalized := ids.Normalized()
 	for _, id := range []struct{ prefix, value string }{
 		{"pmid:", normalized.PMID},
 		{"pmcid:", normalized.PMCID},
@@ -54,11 +60,10 @@ func comparisonID(ids library.Identifiers) (key, display string) {
 		{"crossref:", strings.TrimSpace(ids.CrossrefID)},
 	} {
 		if id.value != "" {
-			key = id.prefix + id.value
-			return key, key
+			return id.prefix + id.value
 		}
 	}
-	return "", ""
+	return ""
 }
 
 // Compare builds the identifier-indexed union and overlap of search sessions.
