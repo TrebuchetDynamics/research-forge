@@ -570,8 +570,8 @@ func TestScreenDirProgressMatchesQueueEligibility(t *testing.T) {
 		t.Fatalf("queue exit = %d: %s%s", code, stdout, stderr)
 	}
 	_, rows := readCSV(t, queuePath)
-	if len(rows) != 5 {
-		t.Fatalf("queue rows = %d, want 5 (including pending duplicates)", len(rows))
+	if len(rows) != 7 {
+		t.Fatalf("queue rows = %d, want 7 (including pending duplicates)", len(rows))
 	}
 	for _, jsonMode := range []bool{false, true} {
 		stdout.Reset()
@@ -591,17 +591,17 @@ func TestScreenDirProgressMatchesQueueEligibility(t *testing.T) {
 				t.Fatalf("decode progress: %v", err)
 			}
 			for key, want := range map[string]int{
-				"total": 11, "decided": 4, "included": 2, "excluded": 1, "uncertain": 1, "pending": 7,
-				"queue_pending": len(rows), "missing_identifier": 2,
+				"records": 11, "total": 9, "decided": 2, "included": 0, "excluded": 1, "uncertain": 1, "pending": 7,
+				"queue_pending": len(rows), "missing_identifier": 0, "unmatched_decisions": 1,
 			} {
 				if got, ok := envelope.Data[key]; !ok || got != want {
 					t.Errorf("%s = %d (present=%v), want %d", key, got, ok, want)
 				}
 			}
 		} else {
-			want := "total: 11  decided: 4  pending: 7\n" +
-				"  include: 2  exclude: 1  uncertain: 1\n" +
-				"  queue_pending: 5  missing_identifier: 2\n"
+			want := "total: 9  decided: 2  pending: 7\n" +
+				"  include: 0  exclude: 1  uncertain: 1\n" +
+				"  records: 11  queue_pending: 7  missing_identifier: 0  unmatched_decisions: 1\n"
 			if stdout.String() != want {
 				t.Errorf("progress text = %q, want %q", stdout.String(), want)
 			}
@@ -808,5 +808,88 @@ func TestScreenDirImportNormalizesDecisionCase(t *testing.T) {
 	}
 	if entry["decision"] != "include" {
 		t.Errorf("decision = %v, want canonical %q", entry["decision"], "include")
+	}
+}
+
+func runScreenDir(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	args = append(args, "--dir", dir)
+	if code := Execute(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("%v: exit %d: %s%s", args, code, &stdout, &stderr)
+	}
+	return stdout.String()
+}
+
+func TestScreenDirScreensRecordsWithOnlyTypedIDs(t *testing.T) {
+	dir := makeScreenDirTopicDir(t, []map[string]any{
+		{"Title": "PubMed", "Identifiers": map[string]string{"PMID": "123"}},
+		{"Title": "OpenAlex", "Identifiers": map[string]string{"OpenAlexID": "https://openalex.org/W42"}},
+	})
+	path := filepath.Join(dir, "queue.csv")
+	runScreenDir(t, dir, "screen", "queue", "--out", path)
+	header, rows := readCSV(t, path)
+	if len(rows) != 2 || header[2] != "id" || rows[0][2] != "pmid:123" || rows[1][2] != "openalex:W42" {
+		t.Fatalf("queue: %v %v", header, rows)
+	}
+	rows[0][8], rows[1][8] = "include", "exclude"
+	var csvBody bytes.Buffer
+	if err := csv.NewWriter(&csvBody).WriteAll([][]string{header, rows[0], rows[1], rows[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, csvBody.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := runScreenDir(t, dir, "screen", "import", "--csv", path); !strings.Contains(got, "imported 2 decisions from 3 rows") {
+		t.Fatal(got)
+	}
+	runScreenDir(t, dir, "screen", "queue", "--out", path)
+	if _, rows := readCSV(t, path); len(rows) != 0 {
+		t.Fatalf("still pending: %v", rows)
+	}
+	if got := runScreenDir(t, dir, "screen", "progress"); !strings.Contains(got, "include: 1  exclude: 1") {
+		t.Fatal(got)
+	}
+}
+
+func TestScreenDirProgressCountsPapers(t *testing.T) {
+	dir := makeScreenDirTopicDir(t, append(samplePapers, samplePapers...))
+	writeScreeningJSONL(t, dir, []map[string]any{{"doi": "10.1/alpha", "decision": "include"}})
+	text := runScreenDir(t, dir, "screen", "progress")
+	if !strings.HasPrefix(text, "total: 2  decided: 1  pending: 1\n") || !strings.Contains(text, "records: 4") {
+		t.Error(text)
+	}
+	var result struct{ Data map[string]int }
+	if err := json.Unmarshal([]byte(runScreenDir(t, dir, "--json", "screen", "progress")), &result); err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[string]int{"total": 2, "decided": 1, "pending": 1, "records": 4, "queue_pending": 2} {
+		if result.Data[k] != want {
+			t.Errorf("%s: got %d want %d", k, result.Data[k], want)
+		}
+	}
+}
+
+func TestScreenDirAcceptsFilesWithoutIDColumn(t *testing.T) {
+	dir := makeScreenDirTopicDir(t, samplePapers)
+	writeScreeningJSONL(t, dir, []map[string]any{{"doi": "10.1/alpha", "decision": "include"}})
+	path := filepath.Join(dir, "queue.csv")
+	if err := os.WriteFile(path, []byte("doi,arxiv_id,decision,reason\n10.1/beta,,exclude,scope\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runScreenDir(t, dir, "screen", "import", "--csv", path)
+	runScreenDir(t, dir, "screen", "queue", "--out", path)
+	if _, rows := readCSV(t, path); len(rows) != 0 {
+		t.Fatalf("still pending: %v", rows)
+	}
+	if got := runScreenDir(t, dir, "screen", "progress"); !strings.Contains(got, "decided: 2  pending: 0") {
+		t.Fatal(got)
+	}
+}
+
+func TestScreenDirMissingIdentifier(t *testing.T) {
+	dir := makeScreenDirTopicDir(t, []map[string]any{{"Title": "No identifier"}})
+	if got := runScreenDir(t, dir, "screen", "progress"); !strings.Contains(got, "missing_identifier: 1") || !strings.Contains(got, "total: 0") {
+		t.Fatal(got)
 	}
 }
