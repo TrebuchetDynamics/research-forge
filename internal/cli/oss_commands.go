@@ -193,7 +193,7 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "refresh":
 		name, metadata, ok := parseOSSRefresh(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo|host/path|https://host/path> [--interval <interval>] [--stale] [--archived]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo|host/path|https://host/path> [--interval <interval>] [--stale] [--archived] | --fetch [--stale-after 18mo]")
 		}
 		study, err := oss.NewRepositoryStudy(oss.RepositoryStudyInput{Name: name})
 		if err != nil {
@@ -439,6 +439,18 @@ func parseOSSRefresh(args []string) (string, oss.RefreshMetadata, bool) {
 	metadata := oss.RefreshMetadata{}
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
+		case "--fetch":
+			metadata.Fetch = true
+		case "--stale-after":
+			if i+1 >= len(args) {
+				return "", oss.RefreshMetadata{}, false
+			}
+			months, ok := parseMonths(args[i+1])
+			if !ok {
+				return "", oss.RefreshMetadata{}, false
+			}
+			metadata.StaleAfterMonths = months
+			i++
 		case "--interval":
 			if i+1 >= len(args) {
 				return "", oss.RefreshMetadata{}, false
@@ -452,6 +464,16 @@ func parseOSSRefresh(args []string) (string, oss.RefreshMetadata, bool) {
 		default:
 			return "", oss.RefreshMetadata{}, false
 		}
+	}
+	if metadata.Fetch {
+		if metadata.Stale || metadata.Archived || metadata.RefreshInterval != "" {
+			return "", oss.RefreshMetadata{}, false
+		}
+		if metadata.StaleAfterMonths == 0 {
+			metadata.StaleAfterMonths = 18
+		}
+	} else if metadata.StaleAfterMonths != 0 {
+		return "", oss.RefreshMetadata{}, false
 	}
 	return args[0], metadata, true
 }
