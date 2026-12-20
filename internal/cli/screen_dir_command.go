@@ -72,6 +72,22 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 		return writeError(stdout, stderr, opts, 1, "csv_write_failed", err.Error())
 	}
 
+	// One paper is saved once per source hit, and sources differ in what they
+	// return. Rows stay one per saved record, but each shows the fullest
+	// metadata any hit for the same paper carries.
+	fullest := map[string]library.PaperRecord{}
+	for _, rec := range records {
+		key := screenDirRecordKey(rec)
+		if key == "" {
+			continue
+		}
+		if known, ok := fullest[key]; ok {
+			fullest[key] = library.MergeDuplicate(known, rec)
+		} else {
+			fullest[key] = rec
+		}
+	}
+
 	pending := 0
 	for _, rec := range records {
 		doi := strings.TrimSpace(rec.Identifiers.DOI)
@@ -80,15 +96,16 @@ func executeScreenDirQueue(args []string, stdout, stderr io.Writer, opts globalO
 		if key == "" || decided[key] {
 			continue
 		}
-		year := ""
-		if rec.Year > 0 {
-			year = fmt.Sprintf("%d", rec.Year)
-		}
 		source := ""
 		if len(rec.SourceRefs) > 0 {
 			source = rec.SourceRefs[0].Source
 		}
-		if err := w.Write([]string{doi, arxivID, rec.Title, screenDirFormatAuthors(rec), year, rec.Abstract, source, "", ""}); err != nil {
+		described := library.MergeDuplicate(rec, fullest[key])
+		year := ""
+		if described.Year > 0 {
+			year = fmt.Sprintf("%d", described.Year)
+		}
+		if err := w.Write([]string{doi, arxivID, rec.Title, screenDirFormatAuthors(described), year, described.Abstract, source, "", ""}); err != nil {
 			return writeError(stdout, stderr, opts, 1, "csv_write_failed", err.Error())
 		}
 		pending++

@@ -81,3 +81,54 @@ func mustPaper(t *testing.T, input PaperRecordInput) PaperRecord {
 	}
 	return paper
 }
+
+// A merged record is what reviewers screen, so a later source's abstract,
+// authors or venue must not be discarded because an earlier hit lacked them.
+func TestMergeDuplicateFillsBlankDescriptiveFields(t *testing.T) {
+	left := mustPaper(t, PaperRecordInput{
+		Title:       "Text with citations",
+		Identifiers: Identifiers{DOI: "10.1000/alce"},
+		Year:        2023,
+		URLs:        []string{"https://doi.org/10.1000/alce"},
+		SourceRefs:  []SourceRef{{Source: "openalex"}},
+	})
+	right := mustPaper(t, PaperRecordInput{
+		Title:       "Text with citations (preprint)",
+		Identifiers: Identifiers{DOI: "10.1000/alce"},
+		Authors:     []Author{{Given: "Tianyu", Family: "Gao"}},
+		Abstract:    "We study citations.",
+		Year:        2024,
+		Venue:       "EMNLP",
+		Publisher:   "ACL",
+		License:     "cc-by",
+		OpenAccess:  true,
+		URLs:        []string{"https://doi.org/10.1000/alce", "https://arxiv.org/abs/2305.14627"},
+		SourceRefs:  []SourceRef{{Source: "crossref"}},
+	})
+
+	merged := MergeDuplicate(left, right)
+	if merged.Title != "Text with citations" || merged.Year != 2023 {
+		t.Errorf("existing fields changed: title %q year %d", merged.Title, merged.Year)
+	}
+	if merged.Abstract != "We study citations." || merged.Venue != "EMNLP" || merged.Publisher != "ACL" || merged.License != "cc-by" || !merged.OpenAccess {
+		t.Errorf("blank fields not filled: %#v", merged)
+	}
+	if len(merged.Authors) != 1 || merged.Authors[0].Family != "Gao" {
+		t.Fatalf("authors = %#v", merged.Authors)
+	}
+	wantURLs := []string{"https://doi.org/10.1000/alce", "https://arxiv.org/abs/2305.14627"}
+	if len(merged.URLs) != 2 || merged.URLs[0] != wantURLs[0] || merged.URLs[1] != wantURLs[1] {
+		t.Errorf("urls = %#v, want %#v", merged.URLs, wantURLs)
+	}
+
+	// Filling must not alias the right record's slices.
+	merged.Authors[0].Family = "Changed"
+	if right.Authors[0].Family != "Gao" {
+		t.Error("merged authors alias the right record")
+	}
+
+	reverse := MergeDuplicate(right, left)
+	if reverse.Abstract != "We study citations." || reverse.Year != 2024 || len(reverse.Authors) != 1 {
+		t.Errorf("populated fields overwritten: %#v", reverse)
+	}
+}
