@@ -4325,6 +4325,20 @@ func helpSections() []helpSection {
 			},
 		},
 		{
+			Name: "oss", Description: "Discover open-source repositories and study selected projects.",
+			Commands: []helpCommand{
+				{Usage: "rforge oss search-plan --query <text> [--ecosystem all|go|python|js|rust|data]", Description: "Plan discovery across forges and registries without making requests."},
+				{Usage: ossSearchUsage, Description: "Save ranked GitHub and GitLab records and a receipt (default 25 per forge)."},
+				{Usage: "rforge oss inventory-check <manifest.json>", Description: "Validate the OSS inventory."},
+				{Usage: "rforge oss inventory-report <manifest.json> [--area <area>]", Description: "Summarize the inventory by area."},
+				{Usage: "rforge oss inventory-roadmap <manifest.json> --todo <CHECKLIST.md>", Description: "Compare planned work with the checklist."},
+				{Usage: "rforge oss inventory-drift <manifest.json>", Description: "Check inventory notes for drift."},
+				{Usage: "rforge oss inventory-refresh <manifest.json> --source github [--base-url <url>]", Description: "Refresh GitHub metadata."},
+				{Usage: "rforge oss inventory-policy <manifest.json> [--stale-after 18mo] [--now <rfc3339>]", Description: "Check inventory policy and freshness."},
+				{Usage: "rforge --project <path> oss add|list|clone|refresh|scan|report|note|license-check", Description: "Manage repository studies in a project."},
+			},
+		},
+		{
 			Name:        "utilities",
 			Description: "Diagnostics, governance, version, and environment checks.",
 			Commands: []helpCommand{

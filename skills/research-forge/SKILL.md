@@ -297,6 +297,14 @@ rforge oss search-plan --query "<project/functionality to find>" \
 rforge --json oss search-plan --query "<project/functionality to find>" --ecosystem all
 ```
 
+Search GitHub and GitLab for candidates without registering or cloning them:
+
+```sh
+rforge oss search --query "<project/functionality to find>" --sources github,gitlab --limit 25 --out <dir>
+```
+
+Review `repositories.md` alongside the ranked `repositories.jsonl` records and the `oss.search` receipt. Report coverage gaps from `failures.jsonl` even on exit 0. Stars are not evidence of quality.
+
 Use the plan to search multiple open-source ecosystems rather than GitHub alone:
 
 - Code forges: GitHub, GitLab, Codeberg/Forgejo, SourceHut.

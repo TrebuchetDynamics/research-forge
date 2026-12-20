@@ -14,7 +14,10 @@ import (
 
 func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	if len(args) == 0 {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge oss <inventory-check|add|list|license-check>")
+		return writeError(stdout, stderr, opts, 2, "usage", ossUsage)
+	}
+	if args[0] == "search" {
+		return executeOSSSearch(args[1:], stdout, stderr, opts)
 	}
 	if args[0] == "search-plan" {
 		query, ecosystem, ok := parseOSSSearchPlan(args[1:])
@@ -271,7 +274,7 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		fmt.Fprintf(stdout, "%s\t%t\t%s\n", args[1], license.Found, license.Kind)
 		return 0
 	default:
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss <add|list|license-check>")
+		return writeError(stdout, stderr, opts, 2, "usage", ossUsage)
 	}
 }
 
