@@ -214,6 +214,21 @@ func (study OSSRepositoryStudy) resolveClonePath(projectPath string) (string, er
 	if resolved != root && !strings.HasPrefix(resolved, root+string(os.PathSeparator)) {
 		return "", fmt.Errorf("clone path escapes opensource/clones")
 	}
+	// A longer subgroup path can cross a symlink in an earlier checkout.
+	current := root
+	for _, part := range strings.Split(study.Name, "/") {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if os.IsNotExist(err) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("clone path contains a symlink: %s", current)
+		}
+	}
 	return resolved, nil
 }
 

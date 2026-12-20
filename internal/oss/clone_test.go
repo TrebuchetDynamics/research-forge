@@ -90,3 +90,24 @@ func TestCloneRepositoryUsesReferenceURL(t *testing.T) {
 		t.Fatalf("clone: %+v result: %+v", call, result)
 	}
 }
+
+func TestCloneRepositoryRejectsSymlinkInSubgroup(t *testing.T) {
+	project, outside := t.TempDir(), t.TempDir()
+	// A previously cloned repository can contain a symlink where a
+	// longer reference would place its next subgroup.
+	parent := filepath.Join(project, "opensource", "clones", "forge.test", "group", "project")
+	if err := os.MkdirAll(parent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(parent, "sub")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	runner := &fakeCloneRunner{}
+	_, err := CloneRepository(context.Background(), project, "forge.test/group/project/sub/repo", "", runner)
+	if err == nil || len(runner.calls) != 0 {
+		t.Fatalf("clone through subgroup symlink: err=%v calls=%v", err, runner.calls)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "repo")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected destination outside clones: %v", err)
+	}
+}
