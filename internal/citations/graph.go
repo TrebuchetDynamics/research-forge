@@ -7,11 +7,14 @@ import (
 
 // Graph stores citation relationships as citing paper -> referenced paper.
 type Graph struct {
-	edges map[string]map[string]bool
+	edges    map[string]map[string]bool
+	metadata map[string]exportNode
 }
 
 // NewGraph creates an empty citation graph.
-func NewGraph() *Graph { return &Graph{edges: map[string]map[string]bool{}} }
+func NewGraph() *Graph {
+	return &Graph{edges: map[string]map[string]bool{}, metadata: map[string]exportNode{}}
+}
 
 // AddCitation records that citingPaperID cites referencedPaperID.
 func (g *Graph) AddCitation(citingPaperID, referencedPaperID string) {
@@ -87,8 +90,17 @@ type exportGraph struct {
 	Edges []exportEdge `json:"edges"`
 }
 type exportNode struct {
-	ID string `json:"id"`
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
+	Year  int    `json:"year,omitempty"`
+	DOI   string `json:"doi,omitempty"`
 }
+
+// SetNodeMetadata annotates an edge endpoint without adding isolated nodes.
+func (g *Graph) SetNodeMetadata(id, title string, year int, doi string) {
+	g.metadata[id] = exportNode{Title: title, Year: year, DOI: doi}
+}
+
 type exportEdge struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
@@ -113,7 +125,9 @@ func (g *Graph) ExportJSON() ([]byte, error) {
 	})
 	var nodes []exportNode
 	for _, id := range sortedKeys(nodesMap) {
-		nodes = append(nodes, exportNode{ID: id})
+		node := g.metadata[id]
+		node.ID = id
+		nodes = append(nodes, node)
 	}
 	data, err := json.MarshalIndent(exportGraph{Nodes: nodes, Edges: edges}, "", "  ")
 	if err != nil {

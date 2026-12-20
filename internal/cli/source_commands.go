@@ -405,7 +405,7 @@ func executeCitations(args []string, stdout, stderr io.Writer, opts globalOption
 		if baseURL == "" {
 			baseURL = "https://api.openalex.org"
 		}
-		expansion, err = sources.NewOpenAlexConnector(defaultSourceHTTPClient(baseURL)).ExpandCitationGraph(context.Background(), sources.OpenAlexGraphQuery{WorkID: paperID, Direction: sources.SemanticScholarGraphDirection(direction), Limit: limit})
+		expansion, err = sources.NewOpenAlexConnector(defaultSourceHTTPClient(baseURL)).ExpandCitationGraph(context.Background(), sources.OpenAlexGraphQuery{WorkID: paperID, MaxAPICalls: maxAPICalls, Direction: sources.SemanticScholarGraphDirection(direction), Limit: limit})
 	} else if source == "crossref" {
 		expansion, err = expandCrossrefReferences(context.Background(), paperID)
 	} else {
@@ -419,6 +419,12 @@ func executeCitations(args []string, stdout, stderr io.Writer, opts globalOption
 		expansion.StopReason = sources.StopCompleted
 	}
 	graph := citations.NewGraph()
+	if seed := expansion.SeedRecord; seed != nil {
+		graph.SetNodeMetadata(expansion.SeedID, seed.Title, seed.Year, seed.Identifiers.DOI)
+	}
+	for id, record := range expansion.Records {
+		graph.SetNodeMetadata(id, record.Title, record.Year, record.Identifiers.DOI)
+	}
 	for _, edge := range expansion.Edges {
 		graph.AddCitation(edge.SourceID, edge.TargetID)
 	}
