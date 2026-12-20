@@ -115,3 +115,35 @@ func TestCloneRepositoryRejectsSymlinkInSubgroup(t *testing.T) {
 		t.Fatalf("unexpected destination outside clones: %v", err)
 	}
 }
+
+func TestCloneRepositoryKeepsCredentialsOutOfResult(t *testing.T) {
+	const remote = "https://user:secret@example.org/owner/repo.git?token=secret"
+	runner := &fakeCloneRunner{}
+	result, err := CloneRepository(context.Background(), t.TempDir(), "owner/repo", remote, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runner.calls[0].URL != remote || result.URL != "https://example.org/owner/repo.git" {
+		t.Fatalf("unexpected clone URL in request or result: %+v", result)
+	}
+}
+
+func TestCloneLicenseIgnoresNonRegularFiles(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("MIT License"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "LICENSE")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "LICENSE.md"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "COPYING"), []byte("Apache License"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DetectLicenseFile(dir); err != nil || got.Kind != "Apache" {
+		t.Fatalf("license = %+v, err = %v", got, err)
+	}
+}

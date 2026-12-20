@@ -3,6 +3,7 @@ package oss
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -126,5 +127,20 @@ func CloneRepository(ctx context.Context, projectPath, name, remoteURL string, r
 	if err != nil {
 		return CloneResult{}, err
 	}
-	return CloneResult{Name: study.Name, Path: path, URL: remoteURL, Commit: commit, License: license.Kind}, nil
+	return CloneResult{Name: study.Name, Path: path, URL: studyCloneURL(remoteURL), Commit: commit, License: license.Kind}, nil
+}
+
+// Keep HTTP credentials and signed query parameters out of CLI output and the registry.
+func studyCloneURL(remote string) string {
+	scheme, _, ok := strings.Cut(remote, "://")
+	if !ok || (!strings.EqualFold(scheme, "https") && !strings.EqualFold(scheme, "http")) {
+		return remote
+	}
+	u, err := url.Parse(remote)
+	if err != nil {
+		return ""
+	}
+	u.User = nil
+	u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
+	return u.String()
 }

@@ -271,10 +271,17 @@ type LicenseDetection struct {
 func DetectLicenseFile(repoPath string) (LicenseDetection, error) {
 	for _, name := range []string{"LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"} {
 		path := filepath.Join(repoPath, name)
-		data, err := os.ReadFile(path)
+		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
 			continue
 		}
+		if err != nil {
+			return LicenseDetection{}, err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return LicenseDetection{}, err
 		}
