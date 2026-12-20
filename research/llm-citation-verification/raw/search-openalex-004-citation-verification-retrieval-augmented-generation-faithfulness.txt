@@ -1,0 +1,25 @@
+10.1145/3731120.3744592	Correctness is not Faithfulness in Retrieval Augmented Generation Attributions
+	Correctness is not Faithfulness in Retrieval Augmented Generation Attributions
+10.1007/978-981-96-1024-2_8	Evaluation of Retrieval-Augmented Generation: A Survey
+10.18653/v1/2026.bionlp-1.62	VERICITE: Evaluating Sentence-Level Citation Faithfulness in Retrieval-Augmented Medical Question Answering
+	RETRIEVAL-AUGMENTED GENERATION FOR SCIENTIFIC KNOWLEDGE DISCOVERY: IMPROVING FACTUALITY AND CITATION RELIABILITY
+10.48448/mh20-6a93	VERICITE: Evaluating Sentence-Level Citation Faithfulness in Retrieval-Augmented Medical Question Answering
+10.18653/2026.findings-aacl.151	Corrective Retrieval Augmented Generation
+10.54254/2977-3903/2026.35471	Robust and explainable Retrieval-Augmented Generation under retrieval noise
+10.18653/v1/2025.findings-naacl.232	GRAG: Graph Retrieval-Augmented Generation
+10.18653/v1/2024.emnlp-main.527	Synchronous Faithfulness Monitoring for Trustworthy Retrieval-Augmented Generation
+10.48550/arxiv.2501.00309	Retrieval-Augmented Generation with Graphs (GraphRAG)
+10.5281/zenodo.21118816	Verify-RAG: A Human-in-the-Loop Framework for Citation and Groundedness Verification of Retrieval-Augmented Generation
+10.18653/v1/2026.acl-long.282	CiteGuard: Faithful Citation Attribution for LLMs via Retrieval-Augmented Validation
+10.21203/rs.3.rs-10186581/v1	Retrieval-Augmented Generation for Reducing Hallucinations in Drug-Related Question Answering Systems
+10.48550/arxiv.2506.16988	RAGentA: Multi-Agent Retrieval-Augmented Generation for Attributed Question Answering
+10.18653/v1/2024.naacl-long.20	ARES: An Automated Evaluation Framework for Retrieval-Augmented Generation Systems
+10.1007/s41019-025-00335-5	Retrieval-Augmented Generation for AI-Generated Content: A Survey
+10.1145/3777378	Graph Retrieval-Augmented Generation: A Survey
+	CiteGuard: Conformal False-Discovery Control for Faithful Retrieval-Augmented Generation
+10.48550/arxiv.2609.10046	Guaranteeing Faithful Evidence Extraction in Speculative Retrieval-Augmented Generation
+10.48550/arxiv.2409.10102	Trustworthiness in Retrieval-Augmented Generation Systems: A Survey
+10.48550/arxiv.2607.09349	Deceptive Grounding: Entity Attribution Failure in Clinical Retrieval-Augmented Generation
+10.53365/nrfhh.2664	Evidence Conflict: Diagnosing and Mitigating Retrieval-Augmented Generation Under Contradictory Evidence
+10.48550/arxiv.2407.11005	RAGBench: Explainable Benchmark for Retrieval-Augmented Generation Systems
+10.5281/zenodo.24964606	EduTech: A Citation-Verified Retrieval- Augmented Generation Assistant for Learning from Private Course PDFs

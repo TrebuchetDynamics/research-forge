@@ -1,0 +1,25 @@
+10.1016/0198-0254(83)90017-1	The generation of coastal undercurrents
+10.1016/0198-0254(88)92593-9	Generation and propagation of tectonic waves along deep faults
+10.1016/0198-0254(87)95838-9	A smoke generation system for fluid dynamics research
+10.1016/0198-0254(85)93662-3	Trench wave generation by incident baroclinic Rossby waves
+10.1016/0198-0254(85)92731-1	Generation of coastal inertial oscillations by time-varying wind
+10.1016/0198-0254(87)90029-x	Eddy generation at the Subtropical Convergence south of Africa
+10.1016/s0198-0254(06)80213-x	Generation of Case waves by a harmonic point source
+10.1016/0198-0254(82)90029-2	Generation of directed tsunami waves in the offshore region
+10.1016/0198-0254(87)95850-x	Marine condensation nucleus generation inferred from whitecap simulation tank results
+10.1016/0198-0254(84)93201-1	Wave generation due to monsoon winds in the Arabian Sea
+10.1016/0198-0254(86)91121-0	Hydrothermal models for the generation of massive sulfide ore deposits
+10.1016/0198-0254(87)90482-1	87:6019 Random generation of large-scale ocean surface temperature anomalies
+10.1016/0198-0254(80)95784-2	A certain model of tsunami wave generation by finite bottom displacement
+10.1016/0198-0254(84)93345-4	Generation times and the Quaternary evolution of reef-building corals
+10.1016/0198-0254(85)92675-5	An effect of drift current on generation stage of wind waves
+10.1016/0198-0254(86)94296-2	Generation mechanism of internal waves by tidal flow over a sill
+10.1016/0198-0254(87)96152-8	A Fortran program for generation of multivariate normally distributed random variables
+10.1016/0198-0254(85)93706-9	Evidence of Kelvin waves in California's marine layer and related eddy generation
+10.1016/0198-0254(88)92701-x	Shorebirds (S.Os Charadrii and Scolopaci) as agents of transfer of heavy metals within and between estuarine ecosystems
+10.1016/0198-0254(83)90021-3	Generation of 2–3 hour oscillations on the east coast of New Zealand
+10.1016/0198-0254(83)90029-8	Generation and dissipation ranges in the transfer equation of weak turbulence theory for wind waves
+10.1016/0198-0254(86)94338-4	Generation mechanisms of coastal low level jets associated with baroclinicity along the Texas Gulf coast
+10.1016/0198-0254(85)92716-5	Conservation of wave action and evolution in the eddy [applied to hurricane generation and growth]
+10.1016/0198-0254(87)90730-8	87:6267 Generation of acoustic images of the seafloor with the help of multielement antennas
+10.1016/0198-0254(84)93419-8	Outgassing of ocean-floor magma as a reflection of volatile conditions in the magma generation region

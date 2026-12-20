@@ -50,6 +50,7 @@ func (c ArXivConnector) LookupPaperByArXivID(ctx context.Context, id string) (co
 		SourceID: normID,
 		Title:    fields.CompactSpace(entry.Title),
 		Abstract: fields.CompactSpace(entry.Summary),
+		Authors:  authorsFromDisplayNames(entry.Authors),
 		Year:     yearFromPublished(entry.Published),
 		URLs:     arxivLinks(entry),
 		Identifiers: core.Identifiers{
@@ -83,6 +84,7 @@ func (c ArXivConnector) Search(ctx context.Context, query core.SourceQuery) (cor
 			SourceID: id,
 			Title:    fields.CompactSpace(entry.Title),
 			Abstract: fields.CompactSpace(entry.Summary),
+			Authors:  authorsFromDisplayNames(entry.Authors),
 			Identifiers: core.Identifiers{
 				ArXivID: id,
 				DOI:     fields.NormalizeDOI(entry.DOI),
@@ -104,6 +106,7 @@ type arxivEntry struct {
 	Title      string          `xml:"title"`
 	Summary    string          `xml:"summary"`
 	Published  string          `xml:"published"`
+	Authors    []string        `xml:"author>name"`
 	Links      []arxivLink     `xml:"link"`
 	Categories []arxivCategory `xml:"category"`
 	DOI        string          `xml:"http://arxiv.org/schemas/atom doi"`

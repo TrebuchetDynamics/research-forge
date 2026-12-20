@@ -66,8 +66,46 @@ func MergeDuplicate(left, right PaperRecord) PaperRecord {
 	if merged.Identifiers.ADSBibcode == "" {
 		merged.Identifiers.ADSBibcode = right.Identifiers.ADSBibcode
 	}
+	fillBlankDescriptiveFields(&merged, right)
 	merged.SourceRefs = append(append([]SourceRef{}, left.SourceRefs...), right.SourceRefs...)
 	return merged
+}
+
+// fillBlankDescriptiveFields copies descriptive metadata that merged lacks.
+// A populated field is never replaced, so the first source to describe a
+// paper stays authoritative and merge order alone decides conflicts.
+func fillBlankDescriptiveFields(merged *PaperRecord, right PaperRecord) {
+	if len(merged.Authors) == 0 && len(right.Authors) > 0 {
+		merged.Authors = append([]Author{}, right.Authors...)
+	}
+	if merged.Abstract == "" {
+		merged.Abstract = right.Abstract
+	}
+	if merged.Year == 0 {
+		merged.Year = right.Year
+	}
+	if merged.Venue == "" {
+		merged.Venue = right.Venue
+	}
+	if merged.Publisher == "" {
+		merged.Publisher = right.Publisher
+	}
+	if merged.License == "" {
+		merged.License = right.License
+	}
+	merged.OpenAccess = merged.OpenAccess || right.OpenAccess
+	urls := append([]string{}, merged.URLs...)
+	seen := map[string]bool{}
+	for _, u := range urls {
+		seen[u] = true
+	}
+	for _, u := range right.URLs {
+		if !seen[u] {
+			seen[u] = true
+			urls = append(urls, u)
+		}
+	}
+	merged.URLs = urls
 }
 
 func normalizeArXivDuplicateID(value string) string {

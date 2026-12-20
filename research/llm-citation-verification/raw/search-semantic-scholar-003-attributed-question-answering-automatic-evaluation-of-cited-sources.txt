@@ -1,0 +1,25 @@
+10.18653/v1/2024.acl-long.328	FinTextQA: A Dataset for Long-form Financial Question Answering
+10.1109/icetci71772.2026.11710573	NOMOS: A Retrieval-Augmented Generation Framework for Jurisdiction-Specific Legal Question Answering over Indian Statutory Corpora
+10.1093/jamia/ocag038	Med.ai ASK: an agentic system for biomedical question answering
+10.48550/arxiv.2311.04886	SEMQA: Semi-Extractive Multi-Source Question Answering
+10.1145/3805712.3808357	Faithful LLM-Assisted Question Answering for Technical and Academic Search
+10.1007/s11280-013-0249-x	Automatic evaluation of information provider reliability and expertise
+10.48550/arxiv.2301.09460	HRVQA: A Visual Question Answering Benchmark for High-Resolution Aerial Images
+10.1145/3765611.3815486	BrickTrace: Separating Ontology Reasoning from Building Grounding in Knowledge Graph Question Answering
+10.48550/arxiv.2510.20042	Exposing Blindspots: Cultural Bias Evaluation in Generative Image Models
+10.1016/j.jksuci.2014.03.001	Concept relation extraction using Naïve Bayes classifier for ontology-based question answering systems
+	When 200 OK Is Not an Answer: Silent Fetch Failures in Agentic Web Content Acquisition
+	L-MARS: Legal Multi-Agent System with Agentic Search and Citation-Faithfulness Audit
+10.1038/s41597-025-05233-z	A Dataset of Medical Questions Paired with Automatically Generated Answers and Evidence-supported References
+10.2196/70131	The Effectiveness of a Custom AI Chatbot for Type 2 Diabetes Mellitus Health Literacy: Development and Evaluation Study
+10.48550/arxiv.2310.05634	Towards Verifiable Generation: A Benchmark for Knowledge-aware Language Model Attribution
+10.48550/arxiv.2512.08193	ClinicalTrialsHub: Bridging Registries and Literature for Comprehensive Clinical Trial Access
+	GeoSeek: Are We Ready for Planetary-Scale Earth Observation?
+	ILS Tech Report: 001 (4/9/07) ACHIEVING IMPROVED RETRIEVAL PERFORMANCE ASSESSMENT FOR AN EXPERIMENTAL QUESTION-ANSWERING SYSTEM
+10.33795/abdimas.v12i2.7383	Literasi Digital Sitasi Dan Referensi: Pelatihan Mendeley Pada Mahasiswa Fisip Universitas Halu Oleo
+10.12948/issn14531305/19.3.2015.02	Some Behavioral Considerations on the GPS4GEF Cloud-Based Generator of Evaluation Forms with Automatic Feedback and References to Interactive Support Content
+10.48550/arxiv.2605.12882	CiteVQA: Benchmarking Evidence Attribution for Trustworthy Document Intelligence
+10.48550/arxiv.2506.01265	Beyond In-Context Learning: Aligning Long-form Generation of Large Language Models via Task-Inherent Attribute Guidelines
+10.1109/iccvw69036.2025.00176	V-RoAst: Visual Road Assessment Can VLM be a Road Safety Assessor using the iRAP Standard?
+10.1109/percomworkshops68308.2026.11585190	GAP: A Browser-Only Toolkit for Evaluating Multimodal RAG
+	Generate Any Scene: Scene Graph Driven Data Synthesis for Visual Generation Training

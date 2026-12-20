@@ -1,0 +1,25 @@
+10.48550/arxiv.2202.02646	RerrFact: Reduced Evidence Retrieval Representations for Scientific Claim Verification
+10.15276/hait.09.2026.34	Evidence-grounded benchmarking of retrieval-augmented generationarchitectures for scientific claim verification
+10.5281/zenodo.20636928	Scalability of CIBER's Evidence Retrieval and Its Impact on Scientific Claim Verification Accuracy with Up to 1000 Documents
+10.55041/ijsrem69614	ResearchPilot: An Evidence-Grounded Retrieval-Augmented Workspace for Scientific Literature Review and Claim Verification
+10.48550/arxiv.2010.11930	Scientific Claim Verification with VERT5ERINI
+10.1093/jamiaopen/ooae021	Retrieval augmented scientific claim verification
+10.18653/v1/2022.findings-emnlp.347	SciFact-Open: Towards open-domain scientific claim verification
+10.5281/zenodo.25331692	VeriScholar: Evaluating Retrieval Disagreement and Uncertainty for Resource-Efficient Scientific Claim Verification
+10.18653/v1/2026.eacl-long.242	MEVER: Multi-Modal and Explainable Claim Verification with Graph-based Evidence Retrieval
+10.55041/ijsrem67534	Multimodal Scientific Claim Verification Using Large Language Models and Retrieval-Augmented Generation
+10.51903/jtie.v5i1.549	Narrative-Aware Scientific Claim Verification Agent with Evidence Ranking for ClimateCheck
+10.48448/nz7j-bw62	MEVER: Multi-Modal and Explainable Claim Verification with Graph-based Evidence Retrieval
+10.18653/v1/2024.eacl-long.128	Comparing Knowledge Sources for Open-Domain Scientific Claim Verification
+10.18653/v1/2020.emnlp-main.609	Fact or Fiction: Verifying Scientific Claims
+10.69987/jacs.2023.30102	Claim-Aware Scientific RAG: Evidence-First Retrieval and Abstention for Scientific Fact Responses on SciFact
+10.1145/3746252.3760822	+VeriRel: Verification Feedback to Enhance Document Retrieval for Scientific Fact Checking
+10.18653/v1/2024.naacl-long.196	Complex Claim Verification with Evidence Retrieved in the Wild
+10.1145/3805712.3808368	Peerispect: Claim Verification in Scientific Peer Reviews
+10.1007/978-3-031-44198-1_6	An Efficient Approach for Improving the Recall of Rough Abstract Retrieval in Scientific Claim Verification
+	GraphRAG for Scientific Evidence Verification through Claim–Document–Entity Graph Reasoning
+10.5281/zenodo.24986410	Aalaaj/Scientific-Claim-Typing-and-Claim-Evidence-Verification: Version 1.0.0
+10.18653/v1/2021.emnlp-main.290	Abstract, Rationale, Stance: A Joint Model for Scientific Claim Verification
+10.1007/978-3-031-88720-8_68	The CLEF-2025 CheckThat! Lab: Subjectivity, Fact-Checking, Claim Normalization, and Retrieval
+10.18653/v1/2025.acl-long.420	SciVer: Evaluating Foundation Models for Multimodal Scientific Claim Verification
+10.48550/arxiv.2607.04043	Claim2Source at CheckThat! 2026: Improving Multilingual Scientific Claim-Source Retrieval with Verification-based Re-Ranking

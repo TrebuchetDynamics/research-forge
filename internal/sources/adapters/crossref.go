@@ -8,7 +8,9 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/core"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/fields"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
+	"html"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -119,6 +121,7 @@ type crossrefMessage struct {
 type crossrefWork struct {
 	DOI             string                        `json:"DOI"`
 	Title           []string                      `json:"title"`
+	Author          []crossrefAuthor              `json:"author"`
 	Abstract        string                        `json:"abstract"`
 	PublishedPrint  crossrefDateParts             `json:"published-print"`
 	PublishedOnline crossrefDateParts             `json:"published-online"`
@@ -132,6 +135,45 @@ type crossrefWork struct {
 	Funder          []crossrefFunder              `json:"funder"`
 	License         []crossrefLicense             `json:"license"`
 	Relation        map[string][]crossrefRelation `json:"relation"`
+}
+
+type crossrefAuthor struct {
+	Given  string `json:"given"`
+	Family string `json:"family"`
+	Name   string `json:"name"`
+	ORCID  string `json:"ORCID"`
+}
+
+// crossrefAuthors keeps personal and organizational contributors; an
+// organization has only "name", which is kept as the family name.
+func crossrefAuthors(contributors []crossrefAuthor) []library.Author {
+	var authors []library.Author
+	for _, c := range contributors {
+		author := library.Author{Given: fields.CompactSpace(c.Given), Family: fields.CompactSpace(c.Family), ORCID: fields.NormalizeORCID(c.ORCID)}
+		if author.Given == "" && author.Family == "" {
+			author.Family = fields.CompactSpace(c.Name)
+		}
+		if author.Given == "" && author.Family == "" {
+			continue
+		}
+		authors = append(authors, author)
+	}
+	return authors
+}
+
+// crossrefMarkupTagRe matches element tags only, so a bare "<" in a title such
+// as "p < 0.05" survives.
+var crossrefMarkupTagRe = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9:-]*(\s[^<>]*)?/?>`)
+
+// crossrefTitle removes face markup from a deposited title. Some depositors
+// entity-escape the markup itself ("&lt;p&gt;Title&lt;/p&gt;"), so tags are
+// removed both before and after unescaping.
+func crossrefTitle(value string) string {
+	for range 2 {
+		value = crossrefMarkupTagRe.ReplaceAllString(value, " ")
+		value = html.UnescapeString(value)
+	}
+	return fields.CompactSpace(crossrefMarkupTagRe.ReplaceAllString(value, " "))
 }
 
 type crossrefReference struct {
@@ -165,11 +207,12 @@ func sourceRecordFromCrossrefWork(work crossrefWork) core.SourceRecord {
 	return core.SourceRecord{
 		Source:   "crossref",
 		SourceID: doi,
-		Title:    firstString(work.Title),
+		Title:    crossrefTitle(firstString(work.Title)),
 		Identifiers: core.Identifiers{
 			DOI:        doi,
 			CrossrefID: doi,
 		},
+		Authors:    crossrefAuthors(work.Author),
 		Year:       crossrefYear(work),
 		Abstract:   stripSimpleJATS(work.Abstract),
 		Venue:      firstString(work.ContainerTitle),

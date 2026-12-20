@@ -1,0 +1,25 @@
+10.64898/2026.07.29.741127	Operationalising LLM-assisted screening of literature to support systematic reviews
+10.1145/3661167.3661172	The Promise and Challenges of Using LLMs to Accelerate the Screening Process of Systematic Reviews
+10.48550/arxiv.2509.11446	Large Language Models (LLMs) for Requirements Engineering (RE): A Systematic Literature Review
+10.1073/pnas.2411962122	Transforming literature screening: The emerging role of large language models in systematic reviews
+10.1145/3805696.3846474	Evaluating and explaining LLM classification for automatic screening in Systematic Reviews
+10.48550/arxiv.2610.10633	Has LLM Screening Performance Stalled in Software Engineering Systematic Reviews?
+10.5281/zenodo.20583927	Replication package for "Production-Oriented Evaluation and Testing of LLM-Based Agents: A Systematic Literature Review"
+10.17605/osf.io/56d8j	Performance of Large Language Models in Automated Medical Literature Screening: A Systematic Review and Meta-analysis
+10.18653/v1/2025.findings-acl.412	LGAR: Zero-Shot LLM-Guided Neural Ranking for Abstract Screening in Systematic Literature Reviews
+10.1109/esem64174.2025.00053	SESR-Eval: Dataset for Evaluating LLMs in the Title-Abstract Screening of Systematic Reviews
+10.64898/2026.02.07.26345640	Collaborative large language models (LLMs) are all you need for screening in systematic reviews
+10.2312/eurova.20251105	Cutting Through the Clutter: The Potential of LLMs for Efficient Filtration in Systematic Literature Reviews
+10.48550/arxiv.2609.05505	SciLitBench: Benchmark and Design Principles for LLM-Powered Systematic Literature Reviews
+10.1007/978-3-032-44475-2_1	From Prototype to Platform: SaiLR 2.0 for AI-Assisted Systematic Literature Reviews
+10.1016/j.cag.2026.104537	Leveraging LLMs for semi-automatic corpus filtration in systematic literature reviews
+10.3390/info17050449	Linguistic Polarity and Decision Architecture in LLM-Based Abstract Screening for Systematic Reviews
+10.17802/2306-1278-2026-15-4-153-163	USING LARGE LANGUAGE MODELS FOR LITERATURE SEARCH IN CARDIOVASCULAR SURGERY SYSTEMATIC REVIEWS AND META-ANALYSES
+10.48550/arxiv.2509.13103	Accelerating Discovery: Rapid Literature Screening with LLMs
+10.1109/access.2025.3533217	Exploring LLMs Applications in Law: A Literature Review on Current Legal NLP Approaches
+10.7717/peerj-cs.2822	Validation of automated paper screening for esophagectomy systematic review using large language models
+10.3389/fcomp.2025.1519437	Research directions for using LLM in software requirement engineering: a systematic review
+10.1016/j.cola.2024.101287	Screening articles for systematic reviews with ChatGPT
+10.1016/j.caeo.2026.100374	LLM-generated formative feedback in education: A qualitative systematic literature review
+10.1186/s13643-026-03397-2	Systematically evaluating LLM-based title-abstract screening configurations: toward a workflow for systematic reviews
+10.17605/osf.io/mb4un	Automation or Augmentation? A Systematic Review of Dual Pathways and Inhibitors in AI-Assisted Literature Screening for Research Synthesis

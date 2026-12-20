@@ -88,3 +88,29 @@ func NormalizeArXivID(value string) string {
 // HTMLTagRe matches HTML tags. Connectors that need custom replacement text
 // use it directly; otherwise use StripHTMLTags.
 var HTMLTagRe = htmlTagRe
+
+// NormalizeORCID trims whitespace and an orcid.org URL prefix.
+func NormalizeORCID(value string) string {
+	value = strings.TrimSpace(value)
+	for _, prefix := range []string{"https://orcid.org/", "http://orcid.org/"} {
+		value = strings.TrimPrefix(value, prefix)
+	}
+	return value
+}
+
+// SplitPersonName splits a display name into given and family parts. Sources
+// that return one string per author give no structure, so the last word is
+// taken as the family name unless the name is written "Family, Given". Names
+// with particles or family-first order are therefore approximate.
+func SplitPersonName(name string) (given, family string) {
+	name = CompactSpace(name)
+	if before, after, ok := strings.Cut(name, ","); ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
+		return strings.TrimSpace(after), strings.TrimSpace(before)
+	}
+	name = strings.TrimSpace(strings.Trim(name, ","))
+	idx := strings.LastIndex(name, " ")
+	if idx < 0 {
+		return "", name
+	}
+	return name[:idx], name[idx+1:]
+}

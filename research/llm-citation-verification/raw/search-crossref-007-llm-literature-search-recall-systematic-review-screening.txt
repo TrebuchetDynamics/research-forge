@@ -1,0 +1,25 @@
+10.22541/au.174897564.48312932/v1	The STARR Protocol: An Automated LLM Methodology for Enhanced Systematic Literature Review Screening
+10.36227/techrxiv.176739505.59488074/v1	Auto-SLR: A Fault-Tolerant Architecture for LLM-Assisted Systematic Literature Screening
+10.7717/peerj.21374/fig-1	Figure 1: PRISMA flow diagram illustrating the systematic literature search and screening process.
+10.2139/ssrn.6338478	A Systematic Literature Review of LLM Evaluation Methods
+10.1016/j.jval.2026.09.1786	HTA33 EVERY RECORD OR RANK AND STOP? RECALL SAFETY OF AN LLM THAT DECIDES ON ALL RECORDS VERSUS ACTIVE-LEARNING TRIAGE IN SYSTEMATIC REVIEW SCREENING
+10.7759/cureus.102625	Dysbaric Osteonecrosis in Divers: A Narrative Review With a Systematic Literature Search of Pathophysiology, Prevalence, Clinical Features, and Screening
+10.1002/eng2.70365/v2/review1	Review for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.1002/eng2.70365/v1/review2	Review for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.7717/peerj.20603/supp-3	Supplemental Information 3: Search strategy for systematic literature review
+10.1002/eng2.70365/v1/review1	Review for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.7717/peerj.14381/table-1	Table 1: Search terms and following keywords in the screening procedures of systematic review.
+10.1002/eng2.70365/v2/review2	Review for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.1016/b978-0-443-13428-9.00006-9	Search record screening
+10.14264/01498af	AI-driven approaches for effective systematic review literature screening
+10.7717/peerj-cs.4199/table-2	Table 2: Database-specific search strings used in the systematic literature review.
+10.7717/peerj.21258/supp-1	Supplemental Information 1: Search terms used for the systematic review of the literature
+10.5860/llm.v38i2.7611	Leadership Effectiveness
+10.1007/978-3-030-49672-2_5	Screening Search Results: A 1-2-3 Approach
+10.1002/eng2.70365/v2/decision1	Decision letter for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.1145/3572960.3572980	Neural Rankers for Effective Screening Prioritisation in Medical Systematic Review Literature Search
+10.7717/peerj-cs.2517/fig-2	Figure 2: Flow diagram of literature search for including studies in our systematic review.
+10.1002/eng2.70365/v1/decision1	Decision letter for "Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications"
+10.5220/0013062300003838	A Systematic Literature Review on LLM-Based Information Retrieval: The Issue of Contents Classification
+10.17816/dd704814-4435802	Fig. 1. Flowchart illustrating the literature search, screening, selection, and thematic classification process for the narrative review.
+10.1109/icarc64760.2025.10963273	Enhancing Systematic Literature Reviews: Evaluating the Performance of LLM-Based Tools Across Key Systematic Literature Review Stages

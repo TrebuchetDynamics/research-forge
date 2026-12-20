@@ -1,0 +1,24 @@
+10.7763/ijmlc.2015.v5.523	Performance Evaluation Techniques for an Automatic Question Answering System
+10.5220/0014370600004861	Research on Automatic Question Answering System
+10.3115/1119312.1119322	Automatic detection of causal relations for Question Answering
+10.3115/1654679.1654686	Using scenario knowledge in automatic question answering
+10.1007/978-3-031-16552-8_3	Question Answering Evaluation
+10.18653/v1/2025.findings-acl.899	AskQE: Question Answering as Automatic Evaluation for Machine Translation
+10.52202/079017-3487	IQA-EVAL: Automatic Evaluation of Human-Model Interactive Question Answering
+10.2139/ssrn.4863208	A Comprehensive Review of Automatic Question Answering Systems
+10.21236/ad0670545	AUTOMATIC QUESTION-ANSWERING OF ENGLISH-LIKE QUESTIONS ABOUT SIMPLE DIAGRAMS
+10.18653/v1/d19-5817	Evaluating Question Answering Evaluation
+10.63317/2mi3mywgccyc	Towards Automatic Evaluation of Question/Answering Systems
+10.3724/sp.j.1087.2010.00415	Research and implementation of automatic question answering system based on ontology
+10.7717/peerj-cs.4194/table-9	Table 9: Expert-based subjective evaluation of five question-answering configurations.
+10.1016/b0-08-044854-2/00961-5	Question Answering from Text, Automatic
+10.1109/ialp.2016.7875972	Research on question classification for Automatic Question Answering
+10.1038/s41597-022-01533-w	Automatic question answering for multiple stakeholders, the epidemic question answering dataset
+10.1109/icinis.2011.42	Research on Question Classification Method of Tibetan Online Automatic Question-Answering System
+10.3115/1708097.1708103	Evaluation and improvement of cross-lingual question answering strategies
+10.21437/interspeech.2009-222	Automatic vs. human question answering over multimedia meeting recordings
+10.18653/v1/2023.emnlp-main.209	Interview Evaluation: A Novel Approach for Automatic Evaluation of Conversational Question Answering Models
+10.1007/978-94-009-7016-8_11	Relevance of Topic and Focus for Automatic Question Answering
+10.20944/preprints202112.0136.v1	Question Answering Survey: Directions, Challenges, Datasets, Evaluation Matrices
+10.18653/v1/2024.nllp-1.12	Attributed Question Answering for Preconditions in the Dutch Law
+10.22214/ijraset.2026.80663	An Intelligent Multi-Agent RAG System for Attributed Question Answering

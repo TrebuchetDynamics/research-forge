@@ -1,0 +1,25 @@
+10.48550/arxiv.2307.16883	HAGRID: A Human-LLM Collaborative Dataset for Generative Information-Seeking with Attribution
+10.18653/v1/2026.acl-long.282	CiteGuard: Faithful Citation Attribution for LLMs via Retrieval-Augmented Validation
+10.48448/cf7k-2v31	CiteGuard: Faithful Citation Attribution for LLMs via Retrieval-Augmented Validation
+10.1109/access.2026.3756909	An Empirical Evaluation of Fine-Grained Attribution in LLM-Generated EER Models
+10.18653/v1/2024.acl-long.615	Learning to Plan and Generate Text with Citations
+10.18653/v1/2023.emnlp-main.398	Enabling Large Language Models to Generate Text with Citations
+10.48550/arxiv.2405.02228	Abstention vs. Hallucination: Benchmarking LLM Source Attribution for Scientific Citations
+10.18653/v1/2026.acl-long.1430	Attribution, Citation, and Quotation: A Survey of Evidence-based Text Generation with Large Language Models
+10.13016/m2l19h-mtre	Generation-Time vs. Post-hoc Citation: A Holistic Evaluation of LLM Attribution
+10.18653/v1/2025.findings-acl.264	LongCite: Enabling LLMs to Generate Fine-grained Citations in Long-Context QA
+10.18653/v1/2024.acl-long.745	LLM-Rubric: A Multidimensional, Calibrated Approach to Automated Evaluation of Natural Language Texts
+10.48550/arxiv.2605.06635	Cited but Not Verified: Parsing and Evaluating Source Attribution in LLM Deep Research Agents
+10.18653/v1/2025.findings-acl.583	CitaLaw: Enhancing LLM with Citations in Legal Domain
+10.18653/2026.groundlm-1.58	CITECHECK: Retrieval-Grounded Detection of LLM Citation Hallucinations in Scientific Text
+10.18653/v1/2024.inlg-main.35	Towards Fine-Grained Citation Evaluation in Generated Text: A Comparative Analysis of Faithfulness Metrics
+10.18653/v1/2025.acl-long.1574	CiteEval: Principle-Driven Citation Evaluation for Source Attribution
+10.3724/2096-7004.di.2024.0035	AWeCita: Generating Answer with Appropriate and Well-grained Citations Using LLMs
+	EVALUATING GROUNDING STRATEGIES FOR FACTUAL ACCURACY AND INFORMATION COVERAGE IN LLM-GENERATED REVIEW SUMMARIES
+10.18653/v1/2026.findings-acl.1330	A Survey on Evaluation of LLM-based Agents
+10.3390/math14101683	Whose LLM Is It Anyway? Linguistic Comparison and LLM Attribution for GPT-3.5, GPT-4 and Bard
+10.48550/arxiv.2506.01829	CiteEval: Principle-Driven Citation Evaluation for Source Attribution
+10.18653/v1/2024.acl-long.161	Training Language Models to Generate Text with Citations via Fine-grained Rewards
+10.18653/v1/2025.acl-long.837	Can LLMs Evaluate Complex Attribution in QA? Automatic Benchmarking using Knowledge Graphs
+10.1007/978-3-032-21324-2_35	How Do LLMs Cite? A Mechanistic Interpretation of Attribution in RAG
+10.18653/v1/2024.acl-long.747	Evaluating Very Long-Term Conversational Memory of LLM Agents

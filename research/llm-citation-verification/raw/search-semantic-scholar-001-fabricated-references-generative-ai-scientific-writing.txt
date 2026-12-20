@@ -1,0 +1,25 @@
+10.1016/j.healun.2026.10.029	On generative artificial intelligence in scientific writing.
+10.5124/jkma.26.0008	How editors perceive the use of generative artificial intelligence in writing academic papers: a narrative review
+10.3390/standards6010010	Citation Inaccuracies and the Need for Multi-Level Oversight in AI-Assisted Medical Writing
+10.3389/jaws.2026.17401	Impact of an AI workshop on knowledge and attitudes toward AI in scientific publishing among surgeons at an international abdominal wall surgery congress
+10.1128/jmbe.00195-25	Leveraging generative artificial intelligence errors to teach appropriate citation usage
+10.3138/jsp-2026-0041	Citation Verification as a Standard Component of Peer Review: Reflections and Recommendations in the Era of AI-Generated Scholarship
+10.1007/s10805-026-09772-x	Reference Transparency Checklist (RTC): An Approach to Improve Accuracy and Integrity of Citations
+10.37595/mediainfo.v25i2.507	Generative AI in Scientific Writing : A Conceptual Analysis of Hallucinated References and Implications for Research Data Integrity
+10.22323/388620260304154318	Integrity under pressure: on generative AI, fabricated references and ethical publishing
+10.1007/s11192-026-05774-z	Does scientific writing converge to U.S. english? evidence from generative AI-assisted publications
+10.5334/uproc.202	Between Technical Assistance and Authorship: Researchers’ Ethical considerations of Using Generative AI for Scientific Writing
+10.1080/10508422.2025.2562589	Scientific writing in the age of generative AI: usage patterns and ethical considerations among Israeli researchers
+10.63408/979-8-9928364-0-0	Generative AI in Scientific Writing: Opportunities and Ethical Challenges
+10.1080/10494820.2025.2572786	Evaluating generative AI-assisted inquiry-based learning and metacognitive scaffolding for enhancing scientific vocabulary, content comprehension, and lab report writing
+10.38053/acmj.1746227	Fabricated or accurate? Ethical concerns and citation hallucination in aI-generated scientific writing on musculoskeletal topics
+10.1007/978-3-032-01130-5_8	Trends of Generative AI in Scientific Writing: A Bibliometric Analysis (2014-2024)
+10.1186/s13104-026-08129-2	When AI invents evidence: evaluating citation accuracy in generative AI-generated academic writing
+10.1111/add.70379	Generative AI tools and fabricated references.
+10.54941/ahfe1004615	User Study: Generative AI-based scientific writing assistant for students with visual impairments
+10.5753/wics.2026.23311	Assessing Graduate Students’ Perceptions in Exploring Generative AI for Scientific Writing
+10.24425/ijet.2026.157882	Ethical and legal challenges of generative AI in scientific writing: authorship, transparency and translation plagiarism
+10.18552/joaw.v15is2.1224	AI Literacy in the Context of Working with Sources: Pitfalls and Possibilities of Generative AI Models in Academic Writing
+10.1109/educon67543.2026.11574287	Scaffolding the Blank Page: Using Generative AI to Cultivate Scientific Writing Confidence and Literacy
+10.22460/jler.v9i1.31017	A Comparative Study of the Utilization of Retrieval-Augmented Generation (RAG) and Conventional Generative AI Models in Improving Students' Scientific Writing Skills
+10.1007/s43681-025-00827-0	The use of generative AI tools in academic writing: a systematic review of research trends and thematic insights

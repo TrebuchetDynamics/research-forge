@@ -1,0 +1,25 @@
+10.1007/s12599-023-00834-7	Generative AI
+10.1016/j.caeai.2024.100342	Addressing the use of generative AI in academic writing
+10.1016/j.healun.2026.10.029	On generative artificial intelligence in scientific writing
+10.5281/zenodo.23587973	Beyond Fabricated References: The SARA Framework for Verifying AI-Generated Scientific Citations
+10.17605/osf.io/8f9gr	EVER protocol: systematic review of frameworks and guidelines for the use of generative AI in scientific writing
+10.22323/388620260304154318	Integrity under pressure: on generative AI, fabricated references and ethical publishing
+10.1093/polsoc/puaf001	Governance of Generative AI
+10.63408/979-8-9928364-0-0	Generative AI in Scientific Writing: Opportunities and Ethical Challenges
+10.1111/jnu.12938	The importance of transparency: Declaring the use of generative artificial intelligence (AI) in academic writing
+10.1016/j.jhep.2023.07.028	ChatGPT: The transformative influence of generative AI on science and healthcare
+10.1080/15228053.2023.2233814	Generative AI and ChatGPT: Applications, challenges, and AI-human collaboration
+10.1007/s00146-024-02174-w	The role of generative AI in academic and scientific authorship: an autopoietic perspective
+10.37214/jofdata.36	Generative AI and Firm Values
+10.37595/mediainfo.v25i2.507	Generative AI in Scientific Writing : A Conceptual Analysis of Hallucinated References and Implications for Research Data Integrity
+10.1090/noti2838	Using Generative AI for Literature Searches and Scholarly Writing: Is the Integrity of the Scientific Discourse in Jeopardy?
+10.9790/0853-2505026265	The Role Of Prompt Engineering In Optimizing The Quality And Reliability Of Generative AI For Medical Writing: A Narrative Review
+10.1016/j.chbah.2024.100095	The great AI witch hunt: Reviewers’ perception and (Mis)conception of generative AI in research writing
+10.5281/zenodo.19614876	Generative AI in Scientific Research
+10.1055/a-2616-4182	Application of Generative AI to Enhance Obstetrics and Gynecology Research
+10.1145/3685680	Generative AI Literacy: Twelve Defining Competencies
+10.5753/wics.2026.23311	Assessing Graduate Students’ Perceptions in Exploring Generative AI for Scientific Writing
+10.22161/jhed.8.2.10	Generative AI and Students’ Voice in Academic Writing
+10.3844/jcssp.2024.801.818	A Survey of Generative AI Applications
+10.65701/aveczgy7jn	The Fabricated Front: Generative AI and the Opacity of Workplace Performance
+10.17605/osf.io/r3ean	Use of generative artificial intelligence in scientific writing in health research: an umbrella review (retrospective registration)

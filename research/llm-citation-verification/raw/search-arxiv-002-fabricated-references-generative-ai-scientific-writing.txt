@@ -1,0 +1,25 @@
+10.1080/14790726.2026.2695609	The Kate Chopin experiment: comparing generative AI and human creative writing fictional narrative processes
+	Foundations of GenIR
+	IPPOG : Bridging the gap between science education at school and modern scientific research
+10.1002/aaai.12113	Towards The Ultimate Brain: Exploring Scientific Discovery with ChatGPT AI
+	Faith in AI can narrow the futures individuals consider
+	AI Exposure and the Changing Responsibilities in Job Postings
+10.1075/jerpp.00035.ugw	Generative AI and linguistic diversity in academic writing and publishing: Perspectives from World Englishes
+10.1145/3690712.3690723	LLMs as Writing Assistants: Exploring Perspectives on Sense of Ownership and Reasoning
+10.47989/ir31iconf64115	Competing Visions of Ethical AI: A Case Study of OpenAI
+10.1103/kk55-gc95	The Denario project: Deep knowledge AI agents for scientific discovery
+	Making Physical Objects with Generative AI and Robotic Assembly: Considering Fabrication Constraints, Sustainability, Time, Functionality, and Accessibility
+	International Scientific Report on the Safety of Advanced AI (Interim Report)
+	LLMoxie: Exploring Agentic AI for Scientific Software Development
+	AI and the EU Digital Markets Act: Addressing the Risks of Bigness in Generative AI
+	Patterns and Purposes: A Cross-Journal Analysis of AI Tool Usage in Academic Writing
+	Using Generative AI for Literature Searches and Scholarly Writing: Is the Integrity of the Scientific Discourse in Jeopardy?
+	Case Study of GAI for Generating Novel Images for Real-World Embroidery
+	How Humans Search the Scientific Landscape: Exploration, Impact, and Lessons for Autonomous AI Scientists
+10.1080/27660400.2025.2535956	Exploring utilization of generative AI for research and education in data-driven materials science
+10.1007/978-3-031-99267-4_1	Beyond Detection: Rethinking Education in the Age of AI-writing
+	AI-assisted writing and the reorganization of scientific knowledge
+	Towards AI-assisted Academic Writing
+	Business (mis)Use Cases of Generative AI
+10.1007/s43681-024-00585-5	Beyond principlism: Practical strategies for ethical AI use in research practices
+	Beyond Summarization: Designing AI Support for Real-World Expository Writing Tasks

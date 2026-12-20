@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/TrebuchetDynamics/research-forge/internal/research"
+	"github.com/TrebuchetDynamics/research-forge/internal/sources"
 )
 
 func TestExecuteHistorySearch(t *testing.T) {
@@ -72,12 +75,19 @@ func TestReplicatePlanStructureOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"# Replication Plan", "Scaling Study", "10.1000/example", "github.com/example/scaling", "## Method Summary", "_Abstract not available from source._", "## Replication Checklist", "cc-by"} {
+	for _, want := range []string{"# Replication Plan", "Scaling Study", "10.1000/example", "github.com/example/scaling", "## Method Summary", "Scaling experiment", "## Replication Checklist", "cc-by"} {
 		if !bytes.Contains(plan, []byte(want)) {
 			t.Errorf("plan missing %q: %s", want, plan)
 		}
 	}
 	if !bytes.Equal(plan, out.Bytes()) {
 		t.Error("saved plan differs from stdout")
+	}
+}
+
+func TestReplicationPlanStatesMissingAbstract(t *testing.T) {
+	plan := replicationPlan(sources.PaperResolution{}, research.Replication{}, nil)
+	if !strings.Contains(plan, "## Method Summary\n\n_Abstract not available from source._\n") {
+		t.Errorf("plan does not state the missing abstract: %s", plan)
 	}
 }

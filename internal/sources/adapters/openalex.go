@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/core"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/fields"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
 	"net/url"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -91,6 +93,8 @@ func openAlexRecord(work openAlexWork) core.SourceRecord {
 			PMID:       strings.TrimPrefix(work.IDs.PMID, "https://pubmed.ncbi.nlm.nih.gov/"),
 			PMCID:      strings.TrimPrefix(work.IDs.PMCID, "https://www.ncbi.nlm.nih.gov/pmc/articles/"),
 		},
+		Authors:    openAlexAuthors(work.Authorships),
+		Abstract:   openAlexAbstract(work.AbstractInvertedIndex),
 		Year:       work.PublicationYear,
 		URLs:       fields.NonEmptyStrings(work.PrimaryLocation.LandingPageURL),
 		License:    strings.TrimSpace(work.PrimaryLocation.License),
@@ -177,6 +181,55 @@ type openAlexWork struct {
 	RelatedWorks    []string                `json:"related_works"`
 	ReferencedWorks []string                `json:"referenced_works"`
 	PrimaryTopic    openAlexTopic           `json:"primary_topic"`
+	Authorships     []openAlexAuthorship    `json:"authorships"`
+	// OpenAlex publishes abstracts only as word -> positions.
+	AbstractInvertedIndex map[string][]int `json:"abstract_inverted_index"`
+}
+
+type openAlexAuthorship struct {
+	Author struct {
+		DisplayName string `json:"display_name"`
+		ORCID       string `json:"orcid"`
+	} `json:"author"`
+}
+
+func openAlexAuthors(authorships []openAlexAuthorship) []library.Author {
+	var authors []library.Author
+	for _, authorship := range authorships {
+		given, family := fields.SplitPersonName(authorship.Author.DisplayName)
+		if given == "" && family == "" {
+			continue
+		}
+		authors = append(authors, library.Author{Given: given, Family: family, ORCID: fields.NormalizeORCID(authorship.Author.ORCID)})
+	}
+	return authors
+}
+
+// openAlexAbstract restores reading order from the inverted index. Positions
+// are sorted rather than used as slice indexes, so a malformed position cannot
+// force a large allocation.
+func openAlexAbstract(index map[string][]int) string {
+	type placed struct {
+		position int
+		word     string
+	}
+	words := []placed{}
+	for word, positions := range index {
+		for _, position := range positions {
+			words = append(words, placed{position, word})
+		}
+	}
+	sort.Slice(words, func(i, j int) bool {
+		if words[i].position != words[j].position {
+			return words[i].position < words[j].position
+		}
+		return words[i].word < words[j].word
+	})
+	parts := make([]string, 0, len(words))
+	for _, w := range words {
+		parts = append(parts, w.word)
+	}
+	return fields.CompactSpace(strings.Join(parts, " "))
 }
 
 type openAlexOpenAccess struct {
