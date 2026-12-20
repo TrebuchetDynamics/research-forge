@@ -1,7 +1,6 @@
 package oss
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -46,13 +45,28 @@ type gitlabForge struct{ forgeClient }
 // Keep credentials out of records and diagnostics even if an endpoint echoes a header.
 func (c forgeClient) get(ctx context.Context, path string, params map[string]string) ([]byte, error) {
 	data, err := c.client.Get(ctx, path, params)
-	if c.token != "" {
-		if err != nil {
-			return nil, fmt.Errorf("%s", strings.ReplaceAll(err.Error(), c.token, "[redacted]"))
-		}
-		data = bytes.ReplaceAll(data, []byte(c.token), []byte("[redacted]"))
+	if err != nil && c.token != "" {
+		return nil, fmt.Errorf("%s", strings.ReplaceAll(err.Error(), c.token, "[redacted]"))
 	}
 	return data, err
+}
+
+// Redact after decoding: JSON escapes can hide a reflected token on the wire.
+func (c forgeClient) redact(r Repository) Repository {
+	if c.token == "" {
+		return r
+	}
+	clean := func(s string) string { return strings.ReplaceAll(s, c.token, "[redacted]") }
+	r.FullName = clean(r.FullName)
+	r.URL = clean(r.URL)
+	r.Description = clean(r.Description)
+	r.License = clean(r.License)
+	r.LastActivity = clean(r.LastActivity)
+	r.Language = clean(r.Language)
+	for i := range r.Topics {
+		r.Topics[i] = clean(r.Topics[i])
+	}
+	return r
 }
 
 func NewForge(source string) Forge {
@@ -134,11 +148,11 @@ func (g githubForge) Search(ctx context.Context, query string, limit int) ([]Rep
 		if activity == "" {
 			activity = r.Updated
 		}
-		rows = append(rows, Repository{
+		rows = append(rows, g.redact(Repository{
 			FullName: r.FullName, URL: r.URL, Description: r.Description, License: r.License.SPDX,
 			Stars: r.Stars, Forks: r.Forks, LastActivity: activity, Archived: r.Archived,
 			Language: r.Language, Topics: r.Topics,
-		})
+		}))
 	}
 	return rows, nil
 }
@@ -164,11 +178,11 @@ func (g gitlabForge) Search(ctx context.Context, query string, limit int) ([]Rep
 	}
 	rows := make([]Repository, 0, len(projects))
 	for _, r := range projects {
-		rows = append(rows, Repository{
+		rows = append(rows, g.redact(Repository{
 			FullName: r.FullName, URL: r.URL, Description: r.Description,
 			Stars: r.Stars, Forks: r.Forks, LastActivity: r.Activity, Archived: r.Archived,
 			Language: r.Language, Topics: r.Topics,
-		})
+		}))
 	}
 	return rows, nil
 }

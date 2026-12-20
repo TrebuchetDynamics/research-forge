@@ -139,7 +139,7 @@ func TestOSSSearchSendsTokenOnlyToItsForge(t *testing.T) {
 			if auth != "" || r.Header.Get("PRIVATE-TOKEN") != "lab-fixture" {
 				t.Error("incorrect GitLab credentials")
 			}
-			fmt.Fprint(w, gitlabSearchFixture)
+			fmt.Fprint(w, strings.Replace(gitlabSearchFixture, `"star_count"`, `"topics":["lab\u002dfixture"],"star_count"`, 1))
 		}))
 		t.Cleanup(s.Close)
 		t.Setenv("RFORGE_"+name+"_URL", s.URL)
@@ -153,8 +153,9 @@ func TestOSSSearchSendsTokenOnlyToItsForge(t *testing.T) {
 		}
 	}
 	check(runOSSSearch(t, 0, out, "--json"))
-	if !strings.Contains(searchFile(t, filepath.Join(out, "repositories.jsonl")), "a/review") {
-		t.Fatal("missing GitHub result")
+	records := searchFile(t, filepath.Join(out, "repositories.jsonl"))
+	if !strings.Contains(records, "a/review") || !strings.Contains(records, "b/review") {
+		t.Fatal("missing authenticated search result")
 	}
 	if err := filepath.Walk(out, func(path string, info os.FileInfo, err error) error {
 		if err == nil && !info.IsDir() {
