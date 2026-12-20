@@ -1,0 +1,107 @@
+{
+  "schema_version": "2",
+  "provenance_level": "agent_reported",
+  "runs": [
+    "184a44525ba5f73be933bf48e39af3c1",
+    "a8a242b55ecf8191731c5ed35a73cd1e",
+    "5edd9db0c1778af18c643cff177a6c30",
+    "c01192d51762c654ba9a179257e6d98f"
+  ],
+  "entries": [
+    {
+      "provenance_level": "agent_reported",
+      "description": "report.md: host-agent synthesis from saved titles and abstracts; no full text read"
+    },
+    {
+      "provenance_level": "agent_reported",
+      "description": "screening.jsonl and queue.csv: title/abstract triage of 75 papers by the agent, not human review"
+    },
+    {
+      "provenance_level": "agent_reported",
+      "description": "brief.md and ranked-results.json: written by rforge brief and rforge search rank-results, which record no engine receipt"
+    }
+  ],
+  "question": "How is citation correctness of LLM-generated research text measured, how often do models fabricate references, and how are literature-search agents benchmarked for recall?",
+  "depth": "standard",
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "queries": [
+    "citation hallucination large language models",
+    "fabricated references generative AI scientific writing",
+    "attribution evaluation of LLM generated text with citations",
+    "citation verification retrieval-augmented generation faithfulness",
+    "deep research agents benchmark literature review generation",
+    "scientific claim verification evidence retrieval",
+    "LLM literature search recall systematic review screening",
+    "attributed question answering automatic evaluation of cited sources"
+  ],
+  "timestamp": "2026-12-19T23:46:26Z",
+  "rforge_version": {
+    "version": "dev",
+    "commit": "unknown",
+    "date": "unknown"
+  },
+  "search_stats": {
+    "openalex": 200,
+    "crossref": 199,
+    "arxiv": 200,
+    "semantic-scholar": 150,
+    "records": 749,
+    "deduped": 682,
+    "total_unique_dois": 516,
+    "pairs_attempted": 32,
+    "pairs_completed": 30,
+    "pairs_failed": 2,
+    "requests_used": 40,
+    "max_requests": 50
+  },
+  "citation_expand_attempted": [
+    "W4389520670",
+    "W3023035014",
+    "W4416050934"
+  ],
+  "citation_expand_succeeded": [
+    "W4389520670",
+    "W3023035014",
+    "W4416050934"
+  ],
+  "outputs": [
+    {
+      "path": "report.md",
+      "sha256": "877b994ac1383c3b0502468031a132b475c979a7e3b350460b14f8b3134075a2"
+    },
+    {
+      "path": "queries.txt",
+      "sha256": "870945919a917f3d61d29b4795fb7391a17a65dcce10a0b34f2fed8a36b702b0"
+    },
+    {
+      "path": "queue.csv",
+      "sha256": "eecb5588301841c3e99f3645d1cec816aa8d3cad6732809584e6d5886c4de9cd"
+    },
+    {
+      "path": "screening.jsonl",
+      "sha256": "b0f31c2d257813180180311b4e108c99a1d5f5a9a624c78facde16cd97de300c"
+    },
+    {
+      "path": "brief.md",
+      "sha256": "524b5b281461f8ac4756bd1d0abb337e1c76da1da4cc918aae440bbd3757402a"
+    },
+    {
+      "path": "ranked-results.json",
+      "sha256": "aff723b98fedf11777ec4971e8f0703bf03bf710fc4061515abdb63d7c872f53"
+    }
+  ],
+  "errors": [
+    "semantic-scholar HTTP 429 on query 3 (attribution evaluation of LLM generated text with citations); still failed after two retries",
+    "semantic-scholar HTTP 429 on query 6 (scientific claim verification evidence retrieval); still failed after two retries",
+    "stop_reason completed with consecutive_low_yield 0 of 3: sweep not saturated",
+    "citation expansion returned ID-only graphs capped at 25 per direction; neighbours not screened",
+    "artifacts produced by a development build (v0.2.3 plus uncommitted fixes on top of commit 7619cc5); version reports dev/unknown",
+    "superseded batch receipt 48848b1f4cf90d9cfc6d493d59d323e6 retained for history; its outputs were replaced by search resume",
+    "no full text downloaded; oa fetch not run"
+  ]
+}

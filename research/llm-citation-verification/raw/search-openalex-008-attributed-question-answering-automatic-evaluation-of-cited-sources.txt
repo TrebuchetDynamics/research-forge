@@ -1,0 +1,25 @@
+10.18653/v1/2024.naacl-long.167	ExpertQA: Expert-Curated Questions and Attributed Answers
+10.52202/079017-3487	IQA-EVAL: Automatic Evaluation of Human-Model Interactive Question Answering
+10.18653/v1/2023.acl-long.307	Evaluating Open-Domain Question Answering in the Era of Large Language Models
+10.18653/v1/2023.acl-long.181	A Critical Evaluation of Evaluations for Long-form Question Answering
+10.18653/v1/2023.findings-emnlp.307	Automatic Evaluation of Attribution by Large Language Models
+10.18653/v1/2024.nllp-1.12	Attributed Question Answering for Preconditions in the Dutch Law
+10.3115/1628960.1628967	Automatic discovery of intentions in text and its application to question answering
+10.18653/v1/2024.naacl-long.74	SEMQA: Semi-Extractive Multi-Source Question Answering
+10.1016/j.ins.2011.07.047	A survey on question answering technology from an information retrieval perspective
+10.1038/s41597-025-05233-z	A Dataset of Medical Questions Paired with Automatically Generated Answers and Evidence-supported References
+10.18653/v1/2025.findings-emnlp.908	FinLFQA: Evaluating Attributed Text Generation of LLMs in Financial Long-Form Question Answering
+10.1016/j.stueduc.2023.101258	Automatic evaluation of open-ended questions for online learning. A systematic mapping
+10.18653/v1/2023.acl-long.559	DisentQA: Disentangling Parametric and Contextual Knowledge with Counterfactual Question Answering
+10.48550/arxiv.2409.06595	GroUSE: A Benchmark to Evaluate Evaluators in Grounded Question Answering
+10.1007/978-3-031-72943-0_15	DriveLM: Driving with Graph Visual Question Answering
+10.1007/s40593-019-00186-y	A Systematic Review of Automatic Question Generation for Educational Purposes
+10.1016/j.artmed.2023.102611	Medical visual question answering: A survey
+10.48550/arxiv.2005.05257	A Dataset for Statutory Reasoning in Tax Law Entailment and Question Answering
+10.1145/3728635	Visual Question Answering: A Survey of Methods, Datasets, Evaluation, and Challenges
+10.1007/978-3-031-72980-5_15	LingoQA: Visual Question Answering for Autonomous Driving
+10.18653/v1/2025.findings-acl.74	AQuAECHR: Attributed Question Answering for European Court of Human Rights
+10.18653/v1/2024.emnlp-main.956	Adaptive Question Answering: Enhancing Language Model Proficiency for Addressing Knowledge Conflicts with Source Citations
+10.52202/075280-2180	ToolQA: A Dataset for LLM Question Answering with External Tools
+10.1109/gcwkshps68340.2025.11591033	Evaluating Open-Source Large Language Models for Technical Telecom Question Answering
+10.18653/v1/2026.findings-eacl.44	DebateQA: Evaluating Question Answering on Debatable Knowledge

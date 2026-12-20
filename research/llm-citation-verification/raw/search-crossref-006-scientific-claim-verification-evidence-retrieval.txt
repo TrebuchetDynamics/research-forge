@@ -1,0 +1,25 @@
+10.15276/hait.09.2026.34	Evidence-grounded benchmarking of retrieval-augmented generationarchitectures for scientific claim verification
+10.55041/ijsrem69614	ResearchPilot: An Evidence-Grounded Retrieval-Augmented Workspace for Scientific Literature Review and Claim Verification
+10.18653/v1/2024.fever-1.6	Improving Evidence Retrieval on Claim Verification Pipeline through Question Enrichment
+10.2196/preprints.113303	Source-Constrained Claim Verification and Risk-Adaptive Retrieval for Evidence-Grounded Healthcare Search: Development and Benchmark Study (Preprint)
+10.55041/ijsrem67534	Multimodal Scientific Claim Verification Using Large Language Models and Retrieval-Augmented Generation
+10.18653/v1/2024.fever-1.13	Exploring Retrieval Augmented Generation For Real-world Claim Verification
+10.20944/preprints202612.0976.v1	Dynamic Multi-Agent Evidence Assessment and Claim Verification for Trustworthy Scientific Knowledge Generation
+10.2139/ssrn.6840225	Uncertainty-Guided Claim-Level Verification with Adaptive Retrieval for Hallucination Mitigation in LLMs
+10.69987/jacs.2023.30102	Claim-Aware Scientific RAG: Evidence-First Retrieval and Abstention for Scientific Fact Responses on SciFact
+10.1007/978-3-030-45442-5_45	BERT for Evidence Retrieval and Claim Verification
+10.1145/3805712.3808354	Towards Evidence-Aware Retrieval and Verification for Scientific Fact-Checking
+10.5220/0012900000003838	Scientific Claim Verification with Fine-Tuned NLI Models
+10.51903/jtie.v5i1.549	Narrative-Aware Scientific Claim Verification Agent with Evidence Ranking for ClimateCheck
+10.70917/ijcisim-2026-5981	TRUST-RAG: RISK-AWARE EVIDENCE RELIABILITY SCORING AND CLAIM-LEVEL VERIFICATION FOR CALIBRATED RETRIEVAL-AUGMENTED LANGUAGE MODELS
+10.1145/3726302.3730155	Combating Biomedical Misinformation through Multi-modal Claim Detection and Evidence-based Verification
+10.1109/ijcnn64981.2025.11227296	SciClaimHunt: A Large Dataset for Evidence-based Scientific Claim Verification
+10.18653/v1/2026.eacl-long.242	MEVER: Multi-Modal and Explainable Claim Verification with Graph-based Evidence Retrieval
+10.69855/rekammedis.v2i1.708	Correlation between Medical Record Filing Retrieval Time and INA-CBG Claim Verification Delay: A Study at Awal Bros Sudirman Hospital Pekanbaru
+10.66525/ijictt100	Hypothesis Space Reasoning Chains Improve Scientific Claim Verification with Retrieved Evidence and Probabilistic Weights Evidence Matrices
+10.1145/3805712.3808368	Peerispect : Claim Verification in Scientific Peer Reviews
+10.1109/aiccsa66935.2025.11315316	ClaimVerAgents: A Multi-Agent Retrieval-Augmented Claim Verification Framework
+10.18653/v1/2025.fever-1.3	Portuguese Automated Fact-checking: Information Retrieval with Claim extraction
+10.2139/ssrn.6424838	Claim-Centric Verification as an Alternative to Person-Centric Denunciation: Architecture and Dissemination Strategy for a Dual-Function Scientific Claims Verification and Hypothesis Incubation Database
+10.1016/j.compeleceng.2026.111514	Uncertainty-guided claim-level verification with adaptive retrieval for hallucination mitigation in LLMs
+10.1145/3805712.3809699	SciCheck: Reasoning Distillation for Biomedical Claim Verification

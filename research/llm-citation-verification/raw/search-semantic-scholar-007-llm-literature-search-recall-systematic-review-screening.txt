@@ -1,0 +1,25 @@
+10.1080/14737167.2026.2691995	REFLECTIVE-TIAB: cost-effective prompt optimization for large language model-based title and abstract screening in literature reviews
+10.1145/3572960.3572980	Neural Rankers for Effective Screening Prioritisation in Medical Systematic Review Literature Search
+10.1093/jamia/ocaf063	The emergence of large language models as tools in literature reviews: a large language model-assisted systematic review
+10.48550/arxiv.2507.03156	The Impact of LLM-Assistants on Software Developer Productivity: A Systematic Literature Review
+10.18653/v1/2025.acl-srw.53	Mitigating Hallucination by Integrating Knowledge Graphs into LLM Inference - a Systematic Literature Review
+10.3390/informatics12010009	Evaluating the Reliability of ChatGPT for Health-Related Questions: A Systematic Review
+10.1002/eng2.70365	Systematic Literature Review of LLM‐Large Language Model in Medical: Digital Health, Technology and Applications
+10.3390/make7020028	Accelerating Disease Model Parameter Extraction: An LLM-Based Ranking Approach to Select Initial Studies For Literature Review Automation
+10.48550/arxiv.2508.06401	A Systematic Literature Review of Retrieval-Augmented Generation: Techniques, Metrics, and Challenges
+10.1017/rsm.2024.6	A practical guide to evaluating sensitivity of literature search strings for systematic reviews using relative recall
+10.1186/s13750-025-00360-x	Testing the utility of GPT for title and abstract screening in environmental systematic evidence synthesis
+10.1038/s41598-025-28993-5	Human researchers are superior to large language models in writing a medical systematic review in a comparative multitask assessment
+10.1080/02763869.2025.2537075	Ability of ChatGPT to Generate Systematic Review Search Strategies Compared to a Published Search Strategy
+10.1007/s10567-025-00519-5	Artificial Intelligence Software to Accelerate Screening for Living Systematic Reviews
+10.1007/s10143-025-03715-7	The role of intraoperative neuromonitoring in microvascular decompression for trigeminal neuralgia: results from a systematic review of the literature
+10.1007/978-3-031-56027-9_25	Zero-shot Generative Large Language Models for Systematic Review Screening Automation
+10.7717/peerj-cs.2822	Validation of automated paper screening for esophagectomy systematic review using large language models
+10.48550/arxiv.2609.05505	SciLitBench: Benchmark and Design Principles for LLM-Powered Systematic Literature Reviews
+10.1111/dar.14081	Portuguese Validated Versions of the Alcohol Use Disorders Identification Test: A Systematic Review of Academic and Grey Literature.
+10.1145/3539618.3591703	Can ChatGPT Write a Good Boolean Query for Systematic Review Literature Search?
+10.1136/bmjment-2025-301762	Development and evaluation of prompts for a large language model to screen titles and abstracts in a living systematic review
+10.1093/jamia/ocaf030	Enhancing systematic literature reviews with generative artificial intelligence: development, applications, and performance evaluation
+10.1101/2025.03.18.25324193	Large Language Models in Radiology Reporting - A Systematic Review of Performance, Limitations, and Clinical Implications
+10.1186/s13643-024-02539-8	Patient preferences for breast cancer screening: a systematic review update to inform recommendations by the Canadian Task Force on Preventive Health Care
+10.1073/pnas.2411962122	Transforming literature screening: The emerging role of large language models in systematic reviews

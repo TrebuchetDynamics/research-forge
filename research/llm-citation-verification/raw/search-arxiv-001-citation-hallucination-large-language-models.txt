@@ -1,0 +1,25 @@
+10.18653/v1/2022.bigscience-1.8	A Holistic Assessment of the Carbon Footprint of Noor, a Very Large Arabic Language Model
+	Hallucination Detection with Small Language Models
+	THaMES: An End-to-End Tool for Hallucination Mitigation and Evaluation in Large Language Models
+	Enhancing Human-Like Responses in Large Language Models
+	How do language models learn facts? Dynamics, curricula and hallucinations
+	Large Language Models Lack Understanding of Character Composition of Words
+	Is Self-knowledge and Action Consistent or Not: Investigating Large Language Model's Personality
+	Unmasking the Shadows of AI: Investigating Deceptive Capabilities in Large Language Models
+10.1093/nsr/nwae403	A Survey on Multimodal Large Language Models
+	Making Large Language Models Better Reasoners with Alignment
+	Self-Cognition in Large Language Models: An Exploratory Study
+	Large Language Models for Citation Function Classification
+	Beneath the Surface: Unveiling Harmful Memes with Multimodal Reasoning Distilled from Large Language Models
+	A Critical Review of Causal Reasoning Benchmarks for Large Language Models
+	All Languages Matter: On the Multilingual Safety of Large Language Models
+	Classifying German Language Proficiency Levels Using Large Language Models
+	Not All Experts are Equal: Efficient Expert Pruning and Skipping for Mixture-of-Experts Large Language Models
+	The Probabilistic Structure of Large Language Models
+	Attacks on Third-Party APIs of Large Language Models
+	TEAL: Tokenize and Embed ALL for Multi-modal Large Language Models
+	AutoHall: Automated Factuality Hallucination Dataset Generation for Large Language Models
+	Med-HALT: Medical Domain Hallucination Test for Large Language Models
+	Reinforcement Learning Meets Large Language Models: A Survey of Advancements and Applications Across the LLM Lifecycle
+	Large Language Models in Ambulatory Devices for Home Health Diagnostics: A case study of Sickle Cell Anemia Management
+	PruneVid: Visual Token Pruning for Efficient Video Large Language Models

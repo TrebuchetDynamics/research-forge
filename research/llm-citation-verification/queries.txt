@@ -1,0 +1,8 @@
+citation hallucination large language models
+fabricated references generative AI scientific writing
+attribution evaluation of LLM generated text with citations
+citation verification retrieval-augmented generation faithfulness
+deep research agents benchmark literature review generation
+scientific claim verification evidence retrieval
+LLM literature search recall systematic review screening
+attributed question answering automatic evaluation of cited sources

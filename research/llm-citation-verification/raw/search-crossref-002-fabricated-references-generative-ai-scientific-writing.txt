@@ -1,0 +1,25 @@
+10.37595/mediainfo.v25i2.507	Generative AI in Scientific Writing : A Conceptual Analysis of Hallucinated References and Implications for Research Data Integrity
+10.22323/388620260304154318	Integrity under pressure: on generative AI, fabricated references and ethical publishing
+10.1111/add.70379	Generative AI tools and fabricated references
+10.63408/979-8-9928364-0-0_2	Chapter 2: Generative AI in practice
+10.4324/9781003493563-4	Writing Theory for Generative AI
+10.4324/9781003426936-5	A Generative AI (GAI) Writing Pedagogy
+10.63408/979-8-9928364-0-0_3	Chapter 3: Introduction of a manuscript with generative AI
+10.4324/9781003426936-10	Generative AI and the Writing Center
+10.20944/preprints202406.0011.v1	Generative Artificial Intelligence, AI for Scientific Writing: A Literature Review
+10.37514/per-b.2026.2777.2.41	Chapter 41. Generative AI Should Be Used Similarly Across Writing Courses ✨ Since Writing Courses and Contexts Vary, Generative AI Use Should Be Situationally Informed
+10.1016/b978-0-44-327606-4.00021-0	References
+10.1007/978-3-032-06534-6_2	Through a Glass, Darkly: Generative AI and Writing
+10.2139/ssrn.7619756	Writing with AI: The Impact of Generative AI on Workplace Writing Self-efficacy
+10.37514/per-b.2026.2777.2.18	Chapter 18. Generative AI Can Write Better Than Me ✨ Embodied Experience Is Vital for Writing (with and without Generative AI)
+10.1891/9780826191397.0003	Generative AI, Research, and Writing
+10.14293/ffl.26000006.v1	Evaluating Generative AI in Postgraduate Assessment Through Writing Quality, Accuracy and Pedagogical Implications
+10.14293/ffl26.000004.v1	Evaluating Generative AI in Postgraduate Assessment Through Writing Quality, Accuracy and Pedagogical Implications
+10.1093/bjs/znag138	Generative AI in scientific publishing: better for writing or for reviewing?
+10.37514/per-b.2026.2777.2.35	Chapter 35. Generative AI Will Make the Writing Center Obsolete ✨ Writing Centers Thrive by Fostering Human Connections
+10.2139/ssrn.7683645	Generative AI Writing and the Distribution of Scientific Rewards: Evidence from 19 Million Research Works
+10.5334/uproc.202	Between Technical Assistance and Authorship: Researchers’ Ethical considerations of Using Generative AI for Scientific Writing
+10.5040/9798881867324.0004	Declaration of Generative AI and AI-Assisted Usage in the Writing Process
+10.66669/cineforum.v66is4.1461	From Automated Writing Evaluation to Generative AI: Technology-Integrated Academic Writing Support in Engineering Education
+10.31234/osf.io/9yhwz	Techniques for supercharging academic writing with generative AI
+10.2139/ssrn.5282656	Friend or Foe? Generative AI and Legal Writing

@@ -1,0 +1,25 @@
+	Generation-Time vs. Post-hoc Citation: A Holistic Evaluation of LLM Attribution
+	DeFA: Dependency-Guided Failure Attribution for LLM Agents
+	Authorship Attribution in the Era of LLMs: Problems, Methodologies, and Challenges
+	CiteGuard: Faithful Citation Attribution for LLMs via Retrieval-Augmented Validation
+	YouZhi: Towards High-Concurrency Financial LLMs via Adaptive GQA-to-MLA Transition
+	Implicit Identity Technologies for LLMs: Fingerprinting and Watermarking across Datasets, Models, and Generated Content
+	Evaluating the Smooth Control of Attribute Intensity in Text Generation with LLMs
+10.1145/3696410.3714770	Beyond Binary: Towards Fine-Grained LLM-Generated Text Detection via Role Recognition and Involvement Measurement
+10.18653/v1/2026.acl-long.1430	Attribution, Citation, and Quotation: A Survey of Evidence-based Text Generation with Large Language Models
+	Abstention vs. Hallucination: Benchmarking LLM Source Attribution for Scientific Citations
+	Learning to Generate Answers with Citations via Factual Consistency Models
+	FFT: Towards Harmlessness Evaluation and Analysis for LLMs with Factuality, Fairness, Toxicity
+10.3897/ese.2025.e153973	Guarding against artificial intelligence--hallucinated citations: the case for full-text reference deposit
+10.1109/icdmw69685.2025.00205	Attribution Quality in AI-Generated Content:Benchmarking Style Embeddings and LLM Judges
+10.11517/pjsai.jsai2024.0_2g5gs604	A Better LLM Evaluator for Text Generation: The Impact of Prompt Output Sequencing and Optimization
+	Systematic Task Exploration with LLMs: A Study in Citation Text Generation
+	A Comparative Analysis of Faithfulness Metrics and Humans in Citation Evaluation
+	Leveraging Explainable AI for LLM Text Attribution: Differentiating Human-Written and Multiple LLMs-Generated Text
+	Attribute First, then Generate: Locally-attributable Grounded Text Generation
+	Attribute Structuring Improves LLM-Based Evaluation of Clinical Text Summaries
+	Evaluating Feature Attribution Methods for Electrocardiogram
+	Measuring Five-Nines Reliability: Sample-Efficient LLM Evaluation in Saturated Benchmarks
+	Learning to Plan and Generate Text with Citations
+	Contextualizing Generated Citation Texts
+	FinLFQA: Evaluating Attributed Text Generation of LLMs in Financial Long-Form Question Answering

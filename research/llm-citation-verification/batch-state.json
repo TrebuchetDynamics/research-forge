@@ -1,0 +1,277 @@
+{
+  "job_id": "job_3e2457d81c492576dd27009d4206aa35",
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T23:37:07Z",
+  "updatedAt": "2026-12-19T23:42:54Z",
+  "queries": [
+    "citation hallucination large language models",
+    "fabricated references generative AI scientific writing",
+    "attribution evaluation of LLM generated text with citations",
+    "citation verification retrieval-augmented generation faithfulness",
+    "deep research agents benchmark literature review generation",
+    "scientific claim verification evidence retrieval",
+    "LLM literature search recall systematic review screening",
+    "attributed question answering automatic evaluation of cited sources"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 25,
+  "completed": [
+    {
+      "source": "openalex",
+      "query": "citation hallucination large language models",
+      "rawFile": "raw/search-openalex-001-citation-hallucination-large-language-models.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "citation hallucination large language models",
+      "rawFile": "raw/search-crossref-001-citation-hallucination-large-language-models.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "citation hallucination large language models",
+      "rawFile": "raw/search-semantic-scholar-001-citation-hallucination-large-language-models.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "citation hallucination large language models",
+      "rawFile": "raw/search-arxiv-001-citation-hallucination-large-language-models.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "fabricated references generative AI scientific writing",
+      "rawFile": "raw/search-openalex-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "fabricated references generative AI scientific writing",
+      "rawFile": "raw/search-crossref-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "fabricated references generative AI scientific writing",
+      "rawFile": "raw/search-arxiv-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "attribution evaluation of LLM generated text with citations",
+      "rawFile": "raw/search-openalex-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "attribution evaluation of LLM generated text with citations",
+      "rawFile": "raw/search-crossref-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "attribution evaluation of LLM generated text with citations",
+      "rawFile": "raw/search-arxiv-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "citation verification retrieval-augmented generation faithfulness",
+      "rawFile": "raw/search-openalex-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "citation verification retrieval-augmented generation faithfulness",
+      "rawFile": "raw/search-crossref-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "citation verification retrieval-augmented generation faithfulness",
+      "rawFile": "raw/search-arxiv-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "deep research agents benchmark literature review generation",
+      "rawFile": "raw/search-openalex-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "deep research agents benchmark literature review generation",
+      "rawFile": "raw/search-crossref-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "deep research agents benchmark literature review generation",
+      "rawFile": "raw/search-semantic-scholar-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "deep research agents benchmark literature review generation",
+      "rawFile": "raw/search-arxiv-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "scientific claim verification evidence retrieval",
+      "rawFile": "raw/search-openalex-006-scientific-claim-verification-evidence-retrieval.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "scientific claim verification evidence retrieval",
+      "rawFile": "raw/search-crossref-006-scientific-claim-verification-evidence-retrieval.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "scientific claim verification evidence retrieval",
+      "rawFile": "raw/search-arxiv-006-scientific-claim-verification-evidence-retrieval.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "LLM literature search recall systematic review screening",
+      "rawFile": "raw/search-openalex-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "LLM literature search recall systematic review screening",
+      "rawFile": "raw/search-crossref-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "LLM literature search recall systematic review screening",
+      "rawFile": "raw/search-semantic-scholar-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "records": 25
+    },
+    {
+      "source": "arxiv",
+      "query": "LLM literature search recall systematic review screening",
+      "rawFile": "raw/search-arxiv-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "records": 25
+    },
+    {
+      "source": "openalex",
+      "query": "attributed question answering automatic evaluation of cited sources",
+      "rawFile": "raw/search-openalex-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "records": 25
+    },
+    {
+      "source": "crossref",
+      "query": "attributed question answering automatic evaluation of cited sources",
+      "rawFile": "raw/search-crossref-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "records": 24
+    },
+    {
+      "source": "arxiv",
+      "query": "attributed question answering automatic evaluation of cited sources",
+      "rawFile": "raw/search-arxiv-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "fabricated references generative AI scientific writing",
+      "rawFile": "raw/search-semantic-scholar-001-fabricated-references-generative-ai-scientific-writing.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "citation verification retrieval-augmented generation faithfulness",
+      "rawFile": "raw/search-semantic-scholar-003-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "records": 25
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "attributed question answering automatic evaluation of cited sources",
+      "rawFile": "raw/search-semantic-scholar-003-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "records": 25
+    }
+  ],
+  "failures": [
+    {
+      "source": "semantic-scholar",
+      "query": "attribution evaluation of LLM generated text with citations",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    },
+    {
+      "source": "semantic-scholar",
+      "query": "scientific claim verification evidence retrieval",
+      "error": "source HTTP status 429: rate limited; reduce request frequency, try again later, or configure an API key (check connector env vars)"
+    }
+  ],
+  "retried_outside_job": true,
+  "result_count": 749,
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 40,
+  "coverage": {
+    "unique_records": 682,
+    "queries": [
+      {
+        "query": "citation hallucination large language models",
+        "new_unique": 96,
+        "complete": true
+      },
+      {
+        "query": "fabricated references generative AI scientific writing",
+        "new_unique": 90,
+        "complete": true
+      },
+      {
+        "query": "attribution evaluation of LLM generated text with citations",
+        "new_unique": 70,
+        "complete": false
+      },
+      {
+        "query": "citation verification retrieval-augmented generation faithfulness",
+        "new_unique": 85,
+        "complete": true
+      },
+      {
+        "query": "deep research agents benchmark literature review generation",
+        "new_unique": 93,
+        "complete": true
+      },
+      {
+        "query": "scientific claim verification evidence retrieval",
+        "new_unique": 64,
+        "complete": false
+      },
+      {
+        "query": "LLM literature search recall systematic review screening",
+        "new_unique": 88,
+        "complete": true
+      },
+      {
+        "query": "attributed question answering automatic evaluation of cited sources",
+        "new_unique": 96,
+        "complete": true
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0
+}

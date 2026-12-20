@@ -1,0 +1,25 @@
+	Automated Literature Review Using NLP Techniques and LLM-Based Retrieval-Augmented Generation
+10.1007/s10462-025-11186-x	Context in object detection: a systematic literature review
+	TaxoBench: Can Deep Research Agents Retrieve and Organize? Evaluating the Synthesis Gap with Expert Taxonomies
+	AI Literature Review Suite
+	Memorization in Deep Neural Networks: Does the Loss Function matter?
+10.1016/j.cma.2022.115428	Solution of Physics-based Bayesian Inverse Problems with Deep Generative Priors
+	Deep Learning and Computational Physics (Lecture Notes)
+	Generalized Regularized Evidential Deep Learning Models: Theory and Comprehensive Evaluation
+	A Hierarchical Tree-based approach for creating Configurable and Static Deep Research Agent (Static-DRA)
+	On the approximation of rough functions with deep neural networks
+	DILIE: Deep Internal Learning for Image Enhancement
+	Learn to Accumulate Evidence from All Training Samples: Theory and Practice
+	A Survey of Multi-Agent Deep Reinforcement Learning with Communication
+10.4108/eai.29-5-2018.154806	A Narrative Literature Review and E-Commerce Website Research
+	DeepCFL: Deep Contextual Features Learning from a Single Image
+10.1016/j.jcp.2020.109339	Deep learning observables in computational fluid dynamics
+	Can Large Language Models Review the Scientific Literature? A Test Against a 102-Article Benchmark
+	RecoAtlas: A Benchmark and RL Environment for LLM Recommendation Agents Optimizing Set-Level Utility
+	Drivers' attention detection: a systematic literature review
+10.1145/3563044	Blockchain for Genomics: A Systematic Literature Review
+10.1017/jfm.2026.12148	A physics-assisted deep neural network-based closure framework for velocity gradient dynamics in compressible flows with vibrational non-equilibrium
+10.3390/electronics14081557	Trust and Trustworthiness from Human-Centered Perspective in HRI -- A Systematic Literature Review
+	Hybrid deep learning-based strategy for the hepatocellular carcinoma cancer grade classification of H&E stained liver histopathology images
+10.1016/j.future.2023.12.013	Ontologies in Digital Twins: A Systematic Literature Review
+	Prompt-Driven Code Summarization: A Systematic Literature Review

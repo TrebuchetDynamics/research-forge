@@ -1,0 +1,25 @@
+	An Exploration of Data Augmentation and Sampling Techniques for Domain-Agnostic Question Answering
+	Machine Translation Evaluation Meets Community Question Answering
+	Feature extraction and evaluation for BioMedical Question Answering
+	Generating Answer Candidates for Quizzes and Answer-Aware Question Generators
+	Integrating SPARQL and LLMs for Question Answering over Scholarly Data Sources
+	Attention on Attention: Architectures for Visual Question Answering (VQA)
+	SemEval-2015 Task 3: Answer Selection in Community Question Answering
+	Second Place Solution of WSDM2023 Toloka Visual Question Answering Challenge
+	Looking Under the Hood : Tools for Diagnosing your Question Answering Engine
+	From RAG to Agentic RAG for Faithful Islamic Question Answering
+	No One is Perfect: Analysing the Performance of Question Answering Components over the DBpedia Knowledge Graph
+	Question Answering on Linked Data: Challenges and Future Directions
+	SemEval-2017 Task 3: Community Question Answering
+	Learning Sparse Mixture of Experts for Visual Question Answering
+	Global Thread-Level Inference for Comment Classification in Community Question Answering
+	SUper Team at SemEval-2016 Task 3: Building a feature-rich system for community question answering
+	SemanticZ at SemEval-2016 Task 3: Ranking Relevant Answers in Community Question Answering Using Semantic Similarity Based on Fine-tuned Word Embeddings
+	SemEval-2016 Task 3: Community Question Answering
+	Dynamic Clue Bottlenecks: Towards Interpretable-by-Design Visual Question Answering
+	Joint Multitask Learning for Community Question Answering Using Task-Specific Embeddings
+	Learning to Rank Questions for Community Question Answering with Ranking SVM
+	SemEval-2019 Task 8: Fact Checking in Community Question Answering Forums
+	Exploring the Role of Logically Related Non-Question Phrases for Answering Why-Questions
+	RUBi: Reducing Unimodal Biases in Visual Question Answering
+10.1117/12.3053859	Towards a Large Language-Vision Question Answering Model for MSTAR Automatic Target Recognition

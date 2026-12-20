@@ -1,0 +1,25 @@
+10.54254/2977-3903/2026.35471	Robust and explainable Retrieval-Augmented Generation under retrieval noise
+10.53365/nrfhh.2664	Evidence Conflict: Diagnosing and Mitigating Retrieval-Augmented Generation Under Contradictory Evidence
+10.29141/2949-477x-2026-5-3-3	A legal support system for entrepreneurs based on a Retrieval-Augmented Generation architecture
+10.1109/csmla70906.2026.11724542	Legal-HybridRAG: Knowledge Graph-Enhanced Multi-Source Retrieval with Attribution Constraints for Faithful Legal Generation
+10.48550/arxiv.2506.16768	eSapiens: A Real-World NLP Framework for Multimodal Document Understanding and Enterprise Knowledge Processing
+10.1145/3731120.3744592	Correctness is not Faithfulness in Retrieval Augmented Generation Attributions
+10.1145/3767695.3769505	VeriCite: Towards Reliable Citations in Retrieval-Augmented Generation via Rigorous Verification
+10.1109/icuis70669.2026.11790959	MedVerify: Claim-Level Faithfulness Verification for Retrieval-Augmented Generation in High-Stakes Healthcare AI Systems
+10.1109/access.2025.3550145	Enhancing the Precision and Interpretability of Retrieval-Augmented Generation (RAG) in Legal Technology: A Survey
+10.14569/ijacsa.2025.01602134	Investigating Retrieval-Augmented Generation in Quranic Studies: A Study of 13 Open-Source Large Language Models
+10.48550/arxiv.2502.17163	MEMERAG: A Multilingual End-to-End Meta-Evaluation Benchmark for Retrieval Augmented Generation
+10.48550/arxiv.2508.06401	A Systematic Literature Review of Retrieval-Augmented Generation: Techniques, Metrics, and Challenges
+10.48550/arxiv.2506.08938	FaithfulRAG: Fact-Level Conflict Modeling for Context-Faithful Retrieval-Augmented Generation
+10.48550/arxiv.2508.05666	HySemRAG: A Hybrid Semantic Retrieval-Augmented Generation Framework for Automated Literature Synthesis and Methodological Gap Analysis
+10.1109/icimct.2025.00039	CARA-RAG: Civil Aviation Regulation and Authority Retrieval-Augmented Generation System
+10.48550/arxiv.2601.05265	Cross-Document Topic-Aligned Chunking for Retrieval-Augmented Generation
+10.18653/v1/2026.findings-eacl.294	RAG-RL: Advancing Retrieval-Augmented Generation via RL and Curriculum Learning
+10.48550/arxiv.2505.21072	Faithfulness-Aware Uncertainty Quantification for Fact-Checking the Output of Retrieval Augmented Generation
+10.1109/ic3ina68387.2025.11325645	A Domain-Specific Retrieval-Augmented Generation Chatbot for Medical Queries on Adenomyosis and Endometriosis
+10.1145/3746252.3761471	SQuAI: Scientific Question-Answering with Multi-Agent Retrieval-Augmented Generation
+10.48550/arxiv.2505.08445	Optimizing Retrieval-Augmented Generation: Analysis of Hyperparameter Impact on Performance and Efficiency
+10.48550/arxiv.2506.16988	RAGentA: Multi-Agent Retrieval-Augmented Generation for Attributed Question Answering
+10.48550/arxiv.2510.13272	Beyond Correctness: Rewarding Faithful Reasoning in Retrieval-Augmented Generation
+10.1145/3797161.3797180	Faithfulness-Aware Multi-Objective Context Ranking for Retrieval-Augmented Generation
+10.48550/arxiv.2508.20131	ArgRAG: Explainable Retrieval Augmented Generation using Quantitative Bipolar Argumentation
