@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/jobs"
 	"github.com/TrebuchetDynamics/research-forge/internal/search"
@@ -140,15 +139,7 @@ func unknownSummary() RunSummary {
 // directory by matching query text, progress totals or timestamps alone.
 func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchManifest) (RunSummary, error) {
 	r := unknownSummary()
-	store := jobs.NewStore(dir)
-	all, busy, err := store.Inspect()
-	// Run publishes terminal status just before closing the writer lease.
-	// Give that close a bounded chance to finish before returning guidance
-	// to a CLI or MCP poller. Never assume a held lease is safe to ignore.
-	if err == nil && busy && requested != nil && (requested.Status == jobs.Completed || requested.Status == jobs.Failed || requested.Status == jobs.Interrupted) {
-		time.Sleep(5 * time.Millisecond)
-		all, busy, err = store.Inspect()
-	}
+	all, busy, err := jobs.NewStore(dir).Inspect()
 	if err != nil {
 		return r, errors.New("Cannot inspect jobs; check the job records before continuing.")
 	}
@@ -188,6 +179,11 @@ func (s Service) runSummary(dir string, requested *jobs.Job, manifest *searchMan
 			r.NextAction = "Wait for the writer, then check jobs status."
 		}
 		return r, nil
+	}
+	// Run publishes final status before releasing the lease. For a matching
+	// checkpoint, the lease no longer tells us whether this job is active.
+	if requested != nil && (requested.Status == jobs.Completed || requested.Status == jobs.Failed || requested.Status == jobs.Interrupted) {
+		busy = false
 	}
 	if busy {
 		r.NextAction = "Wait for the writer, then check jobs status."
