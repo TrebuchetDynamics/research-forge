@@ -63,7 +63,7 @@ func TestExecuteBriefWritesSummary(t *testing.T) {
 		t.Fatalf("executeBrief exit %d: %s", code, errBuf.String())
 	}
 	got := out.String()
-	for _, want := range []string{"# Research Brief", "Scaling Laws for Neural Language Models", "A Second Paper on Scaling", "10.48550/arxiv.2001.08361", "https://arxiv.org/abs/2301.00001"} {
+	for _, want := range []string{"# Research Brief: scaling laws query one (+1 other query)", "## Most Recent Papers", "rforge search rank-results --dir " + dir, "Scaling Laws for Neural Language Models", "A Second Paper on Scaling", "10.48550/arxiv.2001.08361", "https://arxiv.org/abs/2301.00001"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("brief missing %q", want)
 		}
