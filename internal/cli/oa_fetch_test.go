@@ -322,3 +322,71 @@ func TestOAFetchJSONOutput(t *testing.T) {
 		t.Errorf("JSON data missing 'fetched' key: %v", data)
 	}
 }
+
+func runScreenedFetch(t *testing.T, log string, wantPaths string, args ...string) (string, string) {
+	t.Helper()
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_, _ = w.Write([]byte("%PDF-1.4 fixture"))
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	var records []map[string]any
+	for _, id := range []string{"a", "b", "c"} {
+		records = append(records, map[string]any{
+			"Title":       id,
+			"Identifiers": map[string]string{"DOI": "10.1/" + id},
+			"OpenAccess":  true, "URLs": []string{server.URL + "/" + id + ".pdf"},
+		})
+	}
+	writeBatchResults(t, dir, records)
+	if err := os.WriteFile(filepath.Join(dir, "screening.jsonl"), []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Execute(append([]string{"oa", "fetch", "--dir", dir}, args...), &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, stdout.String(), stderr.String())
+	}
+	server.Close()
+	if got := strings.Join(paths, " "); got != wantPaths {
+		t.Errorf("requested %q, want %q", got, wantPaths)
+	}
+	report, err := os.ReadFile(filepath.Join(dir, "fetch-report.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stdout.String(), string(report)
+}
+
+func TestOAFetchFetchesOnlyScreenedInRecords(t *testing.T) {
+	const log = `{"doi":"10.1/a","decision":"include"}
+{"doi":"10.1/b","decision":"exclude"}`
+	text, report := runScreenedFetch(t, log, "/a.pdf")
+	for _, count := range []string{"skipped_excluded: 1", "skipped_unscreened: 1", "no open-access copy: 0"} {
+		if !strings.Contains(text, count) || !strings.Contains(report, count) {
+			t.Errorf("want %q in stdout %q and report %q", count, text, report)
+		}
+	}
+	out, _ := runScreenedFetch(t, log, "/a.pdf", "--json")
+	var envelope struct{ Data map[string]int }
+	if err := json.Unmarshal([]byte(out), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]int{"fetched": 1, "skipped_excluded": 1, "skipped_unscreened": 1, "oa_unavailable": 0} {
+		if got, ok := envelope.Data[key]; !ok || got != want {
+			t.Errorf("want %s=%d in %s", key, want, out)
+		}
+	}
+}
+
+func TestOAFetchAllFlagAndUncertain(t *testing.T) {
+	const log = `{"doi":"10.1/a","decision":"uncertain"}
+{"doi":"10.1/b","decision":"exclude"}`
+	runScreenedFetch(t, log, "/a.pdf")
+	text, _ := runScreenedFetch(t, log, "/a.pdf /b.pdf /c.pdf", "--all")
+	if !strings.Contains(text, "skipped_excluded: 0") || !strings.Contains(text, "skipped_unscreened: 0") {
+		t.Errorf("unexpected --all counts: %s", text)
+	}
+	runScreenedFetch(t, `{"doi":"10.1/a","decision":""}`, "/a.pdf /b.pdf /c.pdf")
+}

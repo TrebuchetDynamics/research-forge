@@ -4018,8 +4018,8 @@ func helpSections() []helpSection {
 					Description: "Search papers across sources and write results.jsonl + manifest to <dir>. Use --queries for multi-query batch. Sources preset: openalex,arxiv (fast), scholarly-fast, all (44 sources), biomedical, preprints, open. Sweeps checkpoint to batch-state.json after each pair; add --resume to continue an interrupted sweep (skips completed pairs, retries failed ones).",
 				},
 				{
-					Usage:       "rforge oa fetch --dir <dir>",
-					Description: "Download open-access PDFs for all papers in <dir>/results.jsonl. Writes PDFs to <dir>/pdfs/.",
+					Usage:       "rforge oa fetch --dir <dir> [--out <dir>] [--all]",
+					Description: "Download open-access PDFs for include and uncertain records. With --all or no screening decisions, consider every record in results.jsonl.",
 				},
 				{
 					Usage:       "rforge citations build --research-dir <dir> [--scope downloaded|discovered] [--out <file>]",
@@ -4097,8 +4097,8 @@ func helpSections() []helpSection {
 			Description: "Open-access PDF acquisition and status.",
 			Commands: []helpCommand{
 				{
-					Usage:       "rforge oa fetch --dir <dir>",
-					Description: "Download open-access PDFs for papers in <dir>/results.jsonl. Skips already-downloaded files.",
+					Usage:       "rforge oa fetch --dir <dir> [--out <dir>] [--all]",
+					Description: "Download open-access PDFs for include and uncertain records. With --all or no screening decisions, consider every record in results.jsonl.",
 				},
 				{
 					Usage:       "rforge oa lookup <doi>",
