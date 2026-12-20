@@ -384,7 +384,7 @@ func executeCitations(args []string, stdout, stderr io.Writer, opts globalOption
 	}
 	source, paperID, direction, out, runStatePath, limit, depth, maxRecords, maxAPICalls, retryBudget, resumeCursor, dryRun, importLibrary, ok := parseCitationsExpand(args[1:])
 	if !ok || (source != "semantic-scholar" && source != "openalex" && source != "crossref") {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge citations expand --source semantic-scholar|openalex|crossref --paper <id> --direction <references|citations|both> --out <file>")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge citations expand --source semantic-scholar|openalex|crossref --paper <id> --direction <references|citations|both> [--limit N] --out <file>")
 	}
 	budget := sources.NormalizeGraphExpansionBudget(sources.GraphExpansionBudget{MaxDepth: depth, MaxNodes: maxRecords, MaxAPICalls: maxAPICalls, RetryBudget: retryBudget, ResumeCursor: resumeCursor})
 	budgetEstimate := sources.EstimateGraphExpansionBudget(source, paperID, sources.SemanticScholarGraphDirection(direction), limit, budget)
@@ -427,6 +427,15 @@ func executeCitations(args []string, stdout, stderr io.Writer, opts globalOption
 	}
 	for _, edge := range expansion.Edges {
 		graph.AddCitation(edge.SourceID, edge.TargetID)
+	}
+	if source == "openalex" {
+		graph.Coverage = make(map[string]citations.CoverageCount)
+		if direction == "references" || direction == "both" {
+			graph.Coverage["references"] = citations.CoverageCount{Kept: len(graph.Backward(expansion.SeedID)), Total: expansion.ReferenceTotal}
+		}
+		if direction == "citations" || direction == "both" {
+			graph.Coverage["citations"] = citations.CoverageCount{Kept: len(graph.Forward(expansion.SeedID)), Total: expansion.CitingTotal}
+		}
 	}
 	data, err := graph.ExportJSON()
 	if err != nil {
@@ -554,9 +563,28 @@ func executeCitations(args []string, stdout, stderr io.Writer, opts globalOption
 		return rollback("citation_provenance_failed", err)
 	}
 	if opts.JSON {
-		return writeJSON(stdout, 0, map[string]any{"run_id": run.RunID, "provenance_level": run.Level, "path": out, "runState": runStatePath, "edges": len(expansion.Edges), "rawRef": expansion.RawRef, "imported": imported, "depth": budget.MaxDepth, "maxRecords": budget.MaxNodes, "budgetEstimate": budgetEstimate, "stop_reason": expansion.StopReason, "requests_used": expansion.RequestsUsed})
+		payload := map[string]any{"run_id": run.RunID, "provenance_level": run.Level, "path": out, "runState": runStatePath, "edges": len(expansion.Edges), "rawRef": expansion.RawRef, "imported": imported, "depth": budget.MaxDepth, "maxRecords": budget.MaxNodes, "budgetEstimate": budgetEstimate, "stop_reason": expansion.StopReason, "requests_used": expansion.RequestsUsed}
+		if graph.Coverage != nil {
+			payload["coverage"] = graph.Coverage
+		}
+		return writeJSON(stdout, 0, payload)
 	}
 	fmt.Fprintf(stdout, "wrote citation graph with %d edges to %s\n", len(expansion.Edges), out)
+	for _, key := range []string{"references", "citations"} {
+		count, ok := graph.Coverage[key]
+		if !ok {
+			continue
+		}
+		label := key
+		if key == "citations" {
+			label = "citing works"
+		}
+		if count.Total != nil {
+			fmt.Fprintf(stdout, "kept %d of %d %s\n", count.Kept, *count.Total, label)
+		} else {
+			fmt.Fprintf(stdout, "kept %d %s\n", count.Kept, label)
+		}
+	}
 	return 0
 }
 

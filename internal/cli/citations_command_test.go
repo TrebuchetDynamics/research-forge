@@ -690,3 +690,108 @@ func TestCitationsExpandWritesNodeTitles(t *testing.T) {
 		}
 	}
 }
+
+func TestCitationsExpandReportsCoverage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("filter") {
+		case "":
+			fmt.Fprint(w, `{"id":"W1","referenced_works":["W2","W3","W4","W5","W6"]}`)
+		case "openalex:W2|W3":
+			fmt.Fprint(w, `{"results":[]}`)
+		case "cites:W1":
+			fmt.Fprint(w, `{"meta":{"count":40},"results":[{"id":"W7"},{"id":"W8"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	check := func(data []byte) {
+		t.Helper()
+		var result struct {
+			Coverage map[string]map[string]int `json:"coverage"`
+		}
+		if err := json.Unmarshal(data, &result); err != nil {
+			t.Fatal(err)
+		}
+		refs, citing := result.Coverage["references"], result.Coverage["citations"]
+		if refs["kept"] != 2 || refs["total"] != 5 || citing["kept"] != 2 || citing["total"] != 40 {
+			t.Errorf("wrong coverage: %s", data)
+		}
+	}
+	for _, machine := range []bool{false, true} {
+		out := filepath.Join(t.TempDir(), "graph.json")
+		args := []string{"citations", "expand", "--source", "openalex", "--paper", "W1", "--direction", "both", "--limit", "2", "--out", out}
+		if machine {
+			args = append([]string{"--json"}, args...)
+		}
+		var output bytes.Buffer
+		if code := Execute(args, &output, &output); code != 0 {
+			t.Fatalf("%d: %s", code, &output)
+		}
+		if machine {
+			var env struct {
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(output.Bytes(), &env); err != nil {
+				t.Fatal(err)
+			}
+			check(env.Data)
+		} else if !strings.Contains(output.String(), "2 of 5 references") || !strings.Contains(output.String(), "2 of 40 citing works") {
+			t.Errorf("missing coverage: %s", &output)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(data)
+	}
+}
+
+func TestCitationsExpandHelpListsLimit(t *testing.T) {
+	var output bytes.Buffer
+	if code := Execute([]string{"--help"}, &output, &output); code != 0 {
+		t.Fatal(output.String())
+	}
+	docs, err := os.ReadFile("../../docs/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"help": output.String(), "docs": string(docs)} {
+		_, usage, found := strings.Cut(text, "rforge citations expand ")
+		line, _, _ := strings.Cut(usage, "\n")
+		if !found || !strings.Contains(line, "--limit N") {
+			t.Errorf("%s missing --limit: %s", name, line)
+		}
+	}
+}
+
+func TestCitationsExpandDistinguishesZeroAndUnknownTotals(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/works/W1" {
+			fmt.Fprint(w, `{"id":"W1","referenced_works":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"results":[]}`)
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	var output bytes.Buffer
+	args := []string{"--json", "citations", "expand", "--source", "openalex", "--paper", "W1", "--out", filepath.Join(t.TempDir(), "graph.json")}
+	if code := Execute(args, &output, &output); code != 0 {
+		t.Fatal(output.String())
+	}
+	var env struct {
+		Data struct{ Coverage map[string]map[string]int }
+	}
+	if err := json.Unmarshal(output.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	refs, citing := env.Data.Coverage["references"], env.Data.Coverage["citations"]
+	if total, ok := refs["total"]; !ok || total != 0 {
+		t.Errorf("missing zero: %s", &output)
+	}
+	if _, ok := citing["total"]; ok || citing == nil {
+		t.Errorf("expected unknown citing total: %s", &output)
+	}
+}

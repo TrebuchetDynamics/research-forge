@@ -7,6 +7,7 @@ import (
 
 // Graph stores citation relationships as citing paper -> referenced paper.
 type Graph struct {
+	Coverage map[string]CoverageCount
 	edges    map[string]map[string]bool
 	metadata map[string]exportNode
 }
@@ -85,9 +86,16 @@ func (g *Graph) BibliographicCoupling() []BibliographicCouplingPair {
 	return pairs
 }
 
+// CoverageCount compares retained neighbours with the source total, when known.
+type CoverageCount struct {
+	Kept  int  `json:"kept"`
+	Total *int `json:"total,omitempty"`
+}
+
 type exportGraph struct {
-	Nodes []exportNode `json:"nodes"`
-	Edges []exportEdge `json:"edges"`
+	Coverage map[string]CoverageCount `json:"coverage,omitempty"`
+	Nodes    []exportNode             `json:"nodes"`
+	Edges    []exportEdge             `json:"edges"`
 }
 type exportNode struct {
 	ID    string `json:"id"`
@@ -129,7 +137,7 @@ func (g *Graph) ExportJSON() ([]byte, error) {
 		node.ID = id
 		nodes = append(nodes, node)
 	}
-	data, err := json.MarshalIndent(exportGraph{Nodes: nodes, Edges: edges}, "", "  ")
+	data, err := json.MarshalIndent(exportGraph{Nodes: nodes, Edges: edges, Coverage: g.Coverage}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
