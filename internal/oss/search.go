@@ -16,22 +16,24 @@ import (
 
 // Pointers distinguish missing forge metadata from zero counts and false.
 type Repository struct {
-	Source       string   `json:"source"`
-	Rank         int      `json:"rank"`
-	Host         string   `json:"host"`
-	FullName     string   `json:"full_name"`
-	URL          string   `json:"url"`
-	Description  string   `json:"description"`
-	License      string   `json:"license"`
-	Stars        *int     `json:"stars"`
-	Forks        *int     `json:"forks"`
-	LastActivity string   `json:"last_activity"`
-	Archived     *bool    `json:"archived"`
-	Language     string   `json:"language"`
-	Topics       []string `json:"topics"`
+	Source        string   `json:"source"`
+	Rank          int      `json:"rank"`
+	Host          string   `json:"host"`
+	FullName      string   `json:"full_name"`
+	URL           string   `json:"url"`
+	Description   string   `json:"description"`
+	License       string   `json:"license"`
+	Stars         *int     `json:"stars"`
+	Forks         *int     `json:"forks"`
+	LastActivity  string   `json:"last_activity"`
+	Archived      *bool    `json:"archived"`
+	DefaultBranch string   `json:"-"`
+	Language      string   `json:"language"`
+	Topics        []string `json:"topics"`
 }
 
 type Forge interface {
+	Fetch(context.Context, string) (Repository, error)
 	Search(context.Context, string, int) ([]Repository, error)
 }
 
@@ -62,6 +64,7 @@ func (c forgeClient) redact(r Repository) Repository {
 	r.Description = clean(r.Description)
 	r.License = clean(r.License)
 	r.LastActivity = clean(r.LastActivity)
+	r.DefaultBranch = clean(r.DefaultBranch)
 	r.Language = clean(r.Language)
 	for i := range r.Topics {
 		r.Topics[i] = clean(r.Topics[i])
@@ -117,44 +120,99 @@ func SearchForge(ctx context.Context, forge Forge, source, query string, limit i
 	return rows, nil
 }
 
+type githubRepo struct {
+	FullName    string `json:"full_name"`
+	URL         string `json:"html_url"`
+	Description string `json:"description"`
+	License     struct {
+		SPDX string `json:"spdx_id"`
+	} `json:"license"`
+	Stars         *int     `json:"stargazers_count"`
+	Forks         *int     `json:"forks_count"`
+	Pushed        string   `json:"pushed_at"`
+	Updated       string   `json:"updated_at"`
+	Archived      *bool    `json:"archived"`
+	Language      string   `json:"language"`
+	Topics        []string `json:"topics"`
+	DefaultBranch string   `json:"default_branch"`
+}
+
+func (r githubRepo) repository() Repository {
+	activity := r.Pushed
+	if activity == "" {
+		activity = r.Updated
+	}
+	return Repository{
+		FullName: r.FullName, URL: r.URL, Description: r.Description, License: r.License.SPDX,
+		Stars: r.Stars, Forks: r.Forks, LastActivity: activity, Archived: r.Archived,
+		Language: r.Language, Topics: r.Topics, DefaultBranch: r.DefaultBranch,
+	}
+}
+
+func (g githubForge) Fetch(ctx context.Context, path string) (Repository, error) {
+	data, err := g.get(ctx, "/repos/"+path, nil)
+	if err != nil {
+		return Repository{}, err
+	}
+	var r *githubRepo
+	if json.Unmarshal(data, &r) != nil || r == nil {
+		return Repository{}, fmt.Errorf("invalid github repository response")
+	}
+	return g.redact(r.repository()), nil
+}
+
 func (g githubForge) Search(ctx context.Context, query string, limit int) ([]Repository, error) {
 	data, err := g.get(ctx, "/search/repositories", map[string]string{"q": query, "per_page": strconv.Itoa(limit)})
 	if err != nil {
 		return nil, err
 	}
 	var response struct {
-		Items []struct {
-			FullName    string `json:"full_name"`
-			URL         string `json:"html_url"`
-			Description string `json:"description"`
-			License     struct {
-				SPDX string `json:"spdx_id"`
-			} `json:"license"`
-			Stars    *int     `json:"stargazers_count"`
-			Forks    *int     `json:"forks_count"`
-			Pushed   string   `json:"pushed_at"`
-			Updated  string   `json:"updated_at"`
-			Archived *bool    `json:"archived"`
-			Language string   `json:"language"`
-			Topics   []string `json:"topics"`
-		} `json:"items"`
+		Items []githubRepo `json:"items"`
 	}
 	if json.Unmarshal(data, &response) != nil || response.Items == nil {
 		return nil, fmt.Errorf("invalid repository search response")
 	}
 	rows := make([]Repository, 0, len(response.Items))
 	for _, r := range response.Items {
-		activity := r.Pushed
-		if activity == "" {
-			activity = r.Updated
-		}
-		rows = append(rows, g.redact(Repository{
-			FullName: r.FullName, URL: r.URL, Description: r.Description, License: r.License.SPDX,
-			Stars: r.Stars, Forks: r.Forks, LastActivity: activity, Archived: r.Archived,
-			Language: r.Language, Topics: r.Topics,
-		}))
+		rows = append(rows, g.redact(r.repository()))
 	}
 	return rows, nil
+}
+
+type gitlabProject struct {
+	FullName      string   `json:"path_with_namespace"`
+	URL           string   `json:"web_url"`
+	Description   string   `json:"description"`
+	Stars         *int     `json:"star_count"`
+	Forks         *int     `json:"forks_count"`
+	Activity      string   `json:"last_activity_at"`
+	Archived      *bool    `json:"archived"`
+	Language      string   `json:"language"`
+	Topics        []string `json:"topics"`
+	DefaultBranch string   `json:"default_branch"`
+	License       struct {
+		Key string `json:"key"`
+	} `json:"license"`
+}
+
+func (r gitlabProject) repository() Repository {
+	return Repository{
+		FullName: r.FullName, URL: r.URL, Description: r.Description, License: r.License.Key,
+		Stars: r.Stars, Forks: r.Forks, LastActivity: r.Activity, Archived: r.Archived,
+		Language: r.Language, Topics: r.Topics, DefaultBranch: r.DefaultBranch,
+	}
+}
+
+func (g gitlabForge) Fetch(ctx context.Context, path string) (Repository, error) {
+	data, err := g.get(ctx, "/api/v4/projects/"+url.PathEscape(path), map[string]string{"license": "true"})
+	if err != nil {
+		return Repository{}, err
+	}
+	var r *gitlabProject
+	if json.Unmarshal(data, &r) != nil || r == nil {
+		return Repository{}, fmt.Errorf("invalid gitlab repository response")
+	}
+	return g.redact(r.repository()), nil
 }
 
 func (g gitlabForge) Search(ctx context.Context, query string, limit int) ([]Repository, error) {
@@ -162,27 +220,13 @@ func (g gitlabForge) Search(ctx context.Context, query string, limit int) ([]Rep
 	if err != nil {
 		return nil, err
 	}
-	var projects []struct {
-		FullName    string   `json:"path_with_namespace"`
-		URL         string   `json:"web_url"`
-		Description string   `json:"description"`
-		Stars       *int     `json:"star_count"`
-		Forks       *int     `json:"forks_count"`
-		Activity    string   `json:"last_activity_at"`
-		Archived    *bool    `json:"archived"`
-		Language    string   `json:"language"`
-		Topics      []string `json:"topics"`
-	}
+	var projects []gitlabProject
 	if json.Unmarshal(data, &projects) != nil || projects == nil {
 		return nil, fmt.Errorf("invalid project search response")
 	}
 	rows := make([]Repository, 0, len(projects))
 	for _, r := range projects {
-		rows = append(rows, g.redact(Repository{
-			FullName: r.FullName, URL: r.URL, Description: r.Description,
-			Stars: r.Stars, Forks: r.Forks, LastActivity: r.Activity, Archived: r.Archived,
-			Language: r.Language, Topics: r.Topics,
-		}))
+		rows = append(rows, g.redact(r.repository()))
 	}
 	return rows, nil
 }

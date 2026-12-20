@@ -1,6 +1,7 @@
 package oss
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/TrebuchetDynamics/research-forge/internal/filetxn"
 )
@@ -41,6 +43,16 @@ type OSSRepositoryStudy struct {
 	RefreshInterval string
 	Archived        bool
 	Stale           bool
+
+	Description         string   `json:",omitempty"`
+	LicenseSPDX         string   `json:",omitempty"`
+	Stars               *int     `json:",omitempty"`
+	Forks               *int     `json:",omitempty"`
+	LastActivityAt      string   `json:",omitempty"`
+	DefaultBranch       string   `json:",omitempty"`
+	Language            string   `json:",omitempty"`
+	Topics              []string `json:",omitempty"`
+	MetadataRefreshedAt string   `json:",omitempty"`
 }
 
 // ErrInvalidReference identifies invalid repository input before any clone or output.
@@ -157,9 +169,11 @@ func (r Registry) RecordClone(result CloneResult, clonedAt string) error {
 
 // RefreshMetadata stores scheduled refresh, stale, and archived metadata for a repository.
 type RefreshMetadata struct {
-	RefreshInterval string
-	Stale           bool
-	Archived        bool
+	Fetch            bool
+	StaleAfterMonths int
+	RefreshInterval  string
+	Stale            bool
+	Archived         bool
 }
 
 // RefreshMetadata updates registry metadata for one repository.
@@ -169,14 +183,59 @@ func (r Registry) RefreshMetadata(name string, metadata RefreshMetadata) error {
 		return err
 	}
 	for i := range items {
-		if items[i].Name == name {
-			items[i].RefreshInterval = strings.TrimSpace(metadata.RefreshInterval)
-			items[i].Stale = metadata.Stale
-			items[i].Archived = metadata.Archived
-			return r.write(items)
+		study := &items[i]
+		if study.Name != name {
+			continue
 		}
+		if metadata.Fetch {
+			if err := study.fetchMetadata(metadata.StaleAfterMonths); err != nil {
+				return err
+			}
+		} else {
+			study.RefreshInterval = strings.TrimSpace(metadata.RefreshInterval)
+			study.Stale = metadata.Stale
+			study.Archived = metadata.Archived
+		}
+		return r.write(items)
 	}
 	return fmt.Errorf("oss repository not found")
+}
+
+func (s *OSSRepositoryStudy) fetchMetadata(months int) error {
+	var source string
+	switch s.Host {
+	case "github.com":
+		source = "github"
+	case "gitlab.com":
+		source = "gitlab"
+	default:
+		return fmt.Errorf("unsupported forge host %q (expected github.com or gitlab.com)", s.Host)
+	}
+	repo, err := NewForge(source).Fetch(context.Background(), strings.TrimPrefix(s.Name, s.Host+"/"))
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if repo.LastActivity != "" {
+		activity, err := time.Parse(time.RFC3339, repo.LastActivity)
+		if err != nil {
+			return fmt.Errorf("invalid last activity: %w", err)
+		}
+		s.Stale = activity.Before(now.AddDate(0, -months, 0))
+	}
+	if repo.Archived != nil {
+		s.Archived = *repo.Archived
+	}
+	s.Description = repo.Description
+	s.LicenseSPDX = repo.License
+	s.Stars = repo.Stars
+	s.Forks = repo.Forks
+	s.LastActivityAt = repo.LastActivity
+	s.DefaultBranch = repo.DefaultBranch
+	s.Language = repo.Language
+	s.Topics = repo.Topics
+	s.MetadataRefreshedAt = now.Format(time.RFC3339)
+	return nil
 }
 
 // List returns repository studies sorted by name.

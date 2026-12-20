@@ -7,6 +7,10 @@ import (
 
 type fakeForge struct{}
 
+func (fakeForge) Fetch(_ context.Context, path string) (Repository, error) {
+	return Repository{FullName: path}, nil
+}
+
 func (fakeForge) Search(context.Context, string, int) ([]Repository, error) {
 	stars := 100
 	return []Repository{{FullName: "team/first", URL: "https://forge.example/team/first"}, {FullName: "team/popular", Stars: &stars}, {FullName: "team/extra"}}, nil

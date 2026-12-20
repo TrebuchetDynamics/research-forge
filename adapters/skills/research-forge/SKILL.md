@@ -317,6 +317,8 @@ Register a GitHub `owner/repo`, an HTTPS repository URL (optional `.git` suffix)
 
 ```sh
 rforge --project <path> oss add https://gitlab.com/group/sub/project --area <area>
+rforge --project <path> oss refresh gitlab.com/group/sub/project --fetch --stale-after 18mo
+rforge --project <path> oss list --json
 rforge --project <path> oss clone gitlab.com/group/sub/project
 rforge --project <path> oss scan gitlab.com/group/sub/project --topic "<topic>"
 rforge --project <path> oss report --area <area>
@@ -325,6 +327,8 @@ rforge oss inventory-refresh <manifest.json> --source github
 rforge oss inventory-policy <manifest.json> [--stale-after 18mo]
 rforge oss inventory-roadmap <manifest.json> --todo CHECKLIST.md
 ```
+
+For github.com and gitlab.com, use `--fetch` to check the reported license, archive status and last activity before cloning. Compare `LastActivityAt` with `MetadataRefreshedAt`: `Stale` flags activity older than 18 months by default. Without `--fetch`, refresh is manual and offline.
 
 Do not treat stars/downloads as quality proof. Use them only as one signal alongside maintenance, license, activity, security posture, package metadata, and domain fit.
 
