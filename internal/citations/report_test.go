@@ -38,3 +38,16 @@ func TestGraphReportMarkdownRendersTables(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphReportShowsTitles(t *testing.T) {
+	report, err := BuildGraphReport([]byte(`{"nodes":[{"id":"A","title":"Citing work"},{"id":"B","title":"Study | Part\nOne"}],"edges":[{"source":"A","target":"B"},{"source":"A","target":"C"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := GraphReportMarkdown(report)
+	for _, want := range []string{"| `B` Study \\| Part One | 1 |", "| `A` Citing work | 2 |", "| `C` | 1 |"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in %s", want, md)
+		}
+	}
+}

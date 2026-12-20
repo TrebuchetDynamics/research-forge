@@ -631,3 +631,62 @@ func TestCitationsBuildDefaultsOutToResearchDir(t *testing.T) {
 		t.Errorf("CITATIONS.md not written to research dir by default: %v", err)
 	}
 }
+
+func TestCitationsExpandWritesNodeTitles(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/works/W1" {
+			fmt.Fprint(w, `{"id":"W1","title":"Seed study","publication_year":2021,"doi":"https://doi.org/10.1000/seed","referenced_works":["W3"]}`)
+			return
+		}
+		if r.URL.Query().Get("filter") == "openalex:W3" {
+			fmt.Fprint(w, `{"results":[{"id":"W3","title":"Earlier study"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"results":[{"id":"https://openalex.org/W2","title":"Citing work","publication_year":2024,"doi":"https://doi.org/10.1000/example"}]}`)
+	}))
+	defer server.Close()
+	t.Setenv("RFORGE_OPENALEX_URL", server.URL)
+	dir := t.TempDir()
+	graph := filepath.Join(dir, "graph.json")
+	report := filepath.Join(dir, "report.md")
+	var output bytes.Buffer
+	for _, args := range [][]string{
+		{"citations", "expand", "--source", "openalex", "--paper", "W1", "--direction", "both", "--out", graph},
+		{"citations", "report", "--graph", graph, "--out", report},
+	} {
+		if code := Execute(args, &output, &output); code != 0 {
+			t.Fatalf("%v: %d: %s", args, code, output.String())
+		}
+	}
+	data, err := os.ReadFile(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported struct {
+		Nodes []struct {
+			ID, Title, DOI string
+			Year           int
+		}
+	}
+	if err := json.Unmarshal(data, &exported); err != nil {
+		t.Fatal(err)
+	}
+	if len(exported.Nodes) != 3 {
+		t.Fatal(string(data))
+	}
+	if n := exported.Nodes[0]; n.ID != "W1" || n.Title != "Seed study" || n.Year != 2021 || n.DOI != "10.1000/seed" {
+		t.Errorf("missing seed metadata: %s", data)
+	}
+	if n := exported.Nodes[1]; n.ID != "W2" || n.Title != "Citing work" || n.Year != 2024 || n.DOI != "10.1000/example" {
+		t.Errorf("missing metadata: %s", data)
+	}
+	md, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"`W1` Seed study", "`W2` Citing work", "`W3` Earlier study"} {
+		if !strings.Contains(string(md), want) {
+			t.Errorf("missing %q: %s", want, md)
+		}
+	}
+}

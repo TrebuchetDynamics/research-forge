@@ -2,6 +2,8 @@ package adapters
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/core"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
 	"io"
@@ -59,6 +61,10 @@ func TestOpenAlexConnectorExpandsCitationGraph(t *testing.T) {
 		case "/works/W123":
 			_, _ = w.Write([]byte(`{"id":"https://openalex.org/W123","referenced_works":["https://openalex.org/WREF1","https://openalex.org/WREF2"]}`))
 		case "/works":
+			if r.URL.Query().Get("filter") == "openalex:WREF1|WREF2" {
+				io.WriteString(w, `{"results":[]}`)
+				return
+			}
 			if r.URL.Query().Get("filter") != "cites:W123" {
 				t.Fatalf("filter = %q", r.URL.Query().Get("filter"))
 			}
@@ -247,6 +253,8 @@ func TestOpenAlexConnectorExpandsCitationGraphFromDOI(t *testing.T) {
 		case "doi:10.1038/s41467-023-42110-y":
 			// DOI resolution — returns the resolved work with referenced_works
 			_, _ = w.Write([]byte(`{"results":[{"id":"https://openalex.org/W9999","doi":"https://doi.org/10.1038/s41467-023-42110-y","title":"Multi-level FeFET crossbar","publication_year":2023,"referenced_works":["https://openalex.org/WREF1"]}]}`))
+		case "openalex:WREF1":
+			io.WriteString(w, `{"results":[]}`)
 		case "cites:W9999":
 			_, _ = w.Write([]byte(`{"results":[{"id":"https://openalex.org/WCITE1","doi":"https://doi.org/10.1000/cite1","title":"Citing FeFET work","publication_year":2024}]}`))
 		default:
@@ -278,5 +286,59 @@ func TestOpenAlexConnectorExpandsCitationGraphFromDOI(t *testing.T) {
 	}
 	if expansion.SeedID != "W9999" {
 		t.Fatalf("SeedID = %q, want W9999", expansion.SeedID)
+	}
+}
+
+func TestOpenAlexConnectorResolvesReferenceTitles(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/works/W1":
+			io.WriteString(w, `{"id":"W1","referenced_works":["https://openalex.org/W2","https://openalex.org/W3"]}`)
+		case r.URL.Path == "/works" && r.URL.Query().Get("filter") == "openalex:W2|W3":
+			io.WriteString(w, `{"results":[{"id":"https://openalex.org/W3","title":"Third"},{"id":"https://openalex.org/W2","title":"Second","publication_year":2020,"doi":"https://doi.org/10.1000/ref"}]}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	c := NewOpenAlexConnector(transport.NewHTTPClient(transport.HTTPClientOptions{BaseURL: server.URL, Timeout: time.Second}))
+	got, err := c.ExpandCitationGraph(context.Background(), OpenAlexGraphQuery{WorkID: "W1", Direction: core.SemanticScholarDirectionReferences})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Records["W2"]
+	if ref.Title != "Second" || ref.Year != 2020 || ref.Identifiers.DOI != "10.1000/ref" || ref.Metadata["graph_role"] != "reference" || got.Records["W3"].Title != "Third" || got.RequestsUsed != 2 {
+		t.Fatalf("expansion: %+v", got)
+	}
+}
+
+func TestOpenAlexConnectorBatchesOnlyKeptReferences(t *testing.T) {
+	var refs []string
+	for i := 1; i <= 52; i++ {
+		refs = append(refs, fmt.Sprintf("W%d", i))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/works/W0" {
+			json.NewEncoder(w).Encode(map[string]any{"referenced_works": refs})
+			return
+		}
+		switch r.URL.Query().Get("filter") {
+		case "openalex:" + strings.Join(refs[:50], "|"):
+			io.WriteString(w, `{"results":[]}`)
+		case "openalex:W51":
+			io.WriteString(w, `{"results":[{"id":"W51","title":"Last"}]}`)
+		default:
+			t.Errorf("unexpected batch %s", r.URL)
+		}
+	}))
+	defer server.Close()
+	c := NewOpenAlexConnector(transport.NewHTTPClient(transport.HTTPClientOptions{BaseURL: server.URL, Timeout: time.Second}))
+	got, err := c.ExpandCitationGraph(context.Background(), OpenAlexGraphQuery{WorkID: "W0", Limit: 51, Direction: core.SemanticScholarDirectionReferences})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RequestsUsed != 3 || len(got.Edges) != 51 || len(got.Records) != 51 || got.Edges[0].TargetID != "W1" || got.Records["W1"].SourceID != "W1" || got.Records["W1"].Title != "" || got.Records["W51"].Title != "Last" {
+		t.Fatalf("requests=%d edges=%d first=%+v last=%+v", got.RequestsUsed, len(got.Edges), got.Records["W1"], got.Records["W51"])
 	}
 }

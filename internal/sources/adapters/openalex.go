@@ -9,6 +9,7 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -73,25 +74,29 @@ func (c OpenAlexConnector) Search(ctx context.Context, query core.SourceQuery) (
 	}
 	records := make([]core.SourceRecord, 0, len(payload.Results))
 	for _, work := range payload.Results {
-		openAlexID := normalizeOpenAlexID(work.ID)
-		records = append(records, core.SourceRecord{
-			Source:   "openalex",
-			SourceID: openAlexID,
-			Title:    strings.TrimSpace(work.Title),
-			Identifiers: core.Identifiers{
-				DOI:        fields.NormalizeDOI(work.DOI),
-				OpenAlexID: openAlexID,
-				PMID:       strings.TrimPrefix(work.IDs.PMID, "https://pubmed.ncbi.nlm.nih.gov/"),
-				PMCID:      strings.TrimPrefix(work.IDs.PMCID, "https://www.ncbi.nlm.nih.gov/pmc/articles/"),
-			},
-			Year:       work.PublicationYear,
-			URLs:       fields.NonEmptyStrings(work.PrimaryLocation.LandingPageURL),
-			License:    strings.TrimSpace(work.PrimaryLocation.License),
-			OpenAccess: work.OpenAccess.IsOA,
-			Metadata:   openAlexWorkMetadata(work),
-		})
+		records = append(records, openAlexRecord(work))
 	}
 	return core.SourceResponse{Records: records, RawRef: rawOpenAlexRef(params), NextPageCursor: strings.TrimSpace(payload.Meta.NextCursor)}, nil
+}
+
+func openAlexRecord(work openAlexWork) core.SourceRecord {
+	openAlexID := normalizeOpenAlexID(work.ID)
+	return core.SourceRecord{
+		Source:   "openalex",
+		SourceID: openAlexID,
+		Title:    strings.TrimSpace(work.Title),
+		Identifiers: core.Identifiers{
+			DOI:        fields.NormalizeDOI(work.DOI),
+			OpenAlexID: openAlexID,
+			PMID:       strings.TrimPrefix(work.IDs.PMID, "https://pubmed.ncbi.nlm.nih.gov/"),
+			PMCID:      strings.TrimPrefix(work.IDs.PMCID, "https://www.ncbi.nlm.nih.gov/pmc/articles/"),
+		},
+		Year:       work.PublicationYear,
+		URLs:       fields.NonEmptyStrings(work.PrimaryLocation.LandingPageURL),
+		License:    strings.TrimSpace(work.PrimaryLocation.License),
+		OpenAccess: work.OpenAccess.IsOA,
+		Metadata:   openAlexWorkMetadata(work),
+	}
 }
 
 // SearchAuthors queries OpenAlex authors.
@@ -275,9 +280,10 @@ func (c OpenAlexConnector) RelatedWorks(ctx context.Context, workID string, limi
 
 // OpenAlexGraphQuery describes an OpenAlex citation graph expansion.
 type OpenAlexGraphQuery struct {
-	WorkID    string
-	Limit     int
-	Direction core.SemanticScholarGraphDirection
+	WorkID      string
+	MaxAPICalls int
+	Limit       int
+	Direction   core.SemanticScholarGraphDirection
 }
 
 // ExpandCitationGraph fetches OpenAlex references, citations, or both for one work.
@@ -295,42 +301,57 @@ func (c OpenAlexConnector) ExpandCitationGraph(ctx context.Context, query OpenAl
 		direction = core.SemanticScholarDirectionBoth
 	}
 
-	// When given a DOI, resolve it to an OpenAlex Work ID via filter lookup so
-	// the cites: filter and SeedID use a proper W… identifier.
+	references := direction == core.SemanticScholarDirectionReferences || direction == core.SemanticScholarDirectionBoth
 	workID := inputID
-	var cachedWork *openAlexWork
-	if looksLikeDOI(inputID) {
-		work, err := c.fetchWork(ctx, inputID)
+	expansion := core.CitationGraphExpansion{StopReason: core.StopCompleted, Records: map[string]core.SourceRecord{}}
+	// A DOI needs resolving even for citations alone, since cites: takes a work ID.
+	var work openAlexWork
+	if references || looksLikeDOI(inputID) {
+		var err error
+		expansion.RequestsUsed++
+		work, err = c.fetchWork(ctx, inputID)
 		if err != nil {
 			return core.CitationGraphExpansion{}, err
 		}
-		if resolved := normalizeOpenAlexID(work.ID); resolved != "" {
-			workID = resolved
+		seed := openAlexRecord(work)
+		expansion.SeedRecord = &seed
+		if looksLikeDOI(inputID) && seed.SourceID != "" {
+			workID = seed.SourceID
 		}
-		cachedWork = &work
 	}
-
-	expansion := core.CitationGraphExpansion{StopReason: core.StopCompleted, SeedID: workID, Records: map[string]core.SourceRecord{}, RawRef: rawOpenAlexGraphRef(workID, direction, limit)}
-	if cachedWork != nil {
-		expansion.RequestsUsed++
-	}
-	if direction == core.SemanticScholarDirectionReferences || direction == core.SemanticScholarDirectionBoth {
-		var work openAlexWork
-		var err error
-		if cachedWork != nil {
-			work = *cachedWork
-		} else {
+	expansion.SeedID = workID
+	expansion.RawRef = rawOpenAlexGraphRef(workID, direction, limit)
+	if references {
+		var refs []string
+		for _, ref := range normalizeOpenAlexIDs(work.ReferencedWorks) {
+			if _, exists := expansion.Records[ref]; !exists {
+				refs = append(refs, ref)
+			}
+			expansion.Edges = append(expansion.Edges, core.CitationEdge{SourceID: workID, TargetID: ref})
+			expansion.Records[ref] = core.SourceRecord{Source: "openalex", SourceID: ref, Identifiers: core.Identifiers{OpenAlexID: ref}, Metadata: map[string]string{"graph_role": "reference"}}
+			if len(expansion.Records) >= limit {
+				break
+			}
+		}
+		// Leave room for the citing-work lookup when the caller set a request cap.
+		reserved := 0
+		if direction == core.SemanticScholarDirectionBoth {
+			reserved = 1
+		}
+		for batch := range slices.Chunk(refs, 50) {
+			if query.MaxAPICalls > 0 && expansion.RequestsUsed+reserved >= query.MaxAPICalls {
+				break
+			}
 			expansion.RequestsUsed++
-			work, err = c.fetchWork(ctx, workID)
+			response, err := c.Search(ctx, core.SourceQuery{Limit: len(batch), Filters: map[string]string{"filter": "openalex:" + strings.Join(batch, "|")}})
 			if err != nil {
 				return core.CitationGraphExpansion{}, err
 			}
-		}
-		for _, ref := range normalizeOpenAlexIDs(work.ReferencedWorks) {
-			expansion.Edges = append(expansion.Edges, core.CitationEdge{SourceID: workID, TargetID: ref})
-			expansion.Records[ref] = core.SourceRecord{Source: "openalex", SourceID: ref, Title: ref, Identifiers: core.Identifiers{OpenAlexID: ref}, Metadata: map[string]string{"graph_role": "reference"}}
-			if len(expansion.Records) >= limit {
-				break
+			for _, record := range response.Records {
+				if _, kept := expansion.Records[record.SourceID]; kept {
+					record.Metadata["graph_role"] = "reference"
+					expansion.Records[record.SourceID] = record
+				}
 			}
 		}
 	}

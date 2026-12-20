@@ -20,6 +20,7 @@ type GraphReport struct {
 // Degree records a paper's graph degree for reporting.
 type Degree struct {
 	PaperID string `json:"paperId"`
+	Title   string `json:"title,omitempty"`
 	Count   int    `json:"count"`
 }
 
@@ -30,24 +31,22 @@ func BuildGraphReport(data []byte) (GraphReport, error) {
 		return GraphReport{}, err
 	}
 	graph := NewGraph()
+	titles := map[string]string{}
 	for _, edge := range exported.Edges {
 		graph.AddCitation(edge.Source, edge.Target)
+		titles[edge.Source] = ""
+		titles[edge.Target] = ""
 	}
-	nodes := map[string]bool{}
 	for _, node := range exported.Nodes {
 		if strings.TrimSpace(node.ID) != "" {
-			nodes[node.ID] = true
+			titles[node.ID] = node.Title
 		}
 	}
-	for _, edge := range exported.Edges {
-		nodes[edge.Source] = true
-		nodes[edge.Target] = true
-	}
 	return GraphReport{
-		NodeCount:     len(nodes),
+		NodeCount:     len(titles),
 		EdgeCount:     len(exported.Edges),
-		TopCited:      topDegrees(inDegree(exported.Edges), 5),
-		TopCiting:     topDegrees(outDegree(exported.Edges), 5),
+		TopCited:      topDegrees(inDegree(exported.Edges), titles, 5),
+		TopCiting:     topDegrees(outDegree(exported.Edges), titles, 5),
 		CoCitations:   len(graph.CoCitationClusters()),
 		CouplingPairs: len(graph.BibliographicCoupling()),
 	}, nil
@@ -74,7 +73,11 @@ func writeDegreeTable(b *strings.Builder, title string, degrees []Degree) {
 		return
 	}
 	for _, degree := range degrees {
-		fmt.Fprintf(b, "| `%s` | %d |\n", degree.PaperID, degree.Count)
+		fmt.Fprintf(b, "| `%s`", degree.PaperID)
+		if text := strings.Join(strings.Fields(degree.Title), " "); text != "" {
+			fmt.Fprintf(b, " %s", strings.ReplaceAll(text, "|", `\|`))
+		}
+		fmt.Fprintf(b, " | %d |\n", degree.Count)
 	}
 	b.WriteString("\n")
 }
@@ -95,10 +98,10 @@ func outDegree(edges []exportEdge) map[string]int {
 	return degrees
 }
 
-func topDegrees(degrees map[string]int, limit int) []Degree {
+func topDegrees(degrees map[string]int, titles map[string]string, limit int) []Degree {
 	out := make([]Degree, 0, len(degrees))
 	for paperID, count := range degrees {
-		out = append(out, Degree{PaperID: paperID, Count: count})
+		out = append(out, Degree{PaperID: paperID, Title: titles[paperID], Count: count})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {

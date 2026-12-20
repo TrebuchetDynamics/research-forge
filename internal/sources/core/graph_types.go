@@ -30,6 +30,7 @@ type CitationGraphExpansion struct {
 	StopReason   StopReason `json:"stop_reason"`
 	RequestsUsed int        `json:"requests_used"`
 	SeedID       string
+	SeedRecord   *SourceRecord `json:"seedRecord,omitempty"` // Separate from neighbours counted and imported.
 	Edges        []CitationEdge
 	Records      map[string]SourceRecord
 	RawRef       string
