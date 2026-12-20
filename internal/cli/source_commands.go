@@ -819,7 +819,7 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 		}
 	}
 	if dir == "" {
-		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge oa fetch --dir <batch-dir> [--out <dir>]")
+		return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge oa fetch --dir <batch-dir> [--out <dir>] [--all]")
 	}
 	if outDir == "" {
 		outDir = dir
@@ -827,6 +827,17 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 	records, err := readResultsJSONL(filepath.Join(dir, "results.jsonl"))
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "oa_fetch_read_failed", fmt.Sprintf("read results.jsonl: %v", err))
+	}
+
+	var entries map[string]screenDirEntry
+	if !slices.Contains(args, "--all") {
+		entries, err = screenDirLoadEntries(dir)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 1, "screening_read_failed", err.Error())
+		}
+		maps.DeleteFunc(entries, func(_ string, entry screenDirEntry) bool {
+			return strings.TrimSpace(entry.Decision) == ""
+		})
 	}
 
 	arxivPDFBase := os.Getenv("RFORGE_ARXIV_PDF_URL")
@@ -840,9 +851,24 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 	}
 	downloads := make([]oaDownload, 0, len(records))
 	relativePaths := []string{"fetch-report.txt", "fetch-failures.jsonl"}
+	var excluded, unscreened, unavailable int
 	for _, record := range records {
+		if len(entries) > 0 {
+			decision, _ := canonicalScreenDirDecision(entries[screenDirRecordKey(record)].Decision)
+			switch decision {
+			case "include", "uncertain":
+				// Eligible for full-text acquisition.
+			case "exclude":
+				excluded++
+				continue
+			default:
+				unscreened++
+				continue
+			}
+		}
 		pdfURL := oaFetchPDFURL(record, arxivPDFBase)
 		if pdfURL == "" {
+			unavailable++
 			continue
 		}
 		relativePath := filepath.Join("pdfs", oaFetchSlug(record)+".pdf")
@@ -856,7 +882,6 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 	defer output.cleanup()
 	workOutDir := output.stagingDir
 	fetched := 0
-	skipped := len(records) - len(downloads)
 	failures := []map[string]any{}
 
 	for _, download := range downloads {
@@ -872,7 +897,7 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 		fetched++
 	}
 
-	report := fmt.Sprintf("fetched: %d  no open-access copy: %d (expected)  download failures: %d\n", fetched, skipped, len(failures))
+	report := fmt.Sprintf("fetched: %d  no open-access copy: %d (expected)  download failures: %d  skipped_excluded: %d  skipped_unscreened: %d\n", fetched, unavailable, len(failures), excluded, unscreened)
 	if err := os.WriteFile(filepath.Join(workOutDir, "fetch-report.txt"), []byte(report), 0o644); err != nil {
 		return writeError(stdout, stderr, opts, 1, "oa_fetch_report_write_failed", err.Error())
 	}
@@ -894,9 +919,11 @@ func executeOAFetch(args []string, stdout, stderr io.Writer, opts globalOptions)
 
 	if opts.JSON {
 		return writeJSON(stdout, 0, map[string]any{
-			"fetched":        fetched,
-			"oa_unavailable": skipped,
-			"failures":       len(failures),
+			"fetched":            fetched,
+			"oa_unavailable":     unavailable,
+			"skipped_excluded":   excluded,
+			"skipped_unscreened": unscreened,
+			"failures":           len(failures),
 		})
 	}
 	fmt.Fprint(stdout, report)

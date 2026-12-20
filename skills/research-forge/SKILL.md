@@ -337,10 +337,10 @@ rforge duplicate merge | split
 
 ### Open-access PDF acquisition
 
-**Recommended order (ADR 0008): screen on title/abstract first (Phase 4), then fetch PDFs for included papers only. This reduces fetch volume by the exclusion rate (~60–80%).**
+**Recommended order (ADR 0008): screen on title/abstract first (Phase 4), then fetch PDFs for `include` and `uncertain` papers. This reduces fetch volume by the exclusion rate (~60–80%).**
 
 ```sh
-# Standalone: download open-access PDFs for all papers in <dir>/results.jsonl
+# Standalone: download open-access PDFs for eligible papers
 # Run this AFTER screening; PDFs go to <dir>/pdfs/
 rforge oa fetch --dir <dir>
 
@@ -382,7 +382,9 @@ rforge --project <path> research acquire-pdftotext \
 
 ### Screening (run BEFORE oa fetch to reduce download volume)
 
-The two-stage screening pipeline follows PRISMA 2020: title/abstract screen first (on metadata already in `results.jsonl`), then `oa fetch` for included papers only, then full-text eligibility on PDFs.
+The two-stage screening pipeline follows PRISMA 2020: title/abstract screen first (on metadata already in `results.jsonl`), then `oa fetch`, then full-text eligibility on PDFs.
+
+When `screening.jsonl` contains decisions, `oa fetch` downloads PDFs only for `include` and `uncertain` records. Use `--all` to ignore screening. Without decisions, every record is eligible.
 
 **Standalone dir-based workflow (no project required):**
 
