@@ -25,7 +25,7 @@ func WriteTopicScan(projectPath, name, topic string) (TopicScan, error) {
 	if topic == "" {
 		return TopicScan{}, fmt.Errorf("scan topic is required")
 	}
-	dir := filepath.Join(projectPath, "opensource", "scans", study.Owner, study.Repo)
+	dir := filepath.Join(projectPath, "opensource", "scans", study.Name)
 	scan := TopicScan{SchemaVersion: "1", Repository: study.Name, Topic: topic, Path: filepath.Join(dir, safeNoteName(topic)+".json")}
 	data, err := json.MarshalIndent(scan, "", "  ")
 	if err != nil {

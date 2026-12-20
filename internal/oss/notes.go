@@ -17,7 +17,7 @@ func WriteStudyNote(projectPath, name, area string) (string, error) {
 		area = "general"
 	}
 	filename := safeNoteName(area) + ".md"
-	dir := filepath.Join(projectPath, "opensource", "notes", study.Owner, study.Repo)
+	dir := filepath.Join(projectPath, "opensource", "notes", study.Name)
 	path := filepath.Join(dir, filename)
 	content := fmt.Sprintf(`# %s — %s
 

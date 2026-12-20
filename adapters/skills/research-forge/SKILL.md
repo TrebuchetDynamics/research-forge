@@ -305,11 +305,12 @@ Use the plan to search multiple open-source ecosystems rather than GitHub alone:
 - Security/supply-chain signals: OpenSSF Scorecard, release cadence, CI, security policy, dependency metadata.
 - Human gates: clone approval for large repos, license review, dependency/import approval, and integration disposition.
 
-Then record selected repositories in a ResearchForge project:
+Register a GitHub `owner/repo`, an HTTPS repository URL (optional `.git` suffix), or `host/path`. Keep all subgroup names when using the same repository in later commands:
 
 ```sh
-rforge --project <path> oss add <owner/repo> [--area <area>]
-rforge --project <path> oss scan <owner/repo> --topic "<topic>"
+rforge --project <path> oss add https://gitlab.com/group/sub/project --area <area>
+rforge --project <path> oss clone gitlab.com/group/sub/project
+rforge --project <path> oss scan gitlab.com/group/sub/project --topic "<topic>"
 rforge --project <path> oss report --area <area>
 rforge oss inventory-check <manifest.json>
 rforge oss inventory-refresh <manifest.json> --source github

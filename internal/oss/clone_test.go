@@ -73,3 +73,20 @@ func runGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v failed: %v\n%s", args, err, output)
 	}
 }
+
+func TestCloneRepositoryUsesReferenceURL(t *testing.T) {
+	const name = "gitlab.com/group/sub/project"
+	dir := t.TempDir()
+	runner := &fakeCloneRunner{}
+	result, err := CloneRepository(context.Background(), dir, name, "", runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("calls: %v", runner.calls)
+	}
+	call := runner.calls[0]
+	if (call.URL != "https://"+name && call.URL != "https://"+name+".git") || call.Destination != filepath.Join(dir, "opensource", "clones", name) || result.Name != name {
+		t.Fatalf("clone: %+v result: %+v", call, result)
+	}
+}
