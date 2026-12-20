@@ -330,6 +330,10 @@ rforge oss inventory-roadmap <manifest.json> --todo CHECKLIST.md
 
 For github.com and gitlab.com, use `--fetch` to check the reported license, archive status and last activity before cloning. Compare `LastActivityAt` with `MetadataRefreshedAt`: `Stale` flags activity older than 18 months by default. Without `--fetch`, refresh is manual and offline.
 
+Use `oss report` without `--area` to compare all studies grouped by area. Check the license, last activity, archived and stale flags, cloned commit and disposition. Missing values are `unknown`. With `--json`, read `data.rows` alongside the Markdown in `data.report`.
+
+Default to `pattern-reference` (study patterns, do not copy). After human review, record the decision with `oss add <name> --disposition <value>` or update it, for example: `rforge --project <path> oss disposition gitlab.com/group/sub/project adapter-only --reason "HTTP API only"`. Other choices are `integrate`, `needs-license-review` and `avoid`. Never infer permission from the report.
+
 Do not treat stars/downloads as quality proof. Use them only as one signal alongside maintenance, license, activity, security posture, package metadata, and domain fit.
 
 ### Fallback when rforge is not available

@@ -4426,3 +4426,62 @@ func TestExecuteOSSInvalidReferenceExitCode(t *testing.T) {
 		}
 	}
 }
+
+func TestExecuteOSSDispositionDefaultAndChange(t *testing.T) {
+	dir, run := refreshFixture(t, "", "")
+	run(0, "add", "owner/repo")
+	if report := run(0, "report"); !strings.Contains(report, "| pattern-reference |") {
+		t.Fatal(report)
+	}
+	run(0, "disposition", "owner/repo", "adapter-only", "--reason", "HTTP API only")
+	if report := run(0, "report"); !strings.Contains(report, "| adapter-only |") {
+		t.Fatal(report)
+	}
+	run(0, "add", "owner/other", "--disposition", "avoid", "--area", "parsers")
+	read := func() string {
+		data, err := os.ReadFile(filepath.Join(dir, "data", "oss.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	before := read()
+	if !strings.Contains(before, `"DispositionReason": "HTTP API only"`) || !strings.Contains(before, `"Disposition": "avoid"`) {
+		t.Fatal(before)
+	}
+	run(2, "disposition", "owner/repo", "copy")
+	run(2, "add", "owner/new", "--disposition", "copy")
+	if read() != before {
+		t.Fatal("invalid disposition changed registry")
+	}
+}
+
+func TestExecuteOSSReportJSONRows(t *testing.T) {
+	_, run := refreshFixture(t, "/repos/owner/repo", `{"full_name":"owner/repo","license":{"spdx_id":"MIT"},"stargazers_count":0,"archived":false}`)
+	run(0, "add", "owner/repo", "--area", "parsers")
+	run(0, "refresh", "owner/repo", "--fetch")
+	data := run(0, "report", "--area", "parsers", "--json")
+	var result struct {
+		Data struct {
+			Report string
+			Rows   []struct{ Name, Area, Host, License, Stars, LastActivity, Archived, Stale, CloneCommit, Disposition string }
+		}
+	}
+	if err := json.Unmarshal([]byte(data), &result); err != nil || len(result.Data.Rows) != 1 {
+		t.Fatal(data)
+	}
+	r := result.Data.Rows[0]
+	line := "| " + strings.Join([]string{r.Name, r.Host, r.License, r.Stars, r.LastActivity, r.Archived, r.Stale, r.CloneCommit, r.Disposition}, " | ") + " |"
+	if r.Area != "parsers" || line != "| owner/repo | github.com | MIT | 0 | unknown | false | unknown | unknown | pattern-reference |" || !strings.Contains(result.Data.Report, line) {
+		t.Fatal(data)
+	}
+}
+
+func TestExecuteOSSReportPartialRefresh(t *testing.T) {
+	_, run := refreshFixture(t, "/repos/owner/repo", `{"full_name":"owner/repo","stargazers_count":4}`)
+	run(0, "add", "owner/repo", "--disposition", "needs-license-review")
+	run(0, "refresh", "owner/repo", "--fetch")
+	if report := run(0, "report"); !strings.Contains(report, "| owner/repo | github.com | unknown | 4 | unknown | unknown | unknown | unknown | needs-license-review |") {
+		t.Fatal(report)
+	}
+}

@@ -15,7 +15,7 @@ import (
 	"github.com/TrebuchetDynamics/research-forge/internal/provenance"
 )
 
-const ossUsage = "usage: rforge oss <search-plan|search|inventory-check|inventory-report|inventory-roadmap|inventory-drift|inventory-refresh|inventory-policy|add|list|clone|refresh|scan|report|note|license-check>"
+const ossUsage = "usage: rforge oss <search-plan|search|inventory-check|inventory-report|inventory-roadmap|inventory-drift|inventory-refresh|inventory-policy|add|list|clone|refresh|scan|disposition|report|note|license-check>"
 const ossSearchUsage = "rforge oss search --query <text> [--sources github,gitlab] [--limit N] --out <dir>"
 
 func executeOSSSearch(args []string, stdout, stderr io.Writer, opts globalOptions) int {

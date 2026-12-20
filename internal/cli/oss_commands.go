@@ -137,20 +137,45 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	if opts.Project == "" {
 		return writeError(stdout, stderr, opts, 2, "missing_project", "--project is required for oss commands")
 	}
+	var study oss.OSSRepositoryStudy
+	if args[0] == "add" || args[0] == "disposition" {
+		var input oss.RepositoryStudyInput
+		if args[0] == "add" {
+			var ok bool
+			input, ok = parseOSSAdd(args[1:])
+			if !ok {
+				return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss add <owner/repo|host/path|https://host/path> [--area <area>] [--disposition <value>]")
+			}
+		} else {
+			if (len(args) != 3 && (len(args) != 5 || args[3] != "--reason")) || args[2] == "" {
+				return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss disposition <name> <value> [--reason <text>]")
+			}
+			input = oss.RepositoryStudyInput{Name: args[1], Disposition: args[2]}
+		}
+		var err error
+		study, err = oss.NewRepositoryStudy(input)
+		if err != nil {
+			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
+		}
+	}
 	registry, err := oss.OpenRegistry(filepath.Join(opts.Project, "data", "oss.json"))
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "oss_registry_open_failed", fmt.Sprintf("open oss registry: %v", err))
 	}
 	switch args[0] {
+	case "disposition":
+		if len(args) == 5 {
+			study.DispositionReason = args[4]
+		}
+		if err := registry.SetDisposition(study.Name, study.Disposition, study.DispositionReason); err != nil {
+			return writeError(stdout, stderr, opts, 1, "oss_disposition_failed", err.Error())
+		}
+		if opts.JSON {
+			return writeJSON(stdout, 0, map[string]any{"name": study.Name, "disposition": study.Disposition, "reason": study.DispositionReason})
+		}
+		fmt.Fprintf(stdout, "%s: %s\n", study.Name, study.Disposition)
+		return 0
 	case "add":
-		name, area, ok := parseOSSAdd(args[1:])
-		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss add <owner/repo|host/path|https://host/path> [--area <area>]")
-		}
-		study, err := oss.NewRepositoryStudy(oss.RepositoryStudyInput{Name: name, Area: area})
-		if err != nil {
-			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
-		}
 		if err := registry.Add(study); err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_add_failed", fmt.Sprintf("add repository: %v", err))
 		}
@@ -232,23 +257,23 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 	case "report":
 		area, ok := parseOSSReport(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss report --area <area>")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss report [--area <area>]")
 		}
 		report, err := oss.BuildAreaReport(opts.Project, registry, area)
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_report_failed", fmt.Sprintf("build report: %v", err))
 		}
 		if opts.JSON {
-			return writeJSON(stdout, 0, map[string]any{"report": report.Markdown})
+			return writeJSON(stdout, 0, map[string]any{"report": report.Markdown, "rows": report.Rows})
 		}
 		fmt.Fprint(stdout, report.Markdown)
 		return 0
 	case "note":
-		name, area, ok := parseOSSAdd(args[1:])
-		if !ok {
+		input, ok := parseOSSAdd(args[1:])
+		if !ok || input.Disposition != "" {
 			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss note <owner/repo|host/path|https://host/path> [--area <area>]")
 		}
-		path, err := oss.WriteStudyNote(opts.Project, name, area)
+		path, err := oss.WriteStudyNote(opts.Project, input.Name, input.Area)
 		if err == oss.ErrInvalidReference {
 			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
 		}
@@ -395,19 +420,29 @@ func parseOSSInventoryReport(args []string) (string, string, bool) {
 	return args[0], "", args[0] != ""
 }
 
-func parseOSSAdd(args []string) (string, string, bool) {
-	if len(args) != 1 && len(args) != 3 {
-		return "", "", false
+func parseOSSAdd(args []string) (oss.RepositoryStudyInput, bool) {
+	var input oss.RepositoryStudyInput
+	if len(args)%2 == 0 {
+		return input, false
 	}
-	name := args[0]
-	area := ""
-	if len(args) == 3 {
-		if args[1] != "--area" {
-			return "", "", false
+	input.Name = args[0]
+	for i := 1; i < len(args); i += 2 {
+		switch args[i] {
+		case "--area":
+			if input.Area != "" || args[i+1] == "" {
+				return input, false
+			}
+			input.Area = args[i+1]
+		case "--disposition":
+			if args[i+1] == "" || input.Disposition != "" {
+				return input, false
+			}
+			input.Disposition = args[i+1]
+		default:
+			return input, false
 		}
-		area = args[2]
 	}
-	return name, area, true
+	return input, true
 }
 
 func parseOSSClone(args []string) (string, string, bool) {
@@ -433,7 +468,10 @@ func parseOSSScan(args []string) (string, string, bool) {
 }
 
 func parseOSSReport(args []string) (string, bool) {
-	if len(args) != 2 || args[0] != "--area" {
+	if len(args) == 0 {
+		return "", true
+	}
+	if len(args) != 2 || args[0] != "--area" || args[1] == "" {
 		return "", false
 	}
 	return args[1], true
