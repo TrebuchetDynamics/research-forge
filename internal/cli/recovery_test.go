@@ -110,8 +110,7 @@ func TestResearchRecoverySummary(t *testing.T) {
 			switch name {
 			case "primary":
 				run("completed", nil)
-				// Another lease holder does not turn this terminal job back into
-				// a running job, but must still suppress retry instructions.
+				// A held lease does not change retry guidance for a finished job.
 				lease, err := store.Acquire()
 				if err != nil {
 					t.Fatal(err)
@@ -119,8 +118,8 @@ func TestResearchRecoverySummary(t *testing.T) {
 				locked := summary(status)
 				lease.Close()
 				check(locked, map[string]any{"stop_reason": "completed", "coverage": "partial"})
-				if !strings.Contains(locked["next_action"].(string), "Wait") {
-					t.Fatal(locked)
+				if after := summary(status); locked["next_action"] != after["next_action"] {
+					t.Fatalf("summary under lease: %v; after release: %v", locked, after)
 				}
 				for _, args := range [][]string{brief, status} {
 					s := summary(args)

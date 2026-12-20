@@ -185,3 +185,46 @@ func TestFailedJobBeforeCheckpointDuringLeaseClose(t *testing.T) {
 		t.Fatalf("summary under lease: %+v; after release: %+v", got, want)
 	}
 }
+
+func TestJobSummaryOfFinishedJobIgnoresWriterLease(t *testing.T) {
+	dir := t.TempDir()
+	store := jobs.NewStore(dir)
+	job, err := store.Create(search.BatchJobKind, search.BatchJobInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := research.Service{}
+	job, err = store.Run(t.Context(), job.ID, func(_ context.Context, run *jobs.Run) error {
+		state := search.BatchState{
+			JobID: run.Job().ID, SchemaVersion: "1", ResultCount: new(0),
+			Queries: []string{"fixture"}, Sources: []string{"openalex"},
+			Completed: []search.BatchPair{{Source: "openalex", Query: "fixture"}},
+		}
+		state.StopReason = sources.StopCompleted
+		if err := search.WriteBatchState(dir, state); err != nil {
+			return err
+		}
+		t.Run("running", func(t *testing.T) {
+			got := service.JobStatus(dir, run.Job()).Summary
+			if got.NextAction != "Wait for the writer, then check jobs status." {
+				t.Fatalf("running summary: %+v", got)
+			}
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := store.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := service.JobStatus(dir, job).Summary
+	if err := lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+	after := service.JobStatus(dir, job).Summary
+	if got.StopReason != sources.StopCompleted || got.NextAction != "Screen the evidence and review remaining research gaps." || got.NextAction != after.NextAction {
+		t.Fatalf("summary under lease: %+v; after release: %+v", got, after)
+	}
+}
