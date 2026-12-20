@@ -1,0 +1,25 @@
+10.18653/v1/2026.bionlp-1.62	VERICITE: Evaluating Sentence-Level Citation Faithfulness in Retrieval-Augmented Medical Question Answering
+10.20944/preprints202512.1983.v1	Faithfulness-Aware Multi-Objective Context Ranking for Retrieval-Augmented Generation
+10.21203/rs.3.rs-8994226/v1	Cultural Faithfulness in Tourism Chatbots: A Structured Human Adjudication Framework for Traceable Retrieval-Augmented Generation
+10.20944/preprints202611.1682.v1	Faithful but Wrong: Validating LLM Faithfulness Judges for Retrieval-Augmented Generation Under Corrupted Context
+10.1109/icuis70669.2026.11790959	MedVerify: Claim-Level Faithfulness Verification for Retrieval-Augmented Generation in High-Stakes Healthcare AI Systems
+10.2139/ssrn.7484090	Adaptive Visual Evidence Verification for Visual Retrieval-Augmented Generation
+10.18653/v1/2024.fever-1.13	Exploring Retrieval Augmented Generation For Real-world Claim Verification
+10.5040/9781350865778	Master Retrieval-Augmented Generation (RAG) Systems
+10.18653/v1/2026.rag4reports-1.11	GenAIus at RAG4Reports 2026: Citation-Aware Compression for Multilingual Report Generation
+10.2139/ssrn.6617698	Orchestrated Retrieval-Augmented Generation with Visual Verification for Multimodal Engineering Compliance Checking
+10.18653/v1/2024.emnlp-main.527	Synchronous Faithfulness Monitoring for Trustworthy Retrieval-Augmented Generation
+10.1007/s10994-026-07121-y	Disentangling Faithfulness Hallucinations in Retrieval-Augmented Generation: A Systematic Benchmark and Analysis
+10.18653/v1/2026.rag4reports-1.15	Adapting AutoARGUE for Automatic Report Evaluation under Missing Citation Annotations
+10.1145/3797161.3797180	Faithfulness-Aware Multi-Objective Context Ranking for Retrieval-Augmented Generation
+10.3390/computation14090210	GuidelineGuard: An Agentic Retrieval-Augmented Generation Framework with Sentence-Level Citation Auditing for Guideline-Grounded Question Answering
+10.1109/icacke65470.2026.11651136	An Explainable and Faithfulness-Aware Retrieval-Augmented Generation Framework with Adaptive Semantic Caching
+10.1109/icidml69845.2025.00022	Retrieval Augmented Generation Enhanced RLHF Framework for Factuality Verification Improvement
+10.20944/preprints202609.1781.v1	Adaptive Retrieval-Augmented Generation Agents with Autonomous Evidence Verification
+10.56726/irjmets92146	Secure Retrieval-Augmented Generation Using Trusted Access Control and Cryptographic Integrity Verification
+10.1002/9781394374717.ch03	Retrieval‐Augmented Generation
+10.1109/access.2026.3668910	Domain-Adapted Retrieval-Augmented Generation for Technical Documentation: Enhancing Reliability and Faithfulness in Technical QA
+10.18653/2026.groundlm-1.18	Lifecycle Faithfulness for Grounded Retrieval-Augmented Generation: Benchmarks, Evaluation, and the Vera-Life Controller
+10.21203/rs.3.rs-11678157/v1	When Sources Disagree: Accuracy-Preserving Batch Verification and the Limits of Source-Age Screening in Retrieval-Augmented Generation
+10.24108/preprints-3116223	Genomic Convergence Verification: A Multi-Agent Framework for Hallucination Detection in Retrieval-Augmented Generation. Overcoming Gödel's Limitation Through Multi-System Convergence.
+10.1109/icftic68075.2025.11325091	Retrieval Augmented Generation Enhanced RLHF Framework for Factuality Verification Improvement

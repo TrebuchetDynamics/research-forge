@@ -1,0 +1,25 @@
+10.48550/arxiv.2507.16280	ResearcherBench: Evaluating Deep AI Research Systems on the Frontiers of Scientific Inquiry
+10.1186/s13326-026-00366-5	Queryome: Orchestrating Retrieval, Reasoning, and Synthesis across Biomedical Literature
+	DEER: A Benchmark for Evaluating Deep Research Agents on Expert Report Generation
+10.48550/arxiv.2511.07685	ResearchRubrics: A Benchmark of Prompts and Rubrics For Evaluating Deep Research Agents
+10.48550/arxiv.2508.15804	ReportBench: Evaluating Deep Research Agents via Academic Survey Tasks
+10.48550/arxiv.2510.13936	FinDeepResearch: Evaluating Deep Research Agents in Rigorous Financial Analysis
+10.1609/aaai.v39i24.34796	Mixture of Knowledge Minigraph Agents for Literature Review Generation
+	ADRA-Bank: A Modular Benchmark for Academic Deep Research Agents
+10.48550/arxiv.2512.01948	How Far Are We from Genuinely Useful Deep Research Agents?
+10.2196/88195	Deep Research Agents: Major Breakthrough or Incremental Progress for Medical AI?
+10.48550/arxiv.2506.18096	Deep Research Agents: A Systematic Examination And Roadmap
+10.1038/s41433-025-04138-w	Can ‘Deep Research’ agents and general AI agentic systems autonomously perform systematic review and meta-analysis?
+10.48550/arxiv.2605.06635	Cited but Not Verified: Parsing and Evaluating Source Attribution in LLM Deep Research Agents
+10.48550/arxiv.2602.05975	SAGE: Benchmarking and Improving Retrieval for Deep Research Agents
+	IDRBench: Benchmarking the Interactive Capabilities of Deep Research Agents
+10.48550/arxiv.2601.05039	FinDeepForecast: A Live Multi-Agent System for Benchmarking Deep Research Agents in Financial Forecasting
+10.1145/3786335.3813186	EigentSearch-Q+: Enhancing Deep Research Agents with Structured Reasoning Tools
+10.48550/arxiv.2608.00764	FinDeepIndicator: Benchmarking Deep Research Agents in End-to-End Financial Indicator Construction
+10.48550/arxiv.2601.08536	DeepResearch Bench II: Diagnosing Deep Research Agents via Rubrics from Expert Report
+10.48550/arxiv.2606.02060	Where Do Deep-Research Agents Go Wrong? Span-Level Error Localization in Agent Trajectories
+10.48550/arxiv.2601.12346	MMDeepResearch-Bench: A Benchmark for Multimodal Deep Research Agents
+10.48550/arxiv.2606.02320	TVIR: Building Deep Research Agents Towards Text-Visual Interleaved Report Generation
+10.48550/arxiv.2506.02839	DeepShop: A Benchmark for Deep Research Shopping Agents
+10.48550/arxiv.2510.12979	DeepPlanner: Scaling Planning Capability for Deep Research Agents via Advantage Shaping
+10.48550/arxiv.2508.12752	Deep Research: A Survey of Autonomous Research Agents

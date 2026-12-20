@@ -1,0 +1,25 @@
+	FAIR-RAG: Faithful Adaptive Iterative Refinement for Retrieval-Augmented Generation
+	AR-RAG: Autoregressive Retrieval Augmentation for Image Generation
+	EVOR: Evolving Retrieval for Code Generation
+10.1145/3767695.3769505	VeriCite: Towards Reliable Citations in Retrieval-Augmented Generation via Rigorous Verification
+	Automated Literature Review Using NLP Techniques and LLM-Based Retrieval-Augmented Generation
+	Riddle Me This! Stealthy Membership Inference for Retrieval-Augmented Generation
+10.14569/ijacsa.2025.01602134	Investigating Retrieval-Augmented Generation in Quranic Studies: A Study of 13 Open-Source Large Language Models
+	Engineering the RAG Stack: A Comprehensive Review of the Architecture and Trust Frameworks for Retrieval-Augmented Generation Systems
+10.1007/978-3-032-21324-2_35	How Do LLMs Cite? A Mechanistic Interpretation of Attribution in Retrieval-Augmented Generation
+	RAC: Retrieval-Augmented Clarification for Faithful Conversational Search
+	A Comparative Analysis of Faithfulness Metrics and Humans in Citation Evaluation
+	Ragas: Automated Evaluation of Retrieval Augmented Generation
+	Towards Fine-Grained Citation Evaluation in Generated Text: A Comparative Analysis of Faithfulness Metrics
+	Synchronous Faithfulness Monitoring for Trustworthy Retrieval-Augmented Generation
+	CiteGuard: Faithful Citation Attribution for LLMs via Retrieval-Augmented Validation
+	Citation-Enforced RAG for Fiscal Document Intelligence: Cited, Explainable Knowledge Retrieval in Tax Compliance
+	MUST-RAG: MUSical Text Question Answering with Retrieval Augmented Generation
+	Biolab at TREC 2026 RAG Track: Evidence Preparation and Generator Choice After Retrieval
+	A Diagnostic Study of Faithfulness in Diffusion Language Models for Table-to-Text Generation
+	Reason and Verify: A Framework for Faithful Retrieval-Augmented Generation
+	Utilizing Metadata for Better Retrieval-Augmented Generation
+	RAGPart & RAGMask: Retrieval-Stage Defenses Against Corpus Poisoning in Retrieval-Augmented Generation
+	A Collaborative Multi-Agent Approach to Retrieval-Augmented Generation Across Diverse Data
+	CARROT: A Learned Cost-Constrained Retrieval Optimization System for RAG
+	Expert Mind: A Retrieval-Augmented Architecture for Expert Knowledge Preservation in the Energy Sector

@@ -1,0 +1,182 @@
+{
+  "depth": "standard",
+  "errors": [],
+  "limit": 25,
+  "outputs": [
+    {
+      "path": "results.jsonl",
+      "sha256": "11d2f409594ce94a910f7dff4b1ed61b5d0055610053b91b19d9ab0f9a2e03e6"
+    },
+    {
+      "path": "results-deduped.jsonl",
+      "sha256": "55f8272a48708aa6cf92dfeefd62c84ba113d5ce18a53dd86f2b4add72d10778"
+    },
+    {
+      "path": "results.md",
+      "sha256": "9bd143d6aedf6407dc64d9f700139a097c616e73931b577db17b3f110112c520"
+    },
+    {
+      "path": "failures.jsonl",
+      "sha256": "e0a079886d2ffb332a1d3fdbbc92e0ea61ea6a15b874f561ad80f10a8987aa48"
+    },
+    {
+      "path": "batch-state.json",
+      "sha256": "8d519d787fae9a0c56329809d4ca177c40a58d13f5ca8e10756ba404c4076a00"
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "4a2778101e632ce5b127e166137a45b09c94e374232efb461911c2985859d5bf"
+    },
+    {
+      "path": "search-stats.txt",
+      "sha256": "45509172264fa67181cb09365b12781c42dd165ef643e09aca13b29af2dbf01f"
+    },
+    {
+      "path": "raw/search-openalex-001-citation-hallucination-large-language-models.txt",
+      "sha256": "3937a746401e8cd3a8ea6803205053e50ec8a635b919d7d48b1d151d7b3c1ace"
+    },
+    {
+      "path": "raw/search-crossref-001-citation-hallucination-large-language-models.txt",
+      "sha256": "f0e8fd1ff7ede1c85972201d91e41a73322d8da9542992465a1360a81e1abad7"
+    },
+    {
+      "path": "raw/search-semantic-scholar-001-citation-hallucination-large-language-models.txt",
+      "sha256": "954e079260f57f66e18fe2f386b6f98af5a4e24c17dbbbf5d1c6957b0674514c"
+    },
+    {
+      "path": "raw/search-arxiv-001-citation-hallucination-large-language-models.txt",
+      "sha256": "7f08e78b7f7e35c16e16a4ee3d8aac4ff5ad458884c898cfbd150212cf1e965a"
+    },
+    {
+      "path": "raw/search-openalex-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "sha256": "c661faac50bef8c29e3b99c6b84a4eeaf57562d015529d0bab288f6fa25291cf"
+    },
+    {
+      "path": "raw/search-crossref-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "sha256": "e1582f409bfb2aa81cfd607790f25a01c6f973135a3f0e1f697e6f35acaf4058"
+    },
+    {
+      "path": "raw/search-arxiv-002-fabricated-references-generative-ai-scientific-writing.txt",
+      "sha256": "da9d068968aaad6c0f9a421c853f06080f25f469f68f58fc8936e77394a55302"
+    },
+    {
+      "path": "raw/search-openalex-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "sha256": "545d80a092b5a5ae81b7035ddb6c41cf88ea887c0fd94b7352d8b0926eeb911f"
+    },
+    {
+      "path": "raw/search-crossref-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "sha256": "1461145dd48045eb6e85d9f6b1806fbe4ad63a01abc80faac9a462dc8a1d2918"
+    },
+    {
+      "path": "raw/search-arxiv-003-attribution-evaluation-of-llm-generated-text-with-citations.txt",
+      "sha256": "aeb0b073efcebff08efacdc72d09850a25eb050f06a61fb0bbb880e7a9a631a7"
+    },
+    {
+      "path": "raw/search-openalex-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "sha256": "ee4a6905919ada24b07e78db3878d313f6cbdcc02ac06846de45e70f76152a70"
+    },
+    {
+      "path": "raw/search-crossref-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "sha256": "5c4f5cee79516e741833f28543d267663e1c598bc540afe068566dd08441f1ca"
+    },
+    {
+      "path": "raw/search-arxiv-004-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "sha256": "19f40b85250b17a69a323208f8259adc802667df4850b2682bcd1c440b7abf84"
+    },
+    {
+      "path": "raw/search-openalex-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "sha256": "6bdde5669b40acc9a3931e3eda37c1b0505830980ef17273501fadf45f843636"
+    },
+    {
+      "path": "raw/search-crossref-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "sha256": "713f40ebde971dce448357199e5c45125cb53c640228e0672786ea7bc6780425"
+    },
+    {
+      "path": "raw/search-semantic-scholar-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "sha256": "972e129bcd0e1a2220efd40dea21114b7e850514b122cd6ce0704fdd10ed5944"
+    },
+    {
+      "path": "raw/search-arxiv-005-deep-research-agents-benchmark-literature-review-generation.txt",
+      "sha256": "af561ff4ac5aed961dec2b0d02a43f2857ef5c57bd36c775c62ddffff92ad25e"
+    },
+    {
+      "path": "raw/search-openalex-006-scientific-claim-verification-evidence-retrieval.txt",
+      "sha256": "67feedbb8b0a3f6ac0c52fcacd117bc40c3d2236bd2839669e8ea98598eeaa4c"
+    },
+    {
+      "path": "raw/search-crossref-006-scientific-claim-verification-evidence-retrieval.txt",
+      "sha256": "44a67f58cf9d7b9b0ac0bfc878147e214c6149fe0b19c687e443e65dfe7b6e7c"
+    },
+    {
+      "path": "raw/search-arxiv-006-scientific-claim-verification-evidence-retrieval.txt",
+      "sha256": "6e7c65c5dcd69f2344460fe13d1803c5e0973106233b7cbd5093f1c55e316cd6"
+    },
+    {
+      "path": "raw/search-openalex-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "sha256": "6b2a671e66de3735f99952b784fc0e869af711d56bdc81b21bc9190c9338b298"
+    },
+    {
+      "path": "raw/search-crossref-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "sha256": "6a4b380be67a81c1d3cd03d3e65065cc5c8ed8929032d205c9ea1714cf7a8b84"
+    },
+    {
+      "path": "raw/search-semantic-scholar-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "sha256": "a395748316ea488903f8a85ef301ed0aa3d1ccf3dbfb0abed2c176ed8fdb9896"
+    },
+    {
+      "path": "raw/search-arxiv-007-llm-literature-search-recall-systematic-review-screening.txt",
+      "sha256": "e75dd40371e15619f62c60bf5e7c5c64c65ed2bb184cae7ebd63256f78cdbba1"
+    },
+    {
+      "path": "raw/search-openalex-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "sha256": "419768007886838043993c11184c88cf0022b1280848fb2edd159adf2b9d70a0"
+    },
+    {
+      "path": "raw/search-crossref-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "sha256": "50696a08a7a11d2a35b9ae7adf9a37e068fb575eab2b0f62ae4500ff924c97e3"
+    },
+    {
+      "path": "raw/search-arxiv-008-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "sha256": "a5646724d7bedb367ecd6cc7d4381de35e72ad46305323d70a78028d71971e6f"
+    },
+    {
+      "path": "raw/search-semantic-scholar-001-fabricated-references-generative-ai-scientific-writing.txt",
+      "sha256": "8a835d7697a6dfb265324834f8ea38ed24128fd489e35398db3abba522c270a5"
+    },
+    {
+      "path": "raw/search-semantic-scholar-003-citation-verification-retrieval-augmented-generation-faithfulness.txt",
+      "sha256": "1a6f90ea24623954f7fb6bfac10ea125d6c494dd587161be7da7557b5cb8cfbc"
+    },
+    {
+      "path": "raw/search-semantic-scholar-003-attributed-question-answering-automatic-evaluation-of-cited-sources.txt",
+      "sha256": "c826fcc60bd7e62dfaf75fe139add2d26279db5fee2237b1027b45430282b3ae"
+    }
+  ],
+  "provenance_level": "engine_verified",
+  "queries": [
+    "citation hallucination large language models",
+    "fabricated references generative AI scientific writing",
+    "attribution evaluation of LLM generated text with citations",
+    "citation verification retrieval-augmented generation faithfulness",
+    "deep research agents benchmark literature review generation",
+    "scientific claim verification evidence retrieval",
+    "LLM literature search recall systematic review screening",
+    "attributed question answering automatic evaluation of cited sources"
+  ],
+  "question": "citation hallucination large language models; fabricated references generative AI scientific writing; attribution evaluation of LLM generated text with citations; citation verification retrieval-augmented generation faithfulness; deep research agents benchmark literature review generation; scientific claim verification evidence retrieval; LLM literature search recall systematic review screening; attributed question answering automatic evaluation of cited sources",
+  "retried_failures": 3,
+  "rforge_version": {
+    "commit": "unknown",
+    "date": "unknown",
+    "version": "dev"
+  },
+  "run_id": "184a44525ba5f73be933bf48e39af3c1",
+  "schema_version": "2",
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "timestamp": "2026-12-19T23:42:54.226182508Z"
+}

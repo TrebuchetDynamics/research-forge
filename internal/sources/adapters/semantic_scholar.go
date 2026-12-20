@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/core"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/fields"
 	"github.com/TrebuchetDynamics/research-forge/internal/sources/transport"
@@ -62,6 +63,7 @@ func (c SemanticScholarConnector) Search(ctx context.Context, query core.SourceQ
 				ArXivID:           strings.TrimPrefix(strings.TrimSpace(paper.ExternalIDs.ArXiv), "arXiv:"),
 				SemanticScholarID: paperID,
 			},
+			Authors:    semanticScholarAuthors(paper.Authors),
 			Year:       paper.Year,
 			Abstract:   strings.TrimSpace(paper.Abstract),
 			Venue:      strings.TrimSpace(paper.Venue),
@@ -85,6 +87,7 @@ type semanticScholarPaper struct {
 	PaperID         string                       `json:"paperId"`
 	Title           string                       `json:"title"`
 	Abstract        string                       `json:"abstract"`
+	Authors         []semanticScholarAuthor      `json:"authors"`
 	Year            int                          `json:"year"`
 	PublicationDate string                       `json:"publicationDate"`
 	Venue           string                       `json:"venue"`
@@ -92,6 +95,22 @@ type semanticScholarPaper struct {
 	IsOpenAccess    bool                         `json:"isOpenAccess"`
 	OpenAccessPDF   semanticScholarOpenAccessPDF `json:"openAccessPdf"`
 	ExternalIDs     semanticScholarExternalIDs   `json:"externalIds"`
+}
+
+// Authors are kept whenever a response carries them. The search request's
+// field list is deliberately unchanged: it is part of the recorded benchmark
+// requests (internal/benchmarks/testdata/discovery-replay), so naming
+// "authors" there needs a new recording.
+type semanticScholarAuthor struct {
+	Name string `json:"name"`
+}
+
+func semanticScholarAuthors(authors []semanticScholarAuthor) []library.Author {
+	names := make([]string, 0, len(authors))
+	for _, author := range authors {
+		names = append(names, author.Name)
+	}
+	return authorsFromDisplayNames(names)
 }
 
 type semanticScholarOpenAccessPDF struct {
@@ -194,6 +213,7 @@ func sourceRecordFromSemanticScholarPaper(paper semanticScholarPaper) core.Sourc
 			ArXivID:           strings.TrimPrefix(strings.TrimSpace(paper.ExternalIDs.ArXiv), "arXiv:"),
 			SemanticScholarID: paperID,
 		},
+		Authors:    semanticScholarAuthors(paper.Authors),
 		Year:       paper.Year,
 		Abstract:   strings.TrimSpace(paper.Abstract),
 		Venue:      strings.TrimSpace(paper.Venue),

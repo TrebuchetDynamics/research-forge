@@ -1,0 +1,83 @@
+{
+  "budget": {
+    "depth": "standard",
+    "max_query_variants": 10,
+    "max_sources": 5,
+    "max_api_calls": 50,
+    "low_yield_threshold": 2,
+    "saturation_queries": 3,
+    "max_consecutive_errors": 5
+  },
+  "stop_reason": "completed",
+  "requests_used": 40,
+  "coverage": {
+    "unique_records": 682,
+    "queries": [
+      {
+        "query": "citation hallucination large language models",
+        "new_unique": 96,
+        "complete": true
+      },
+      {
+        "query": "fabricated references generative AI scientific writing",
+        "new_unique": 90,
+        "complete": true
+      },
+      {
+        "query": "attribution evaluation of LLM generated text with citations",
+        "new_unique": 70,
+        "complete": false
+      },
+      {
+        "query": "citation verification retrieval-augmented generation faithfulness",
+        "new_unique": 85,
+        "complete": true
+      },
+      {
+        "query": "deep research agents benchmark literature review generation",
+        "new_unique": 93,
+        "complete": true
+      },
+      {
+        "query": "scientific claim verification evidence retrieval",
+        "new_unique": 64,
+        "complete": false
+      },
+      {
+        "query": "LLM literature search recall systematic review screening",
+        "new_unique": 88,
+        "complete": true
+      },
+      {
+        "query": "attributed question answering automatic evaluation of cited sources",
+        "new_unique": 96,
+        "complete": true
+      }
+    ],
+    "consecutive_low_yield": 0
+  },
+  "consecutive_errors": 0,
+  "schemaVersion": "1",
+  "createdAt": "2026-12-19T23:38:15Z",
+  "queries": [
+    "citation hallucination large language models",
+    "fabricated references generative AI scientific writing",
+    "attribution evaluation of LLM generated text with citations",
+    "citation verification retrieval-augmented generation faithfulness",
+    "deep research agents benchmark literature review generation",
+    "scientific claim verification evidence retrieval",
+    "LLM literature search recall systematic review screening",
+    "attributed question answering automatic evaluation of cited sources"
+  ],
+  "sources": [
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "arxiv"
+  ],
+  "limit": 25,
+  "results": 749,
+  "deduped": 682,
+  "failures": 2,
+  "resumed": true
+}

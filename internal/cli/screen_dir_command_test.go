@@ -893,3 +893,39 @@ func TestScreenDirMissingIdentifier(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The same paper arrives once per source hit. Rows stay one per saved record,
+// but a reviewer must not screen a blank row when another hit for the same
+// paper already carries the abstract, authors or year.
+func TestScreenDirQueueFillsBlankFieldsFromSamePaperHits(t *testing.T) {
+	dir := makeScreenDirTopicDir(t, []map[string]any{
+		{"Title": "Text with citations", "Identifiers": map[string]any{"DOI": "10.1/shared"}, "SourceRefs": []map[string]any{{"Source": "openalex"}}},
+		{"Title": "Text with citations", "Identifiers": map[string]any{"DOI": " 10.1/shared "}, "Year": 2023, "Abstract": "Shared abstract.",
+			"Authors": []map[string]any{{"Given": "Tianyu", "Family": "Gao"}}, "SourceRefs": []map[string]any{{"Source": "crossref"}}},
+		{"Title": "Other paper", "Identifiers": map[string]any{"DOI": "10.1/other"}, "Abstract": "Own abstract.", "SourceRefs": []map[string]any{{"Source": "arxiv"}}},
+	})
+	out := filepath.Join(dir, "queue.csv")
+	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
+	if code := Execute([]string{"screen", "queue", "--dir", dir, "--out", out}, stdout, stderr); code != 0 {
+		t.Fatalf("queue exit = %d: %s%s", code, stdout, stderr)
+	}
+	header, rows := readCSV(t, out)
+	col := map[string]int{}
+	for i, h := range header {
+		col[h] = i
+	}
+	if len(rows) != 3 {
+		t.Fatalf("queue rows = %d, want 3 (one per saved record)", len(rows))
+	}
+	for i, row := range rows[:2] {
+		if row[col["abstract"]] != "Shared abstract." || row[col["authors"]] != "T. Gao" || row[col["year"]] != "2023" {
+			t.Errorf("row %d = %v, want abstract, authors and year from the same paper", i, row)
+		}
+	}
+	if rows[0][col["source"]] != "openalex" || rows[1][col["source"]] != "crossref" {
+		t.Errorf("sources = %q, %q; each row keeps its own source", rows[0][col["source"]], rows[1][col["source"]])
+	}
+	if rows[2][col["abstract"]] != "Own abstract." || rows[2][col["authors"]] != "" {
+		t.Errorf("unrelated row changed: %v", rows[2])
+	}
+}

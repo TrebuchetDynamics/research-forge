@@ -1,0 +1,25 @@
+10.48550/arxiv.2511.07685	ResearchRubrics: A Benchmark of Prompts and Rubrics For Evaluating Deep Research Agents
+10.48550/arxiv.2512.17776	DEER: A Benchmark for Evaluating Deep Research Agents on Expert Report Generation
+10.48550/arxiv.2602.05975	SAGE: Benchmarking and Improving Retrieval for Deep Research Agents
+10.48550/arxiv.2508.12752	Deep Research: A Survey of Autonomous Research Agents
+10.52202/087201-0017	MLGym: A New Framework and Benchmark for Advancing AI Research Agents
+10.48550/arxiv.2610.29346	Benchmarking and Error Analysis of Deep Search and Deep Research LLM Agents
+10.48550/arxiv.2307.13854	Autonomous Tester Agent Benchmark
+10.2196/88195	Deep Research Agents: Major Breakthrough or Incremental Progress for Medical AI?
+10.1007/s10618-022-00831-6	Counterfactual explanations and how to find them: literature review and benchmarking
+10.48550/arxiv.2508.04183	Characterizing Deep Research: A Benchmark and Formal Definition
+10.48550/arxiv.2505.14963	MedBrowseComp: Benchmarking Medical Deep Research and Computer Use
+10.18653/v1/2026.rag4reports-1.8	A Pipeline to Bootstrap the Evaluation of Retrieval-Augmented Generation for the Automation of Systematic Reviews in Computer Science
+10.48550/arxiv.2604.25256	AutoResearchBench: Benchmarking AI Agents on Complex Scientific Literature Discovery
+10.48550/arxiv.2606.18648	Deep Research in Physical Sciences: A Multi-Agent Framework and Comprehensive Benchmark
+10.1007/s10489-022-04105-y	A review of cooperative multi-agent deep reinforcement learning
+10.18653/v1/2026.acl-long.1586	DeepFact: Co-Evolving Benchmarks and Agents for Deep Research Factuality
+10.48550/arxiv.2611.34852	DRBench Pro: A Knowledge-Centric Benchmark for Professional Deep Research Agents
+10.48550/arxiv.2610.18092	LifeSearch: Benchmarking Deep Research Agents for Real-World Life and Productivity
+10.48550/arxiv.2512.00986	ADRA-Bank: A Modular Benchmark for Academic Deep Research Agents
+10.48550/arxiv.2608.14747	WANDR: A Benchmark for Wide and Deep Research
+10.48550/arxiv.2611.20045	Security of Deep Research Agents: Attack Surface, Defenses, Benchmarks, and Agenda Seeding against Research Planning
+10.48550/arxiv.2405.14573	AndroidWorld: A Dynamic Benchmarking Environment for Autonomous Agents
+10.48550/arxiv.2606.19749	Benchmarking Agentic Review Systems
+10.3390/superintelligence1020008	Large Language Model Agents for Autonomous Scientific Research: A Lifecycle Survey of Methods, Systems, Benchmarks, and Risks
+10.48550/arxiv.2601.08536	DeepResearch Bench II: Diagnosing Deep Research Agents via Rubrics from Expert Reports

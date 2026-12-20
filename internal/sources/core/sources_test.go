@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"testing"
+
+	"github.com/TrebuchetDynamics/research-forge/internal/library"
 )
 
 type fakeConnector struct{}
@@ -61,5 +63,18 @@ func TestPaperRecordsSkipsMalformedSourceRecords(t *testing.T) {
 	}
 	if len(papers) != 1 || papers[0].Title != "Good paper" {
 		t.Fatalf("PaperRecords = %#v, want only the valid record", papers)
+	}
+}
+
+func TestPaperRecordsCarriesAuthors(t *testing.T) {
+	papers, err := PaperRecords(SourceResponse{Records: []SourceRecord{{
+		Source: "test", Title: "Authored paper", Identifiers: Identifiers{DOI: "10.1/authored"},
+		Authors: []library.Author{{Given: " Ada ", Family: "Lovelace"}, {}},
+	}}})
+	if err != nil {
+		t.Fatalf("PaperRecords returned error: %v", err)
+	}
+	if len(papers) != 1 || len(papers[0].Authors) != 1 || papers[0].Authors[0] != (library.Author{Given: "Ada", Family: "Lovelace"}) {
+		t.Fatalf("authors = %#v, want one normalized author", papers)
 	}
 }

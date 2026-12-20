@@ -40,14 +40,17 @@ type SourceRecord struct {
 	SourceID    string
 	Title       string
 	Identifiers Identifiers
-	Year        int
-	Abstract    string
-	Venue       string
-	Publisher   string
-	URLs        []string
-	License     string
-	OpenAccess  bool
-	Metadata    map[string]string
+	// Authors is omitted when empty so records from sources without author
+	// data serialize exactly as before.
+	Authors    []library.Author `json:",omitempty"`
+	Year       int
+	Abstract   string
+	Venue      string
+	Publisher  string
+	URLs       []string
+	License    string
+	OpenAccess bool
+	Metadata   map[string]string
 }
 
 // SourceResponse is the normalized response from a SourceConnector.
@@ -64,6 +67,7 @@ func PaperRecords(response SourceResponse) ([]library.PaperRecord, error) {
 	for _, record := range response.Records {
 		paper, err := library.NewPaperRecord(library.PaperRecordInput{
 			Title:    record.Title,
+			Authors:  record.Authors,
 			Abstract: record.Abstract,
 			Identifiers: library.Identifiers{
 				DOI:               record.Identifiers.DOI,

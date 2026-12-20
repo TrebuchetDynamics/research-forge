@@ -1,0 +1,25 @@
+	Drivers' attention detection: a systematic literature review
+10.3390/electronics14081557	Trust and Trustworthiness from Human-Centered Perspective in HRI -- A Systematic Literature Review
+10.1109/access.2026.3729738	LLM-Based Test Oracles: Source-of-Authority Taxonomy -- A Systematic Literature Review
+10.1007/s10462-025-11186-x	Context in object detection: a systematic literature review
+	Prompt-Driven Code Summarization: A Systematic Literature Review
+	Machine Vision in the Context of Robotics: A Systematic Literature Review
+	Operationalizing Responsible AI in MLOps and ML Production: A Systematic Literature Review
+10.1007/s10207-026-01326-x	eBPF-Based Cybersecurity Mechanisms: A Systematic Literature Review
+10.1016/j.future.2023.12.013	Ontologies in Digital Twins: A Systematic Literature Review
+	Relating Edge Computing and Microservices by means of Architecture Approaches and Features, Orchestration, Choreography, and Offloading: A Systematic Literature Review
+	Infusion of Blockchain to Establish Trustworthiness in AI Supported Software Evolution: A Systematic Literature Review
+	Metrics, KPIs, and Taxonomy for Data Valuation and Monetisation -- A Systematic Literature Review
+	Crowd-based Multi-Predicate Screening of Papers in Literature Reviews
+	NLP-assisted software testing: A systematic mapping of the literature
+10.2174/9781608057450113010005	Fragment Descriptors in Virtual Screening
+	A Systematic Literature Review of Automated Techniques for Functional GUI Testing of Mobile Applications
+	AI Literature Review Suite
+10.1145/3563044	Blockchain for Genomics: A Systematic Literature Review
+	Writing literature reviews with AI: principles, hurdles and some lessons learned
+10.1145/3572960.3572980	Neural Rankers for Effective Screening Prioritisation in Medical Systematic Review Literature Search
+10.1080/09669760.2022.2107491	A Systematic Review of Computational Thinking in Early Ages
+	Crowdsourcing Paper Screening in Systematic Literature Reviews
+	Auxiliary uncertainty signals for LLM-assisted systematic review screening: a benchmark across eight Cohen drug-class reviews
+	Automated MeSH Term Suggestion for Effective Query Formulation in Systematic Reviews Literature Search
+	LGAR: Zero-Shot LLM-Guided Neural Ranking for Abstract Screening in Systematic Literature Reviews

@@ -1644,7 +1644,7 @@ func executeSearchBatchRunContext(ctx context.Context, interruptSignal func() sy
 		return writeJSON(stdout, exitCode, payload)
 	}
 	fmt.Fprintf(stdout, "job: %s\n", job.Job().ID)
-	fmt.Fprintf(stdout, "searched %d querie(s) across %d source(s): %d records, %d deduped, %d failure(s), %d skipped source(s)\n", len(queries), len(batch.Sources), len(allPapers), len(deduped), failureCount, skippedCount)
+	fmt.Fprintf(stdout, "searched %s across %d source(s): %d records, %d deduped, %d failure(s), %d skipped source(s)\n", searchQueryCount(len(queries)), len(batch.Sources), len(allPapers), len(deduped), failureCount, skippedCount)
 	if resuming {
 		fmt.Fprintln(stdout, "resumed from checkpoint")
 	}
@@ -2099,12 +2099,20 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	if err != nil {
 		return writeError(stdout, stderr, opts, 1, "search_resume_output_snapshot_failed", err.Error())
 	}
-	relativePaths := []string{"results.jsonl", "failures.jsonl"}
+	// The derived files are rewritten with the recovered records, so a
+	// resumed directory never pairs new results with a stale deduplicated set.
+	relativePaths := []string{"results.jsonl", "results-deduped.jsonl", "results.md", "failures.jsonl"}
 	if stateExists {
 		relativePaths = append(relativePaths, searchBatchStateFile)
 	}
 	if manifestExists {
 		relativePaths = append(relativePaths, "manifest.json")
+	}
+	// Stats are opt-in for a batch; refresh them only where one wrote them.
+	refreshStats := false
+	if info, statErr := os.Lstat(filepath.Join(outDir, "search-stats.txt")); statErr == nil && info.Mode().IsRegular() {
+		refreshStats = true
+		relativePaths = append(relativePaths, "search-stats.txt")
 	}
 	output, err := beginStagedOutputTransaction(outDir, append(relativePaths, raw.paths...))
 	if err != nil {
@@ -2134,6 +2142,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 	}
 
 	results, newFailures := 0, 0
+	allPapers := append([]library.PaperRecord{}, priorPapers...)
 	state.RetriedOutsideJob = state.JobID != ""
 	originalState := state
 	for i, f := range pending {
@@ -2179,6 +2188,7 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 				}
 				results++
 			}
+			allPapers = append(allPapers, papers...)
 			return rawPath, nil
 		},
 	})
@@ -2189,6 +2199,19 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 			}
 		}
 		return writeError(stdout, stderr, opts, 1, "search_resume_failed", runErr.Error())
+	}
+	resumeQueries, resumeSources := searchResumeScope(manifest, manifestExists, state, pending)
+	deduped := dedupeSearchBatchPapers(allPapers)
+	if err := writeSearchBatchJSONL(filepath.Join(workOutDir, "results-deduped.jsonl"), deduped); err != nil {
+		return writeError(stdout, stderr, opts, 1, "search_resume_write_failed", err.Error())
+	}
+	if err := writeSearchBatchMarkdown(filepath.Join(workOutDir, "results.md"), deduped, state.Failures); err != nil {
+		return writeError(stdout, stderr, opts, 1, "search_resume_write_failed", err.Error())
+	}
+	if refreshStats {
+		if err := writeSearchBatchStats(filepath.Join(workOutDir, "search-stats.txt"), resumeSources, len(resumeQueries), len(allPapers), len(deduped), state.Failures); err != nil {
+			return writeError(stdout, stderr, opts, 1, "search_resume_write_failed", err.Error())
+		}
 	}
 	for _, failure := range state.Failures {
 		if err := writeJSONLine(newFailuresFile, failure); err != nil {
@@ -2223,14 +2246,82 @@ func executeSearchResume(args []string, stdout, stderr io.Writer, opts globalOpt
 		}
 		return writeError(stdout, stderr, opts, 1, "search_resume_output_commit_failed", err.Error())
 	}
-	payload := map[string]any{"resumed": len(pending), "results": results, "newFailures": newFailures, "totalResults": len(priorPapers) + results, "stop_reason": state.StopReason, "requests_used": state.RequestsUsed, "budget": state.Budget, "coverage": state.Coverage}
+	// The retry replaced files the batch receipt hashed. Record the directory's
+	// current state under the same action, so it stays the latest search run.
+	receiptOutputs := []string{}
+	receiptNames := append([]string{}, relativePaths...)
+	for _, pair := range state.Completed {
+		if pair.RawFile != "" {
+			receiptNames = append(receiptNames, pair.RawFile)
+		}
+	}
+	for _, name := range receiptNames {
+		if info, statErr := os.Lstat(filepath.Join(outDir, name)); statErr == nil && info.Mode().IsRegular() {
+			receiptOutputs = append(receiptOutputs, filepath.Join(outDir, name))
+		}
+	}
+	// A failures file can name only sources. The receipt still needs a question.
+	question := strings.Join(resumeQueries, "; ")
+	if question == "" {
+		question = "search resume: " + strings.Join(resumeSources, ", ")
+	}
+	if resumeQueries == nil {
+		resumeQueries = []string{}
+	}
+	run, err := recordEngineRun(outDir, "search.batch", map[string]any{"question": question, "queries": resumeQueries, "sources": resumeSources, "limit": limit, "retried_failures": len(pending)}, receiptOutputs, "")
+	if err != nil {
+		// As in search batch: outputs without a current receipt do not stay.
+		err = output.rollback(err)
+		if stateExists {
+			if usageErr := preserveSearchBatchUsage(outDir, originalState, state); usageErr != nil {
+				err = fmt.Errorf("%w; preserve accounting: %v", err, usageErr)
+			}
+		}
+		return writeError(stdout, stderr, opts, 1, "search_resume_provenance_failed", err.Error())
+	}
+	payload := map[string]any{"run_id": run.RunID, "provenance_level": run.Level, "resumed": len(pending), "results": results, "newFailures": newFailures, "totalResults": len(priorPapers) + results, "stop_reason": state.StopReason, "requests_used": state.RequestsUsed, "budget": state.Budget, "coverage": state.Coverage}
 	publishDiagnostics(payload, manifest.Diagnostics, stderr, opts.JSON)
 	if opts.JSON {
 		return writeJSON(stdout, 0, payload)
 	}
-	fmt.Fprintf(stdout, "resumed %d failed quer(ies): %d records, %d still failed\n", len(pending), results, newFailures)
+	fmt.Fprintf(stdout, "resumed %d failed %s: %d records, %d still failed\n", len(pending), searchQueryNoun(len(pending)), results, newFailures)
 	fmt.Fprintln(stdout, "tip: for interrupted sweeps, `rforge search batch --resume --out <dir>` also completes never-run queries from the checkpoint")
 	return 0
+}
+
+// searchResumeScope names the queries and sources a resumed directory covers:
+// the saved sweep when one exists, otherwise only the retried failures.
+func searchResumeScope(manifest searchBatchManifest, manifestExists bool, state search.BatchState, pending []searchBatchFailure) (queries, sourceNames []string) {
+	switch {
+	case manifestExists && len(manifest.Queries) > 0:
+		queries, sourceNames = manifest.Queries, manifest.Sources
+	case len(state.Queries) > 0:
+		queries, sourceNames = state.Queries, state.Sources
+	}
+	if len(queries) > 0 {
+		return queries, sourceNames
+	}
+	for _, f := range pending {
+		if f.Query != "" && !slices.Contains(queries, f.Query) {
+			queries = append(queries, f.Query)
+		}
+		if f.Source != "" && !slices.Contains(sourceNames, f.Source) {
+			sourceNames = append(sourceNames, f.Source)
+		}
+	}
+	return queries, sourceNames
+}
+
+// searchQueryNoun returns "query" for one and "queries" otherwise.
+func searchQueryNoun(n int) string {
+	if n == 1 {
+		return "query"
+	}
+	return "queries"
+}
+
+func searchQueryCount(n int) string {
+	return fmt.Sprintf("%d %s", n, searchQueryNoun(n))
 }
 
 // searchResumeLimit recovers the limit used by the original sweep from the

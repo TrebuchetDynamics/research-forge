@@ -1,0 +1,25 @@
+	RerrFact: Reduced Evidence Retrieval Representations for Scientific Claim Verification
+	LLM-based Corroborating and Refuting Evidence Retrieval for Scientific Claim Verification
+	Claim2Source at CheckThat! 2026: Improving Multilingual Scientific Claim-Source Retrieval with Verification-based Re-Ranking
+10.1145/3731120.3744614	The Next Phase of Scientific Fact-Checking: Advanced Evidence Retrieval from Complex Structured Academic Papers
+	MEVER: Multi-Modal and Explainable Claim Verification with Graph-based Evidence Retrieval
+	BERT for Evidence Retrieval and Claim Verification
+	IPPOG : Bridging the gap between science education at school and modern scientific research
+	Scientific Claim Verification with VERT5ERINI
+	SciClaimHunt: A Large Dataset for Evidence-based Scientific Claim Verification
+	Overview of CheckThat! 2020: Automatic Identification and Verification of Claims in Social Media
+10.1145/3746252.3760822	+VeriRel: Verification Feedback to Enhance Document Retrieval for Scientific Fact Checking
+	Do Methods Support the Claims? Intra-Paper Verification for Peer Review
+10.1108/ftinr-09-2025-0088	Domain-specific information retrieval
+	Scientific Claim-Source Retrieval Revisited: A Comparative Study of Style Transfer and Re-Ranking
+	SciFact-Open: Towards open-domain scientific claim verification
+10.1007/s10791-018-9343-0	Overcoming low-utility facets for complex answer retrieval
+	Comparing Knowledge Sources for Open-Domain Scientific Claim Verification
+10.1145/3805712.3808368	Peerispect: Claim Verification in Scientific Peer Reviews
+	MuSciClaims: Multimodal Scientific Claim Verification
+	From Relevance to Utility: Evidence Retrieval with Feedback for Fact Verification
+	DocMemo: Dynamic Evidence Discovery via Probabilistic Memory-Guided Retrieval for Multi-Modal Document Understanding
+	When Retrieval Helps and Distracts: Evaluating Evidence-Generating LLMs for Biomedical Claim Verification
+	Complex Claim Verification with Evidence Retrieved in the Wild
+	Graph-based Retrieval for Claim Verification over Cross-Document Evidence
+	Abstract, Rationale, Stance: A Joint Model for Scientific Claim Verification
