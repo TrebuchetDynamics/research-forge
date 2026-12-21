@@ -16,7 +16,7 @@ import (
 )
 
 const ossUsage = "usage: rforge oss <search-plan|search|inventory-check|inventory-report|inventory-roadmap|inventory-drift|inventory-refresh|inventory-policy|add|list|clone|refresh|scan|disposition|report|note|license-check>"
-const ossSearchUsage = "rforge oss search --query <text> [--sources github,gitlab] [--limit N] --out <dir>"
+const ossSearchUsage = "rforge oss search --query <text> [--sources github,gitlab,codeberg] [--limit N] --out <dir>"
 
 func executeOSSSearch(args []string, stdout, stderr io.Writer, opts globalOptions) int {
 	usage := func() int { return writeError(stdout, stderr, opts, 2, "usage", "usage: "+ossSearchUsage) }

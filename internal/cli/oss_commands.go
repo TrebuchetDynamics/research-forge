@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -220,16 +222,21 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		fmt.Fprintf(stdout, "cloned OSS repository %s to %s at %s\n", result.Name, result.Path, result.Commit)
 		return 0
 	case "refresh":
+		if slices.Contains(args[1:], "--all") || slices.Contains(args[1:], "--due") {
+			return executeOSSRefreshAll(args[1:], registry, stdout, stderr, opts)
+		}
 		name, metadata, ok := parseOSSRefresh(args[1:])
 		if !ok {
-			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo|host/path|https://host/path> [--interval <interval>] [--stale] [--archived] | --fetch [--stale-after 18mo]")
+			return writeError(stdout, stderr, opts, 2, "usage", "usage: rforge --project <path> oss refresh <owner/repo|host/path|https://host/path> [--interval <interval>] [--stale] [--archived] | --fetch [--stale-after 18mo]; or: oss refresh --all --fetch [--due] [--stale-after 18mo]")
 		}
 		study, err := oss.NewRepositoryStudy(oss.RepositoryStudyInput{Name: name})
 		if err != nil {
 			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
 		}
 		name = study.Name
-		if err := registry.RefreshMetadata(name, metadata); err != nil {
+		if err := registry.RefreshMetadata(name, metadata); errors.Is(err, oss.ErrInvalidRefreshInterval) {
+			return writeError(stdout, stderr, opts, 2, "invalid_refresh_interval", err.Error())
+		} else if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_refresh_failed", fmt.Sprintf("refresh metadata: %v", err))
 		}
 		if opts.JSON {
@@ -246,13 +253,16 @@ func executeOSS(args []string, stdout, stderr io.Writer, opts globalOptions) int
 		if err == oss.ErrInvalidReference {
 			return writeError(stdout, stderr, opts, 2, "invalid_repository", err.Error())
 		}
+		if errors.Is(err, oss.ErrNotCloned) {
+			return writeError(stdout, stderr, opts, 1, "oss_not_cloned", fmt.Sprintf("%s is not cloned; run rforge --project %q oss clone %s", name, opts.Project, name))
+		}
 		if err != nil {
 			return writeError(stdout, stderr, opts, 1, "oss_scan_failed", fmt.Sprintf("write scan: %v", err))
 		}
 		if opts.JSON {
 			return writeJSON(stdout, 0, map[string]any{"scan": scan})
 		}
-		fmt.Fprintf(stdout, "wrote OSS scan %s\n", scan.Path)
+		fmt.Fprintf(stdout, "wrote OSS scan %s: %d of %d files match\n", scan.Path, scan.FilesMatched, scan.FilesScanned)
 		return 0
 	case "report":
 		area, ok := parseOSSReport(args[1:])
@@ -521,4 +531,58 @@ func parseOSSRefresh(args []string) (string, oss.RefreshMetadata, bool) {
 		return "", oss.RefreshMetadata{}, false
 	}
 	return args[0], metadata, true
+}
+
+const ossRefreshAllUsage = "usage: rforge --project <path> oss refresh --all --fetch [--due] [--stale-after 18mo]"
+
+// executeOSSRefreshAll refreshes every study in one run. It exits 1 when a
+// study failed, after saving the studies that succeeded.
+func executeOSSRefreshAll(args []string, registry oss.Registry, stdout, stderr io.Writer, opts globalOptions) int {
+	all, fetch, due, months := false, false, false, 18
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--all":
+			all = true
+		case "--fetch":
+			fetch = true
+		case "--due":
+			due = true
+		case "--stale-after":
+			parsed, ok := 0, false
+			if i+1 < len(args) {
+				parsed, ok = parseMonths(args[i+1])
+			}
+			if !ok {
+				return writeError(stdout, stderr, opts, 2, "usage", ossRefreshAllUsage)
+			}
+			months = parsed
+			i++
+		default:
+			return writeError(stdout, stderr, opts, 2, "usage", ossRefreshAllUsage)
+		}
+	}
+	if !all || !fetch {
+		return writeError(stdout, stderr, opts, 2, "usage", ossRefreshAllUsage)
+	}
+	outcomes, err := registry.RefreshAll(months, due, time.Now().UTC())
+	if err != nil {
+		return writeError(stdout, stderr, opts, 1, "oss_refresh_failed", fmt.Sprintf("refresh metadata: %v", err))
+	}
+	code := 0
+	for _, outcome := range outcomes {
+		if outcome.Status == "failed" {
+			code = 1
+		}
+	}
+	if opts.JSON {
+		return writeJSON(stdout, code, map[string]any{"results": outcomes})
+	}
+	for _, outcome := range outcomes {
+		line := outcome.Status + " " + outcome.Name
+		if outcome.Detail != "" {
+			line += ": " + outcome.Detail
+		}
+		fmt.Fprintln(stdout, line)
+	}
+	return code
 }

@@ -17,6 +17,7 @@ func TestWriteTopicScanMetadataAndAreaReport(t *testing.T) {
 	if err := registry.Add(study); err != nil {
 		t.Fatalf("Add returned error: %v", err)
 	}
+	writeScanFixture(t, filepath.Join(projectPath, "opensource", "clones", "owner", "repo"), "README.md", "Deduplication\n")
 	scan, err := WriteTopicScan(projectPath, "owner/repo", "deduplication")
 	if err != nil {
 		t.Fatalf("WriteTopicScan returned error: %v", err)

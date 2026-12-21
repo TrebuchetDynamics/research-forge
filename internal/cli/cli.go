@@ -4328,7 +4328,7 @@ func helpSections() []helpSection {
 			Name: "oss", Description: "Discover open-source repositories and study selected projects.",
 			Commands: []helpCommand{
 				{Usage: "rforge oss search-plan --query <text> [--ecosystem all|go|python|js|rust|data]", Description: "Plan discovery across forges and registries without making requests."},
-				{Usage: ossSearchUsage, Description: "Save ranked GitHub and GitLab records and a receipt (default 25 per forge)."},
+				{Usage: ossSearchUsage, Description: "Save ranked GitHub and GitLab records and a receipt (default 25 per forge). Codeberg is opt-in."},
 				{Usage: "rforge oss inventory-check <manifest.json>", Description: "Validate the OSS inventory."},
 				{Usage: "rforge oss inventory-report <manifest.json> [--area <area>]", Description: "Summarize the inventory by area."},
 				{Usage: "rforge oss inventory-roadmap <manifest.json> --todo <CHECKLIST.md>", Description: "Compare planned work with the checklist."},
@@ -4336,6 +4336,8 @@ func helpSections() []helpSection {
 				{Usage: "rforge oss inventory-refresh <manifest.json> --source github [--base-url <url>]", Description: "Refresh GitHub metadata."},
 				{Usage: "rforge oss inventory-policy <manifest.json> [--stale-after 18mo] [--now <rfc3339>]", Description: "Check inventory policy and freshness."},
 				{Usage: "rforge --project <path> oss add|list|clone|refresh|scan|disposition|report|note|license-check", Description: "Manage repository studies in a project."},
+				{Usage: "rforge --project <path> oss refresh --all --fetch [--due] [--stale-after 18mo]", Description: "Refresh every study from its forge in one run; --due reads only studies whose interval has passed."},
+				{Usage: "rforge --project <path> oss scan <name> --topic <topic>", Description: "Record which files of the local clone mention the topic (paths, counts and line numbers only)."},
 			},
 		},
 		{

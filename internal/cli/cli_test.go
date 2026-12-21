@@ -3710,8 +3710,24 @@ func TestExecuteOSSScanAndReport(t *testing.T) {
 	}
 	stdout := new(bytes.Buffer)
 	stderr := new(bytes.Buffer)
+	// A scan needs a clone: without one it must say so, not write an empty result.
+	if code := Execute([]string{"--json", "--project", dir, "oss", "scan", "owner/repo", "--topic", "deduplication"}, stdout, stderr); code != 1 || !strings.Contains(stdout.String()+stderr.String(), `"code":"oss_not_cloned"`) {
+		t.Fatalf("oss scan without a clone: exit code = %d, output = %s%s", code, stdout, stderr)
+	}
+	clone := filepath.Join(dir, "opensource", "clones", "owner", "repo")
+	if err := os.MkdirAll(clone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "README.md"), []byte("Record deduplication\nother\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
 	if code := Execute([]string{"--json", "--project", dir, "oss", "scan", "owner/repo", "--topic", "deduplication"}, stdout, stderr); code != 0 {
 		t.Fatalf("oss scan exit code = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"FilesMatched":1`) || !strings.Contains(stdout.String(), `"Path":"README.md"`) || strings.Contains(stdout.String(), "Record") {
+		t.Fatalf("scan output = %s", stdout.String())
 	}
 	stdout.Reset()
 	stderr.Reset()
@@ -4375,6 +4391,14 @@ func TestExecuteOSSAddAcceptsURLAndHostPath(t *testing.T) {
 			}
 			mustRunCLI(t, "--project", dir, "oss", "refresh", url+".git", "--stale")
 			mustRunCLI(t, "--project", dir, "oss", "note", url)
+			// A scan reads the clone, which lives under the same host/path name.
+			clone := filepath.Join(dir, "opensource", "clones", filepath.FromSlash(name))
+			if err := os.MkdirAll(clone, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(clone, "README.md"), []byte("design notes\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			mustRunCLI(t, "--project", dir, "oss", "scan", name, "--topic", "design")
 			for _, file := range []string{"notes/" + name + "/general.md", "scans/" + name + "/design.json"} {
 				if _, err := os.Stat(filepath.Join(dir, "opensource", file)); err != nil {

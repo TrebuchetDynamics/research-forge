@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // htmlTagRe matches HTML tags for stripping.
@@ -98,19 +99,71 @@ func NormalizeORCID(value string) string {
 	return value
 }
 
+// Words that mark a display name as a group, which has no given name. The
+// second set also occurs as a family name ("Tim Group"), so it marks a group
+// only in a name of three or more words with no comma, initial or suffix.
+var (
+	groupNameWords = map[string]bool{
+		"collaboration": true, "collaborations": true, "collaborators": true, "consortium": true,
+		"committee": true, "investigators": true, "initiative": true, "society": true,
+		"association": true, "organization": true, "organisation": true, "institute": true,
+		"university": true,
+	}
+	longGroupNameWords = map[string]bool{"group": true, "team": true, "council": true, "network": true, "alliance": true}
+)
+
+func isNameSuffix(word string) bool {
+	switch strings.ToLower(strings.TrimSuffix(word, ".")) {
+	case "jr", "sr", "ii", "iii", "iv":
+		return true
+	}
+	return false
+}
+
 // SplitPersonName splits a display name into given and family parts. Sources
 // that return one string per author give no structure, so the last word is
-// taken as the family name unless the name is written "Family, Given". Names
-// with particles or family-first order are therefore approximate.
+// taken as the family name unless the name is written "Family, Given". A
+// generational suffix stays with the family name ("King Jr."), and a group
+// such as "ATLAS Collaboration" is one family name. Names with particles or
+// family-first order are therefore approximate.
 func SplitPersonName(name string) (given, family string) {
-	name = CompactSpace(name)
-	if before, after, ok := strings.Cut(name, ","); ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
-		return strings.TrimSpace(after), strings.TrimSpace(before)
+	name = strings.TrimSpace(strings.Trim(CompactSpace(name), ","))
+	words := strings.Fields(name)
+	// An initial or a suffix marks a person ("Elizabeth A. Council").
+	longGroup := len(words) >= 3 && !strings.Contains(name, ",")
+	for _, word := range words {
+		if isNameSuffix(word) || utf8.RuneCountInString(strings.TrimSuffix(word, ".")) == 1 {
+			longGroup = false
+		}
 	}
-	name = strings.TrimSpace(strings.Trim(name, ","))
-	idx := strings.LastIndex(name, " ")
-	if idx < 0 {
-		return "", name
+	for _, word := range words {
+		word = strings.ToLower(strings.Trim(word, ".,;:()"))
+		if groupNameWords[word] || longGroupNameWords[word] && longGroup {
+			return "", name
+		}
 	}
-	return name[:idx], name[idx+1:]
+	var parts []string
+	for _, part := range strings.Split(name, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	suffix := ""
+	// After a lone family name the letters are initials ("Smith, JR").
+	if n := len(parts); n >= 2 && isNameSuffix(parts[n-1]) && (n >= 3 || len(strings.Fields(parts[0])) >= 2) {
+		suffix, parts = " "+parts[n-1], parts[:n-1]
+	}
+	if len(parts) >= 2 {
+		return strings.Join(parts[1:], ", "), parts[0] + suffix
+	}
+	if len(parts) == 0 {
+		return "", ""
+	}
+	words = strings.Fields(parts[0])
+	// Without a comma, read a suffix only after a given and a family name.
+	if n := len(words); suffix == "" && n >= 3 && isNameSuffix(words[n-1]) {
+		suffix, words = " "+words[n-1], words[:n-1]
+	}
+	last := len(words) - 1
+	return strings.Join(words[:last], " "), words[last] + suffix
 }

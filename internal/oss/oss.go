@@ -3,11 +3,13 @@ package oss
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -230,6 +232,9 @@ func (r Registry) RefreshMetadata(name string, metadata RefreshMetadata) error {
 				return err
 			}
 		} else {
+			if _, ok := ParseRefreshInterval(metadata.RefreshInterval); !ok && strings.TrimSpace(metadata.RefreshInterval) != "" {
+				return fmt.Errorf("%w %q: use daily, weekly, monthly, <N>d, <N>w or <N>mo (ten years at most)", ErrInvalidRefreshInterval, metadata.RefreshInterval)
+			}
 			study.RefreshInterval = strings.TrimSpace(metadata.RefreshInterval)
 			study.Stale = metadata.Stale
 			study.Archived = metadata.Archived
@@ -239,15 +244,125 @@ func (r Registry) RefreshMetadata(name string, metadata RefreshMetadata) error {
 	return fmt.Errorf("oss repository not found")
 }
 
+var errUnsupportedForgeHost = errors.New("unsupported forge host")
+
+// ErrInvalidRefreshInterval rejects an interval that a due check cannot read.
+var ErrInvalidRefreshInterval = errors.New("invalid refresh interval")
+
+// RefreshOutcome reports what a refresh of all studies did with one study.
+type RefreshOutcome struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // refreshed, failed or skipped
+	Detail string `json:"detail,omitempty"`
+}
+
+// RefreshAll reads every study from its forge and saves those that succeed. A
+// failed or unsupported study does not stop the others. With dueOnly, a study
+// is read only when its refresh interval has passed since the last refresh.
+func (r Registry) RefreshAll(staleAfterMonths int, dueOnly bool, now time.Time) ([]RefreshOutcome, error) {
+	items, err := r.List()
+	if err != nil {
+		return nil, err
+	}
+	outcomes := make([]RefreshOutcome, 0, len(items))
+	fetched := map[string][2]OSSRepositoryStudy{}
+	for _, study := range items {
+		outcome := RefreshOutcome{Name: study.Name, Status: "skipped"}
+		if _, ok := forgeHosts[study.Host]; !ok {
+			outcome.Detail = fmt.Sprintf("%v %q", errUnsupportedForgeHost, study.Host)
+		} else if reason := notDue(study, now); dueOnly && reason != "" {
+			outcome.Detail = reason
+		} else {
+			before := study
+			if err := study.fetchMetadata(staleAfterMonths); err != nil {
+				outcome.Status, outcome.Detail = "failed", err.Error()
+			} else {
+				outcome.Status, fetched[study.Name] = "refreshed", [2]OSSRepositoryStudy{before, study}
+			}
+		}
+		outcomes = append(outcomes, outcome)
+	}
+	if len(fetched) == 0 {
+		return outcomes, nil
+	}
+	// The requests can take minutes. Read the registry again and change only
+	// the forge fields, so a study added or edited meanwhile is kept.
+	items, err = r.List()
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if pair, ok := fetched[items[i].Name]; ok {
+			items[i].copyForgeMetadata(pair[0], pair[1])
+		}
+	}
+	return outcomes, r.write(items)
+}
+
+// copyForgeMetadata takes the fields that fetchMetadata sets. A forge does
+// not always report activity or archive state, so those flags are taken only
+// when the fetch changed them; a manual flag set meanwhile then stays.
+func (s *OSSRepositoryStudy) copyForgeMetadata(before, after OSSRepositoryStudy) {
+	if after.Stale != before.Stale {
+		s.Stale = after.Stale
+	}
+	if after.Archived != before.Archived || after.ArchivedUnknown != before.ArchivedUnknown {
+		s.Archived, s.ArchivedUnknown = after.Archived, after.ArchivedUnknown
+	}
+	s.Description, s.LicenseSPDX = after.Description, after.LicenseSPDX
+	s.Stars, s.Forks = after.Stars, after.Forks
+	s.LastActivityAt, s.DefaultBranch = after.LastActivityAt, after.DefaultBranch
+	s.Language, s.Topics = after.Language, after.Topics
+	s.MetadataRefreshedAt = after.MetadataRefreshedAt
+}
+
+// notDue returns why a study needs no refresh yet, or "" when it is due.
+func notDue(study OSSRepositoryStudy, now time.Time) string {
+	if strings.TrimSpace(study.RefreshInterval) == "" {
+		return "no refresh interval"
+	}
+	interval, ok := ParseRefreshInterval(study.RefreshInterval)
+	if !ok {
+		return fmt.Sprintf("unknown refresh interval %q (use daily, weekly, monthly, <N>d, <N>w or <N>mo)", study.RefreshInterval)
+	}
+	// A scheduler does not start at the same second each time, so a study is
+	// due once nine tenths of its interval have passed.
+	interval -= interval / 10
+	last, err := time.Parse(time.RFC3339, study.MetadataRefreshedAt)
+	if err != nil || now.Sub(last) >= interval {
+		return ""
+	}
+	return "not due until " + last.Add(interval).UTC().Format(time.RFC3339)
+}
+
+// ParseRefreshInterval reads daily, weekly, monthly, <N>d, <N>w or <N>mo. A
+// month counts as 30 days.
+func ParseRefreshInterval(value string) (time.Duration, bool) {
+	const day = 24 * time.Hour
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "daily":
+		return day, true
+	case "weekly":
+		return 7 * day, true
+	case "monthly":
+		return 30 * day, true
+	}
+	// Ten years at most, which also keeps the product inside a Duration.
+	for suffix, unit := range map[string]time.Duration{"mo": 30 * day, "w": 7 * day, "d": day} {
+		if digits, ok := strings.CutSuffix(value, suffix); ok {
+			if n, err := strconv.Atoi(digits); err == nil && n > 0 && n <= int(3650*day/unit) {
+				return time.Duration(n) * unit, true
+			}
+		}
+	}
+	return 0, false
+}
+
 func (s *OSSRepositoryStudy) fetchMetadata(months int) error {
-	var source string
-	switch s.Host {
-	case "github.com":
-		source = "github"
-	case "gitlab.com":
-		source = "gitlab"
-	default:
-		return fmt.Errorf("unsupported forge host %q (expected github.com or gitlab.com)", s.Host)
+	source, ok := forgeHosts[s.Host]
+	if !ok {
+		return fmt.Errorf("%w %q (expected github.com, gitlab.com or codeberg.org)", errUnsupportedForgeHost, s.Host)
 	}
 	repo, err := NewForge(source).Fetch(context.Background(), strings.TrimPrefix(s.Name, s.Host+"/"))
 	if err != nil {

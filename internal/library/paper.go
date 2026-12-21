@@ -155,6 +155,10 @@ func normalizeIdentifiers(ids Identifiers) Identifiers {
 	ids.DOI = normalizeDOI(ids.DOI)
 	ids.CrossrefID = normalizeDOI(ids.CrossrefID)
 	ids.ArXivID = strings.TrimPrefix(strings.TrimSpace(ids.ArXivID), "arXiv:")
+	// An arXiv DOI (10.48550/arXiv.<id>) carries the arXiv ID of the same work.
+	if id, ok := strings.CutPrefix(ids.DOI, "10.48550/arxiv."); ok && ids.ArXivID == "" {
+		ids.ArXivID = id
+	}
 	ids.PMID = strings.TrimSpace(ids.PMID)
 	ids.PMCID = normalizePMCID(ids.PMCID)
 	ids.OpenAlexID = strings.TrimPrefix(strings.TrimSpace(ids.OpenAlexID), "https://openalex.org/")

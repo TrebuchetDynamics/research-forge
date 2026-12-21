@@ -81,7 +81,7 @@ func TestExecuteOSSRefreshFetchStoresGitLabMetadataAndStale(t *testing.T) {
 	run(0, "refresh", name, "--archived")
 	run(0, "refresh", name, "--fetch", "--stale-after", "18mo")
 	data := run(0, "list", "--json")
-	for _, want := range []string{`"LicenseSPDX":"mit"`, `"Stale":true`, `"Archived":true`, `"LastActivityAt":"` + activity + `"`} {
+	for _, want := range []string{`"LicenseSPDX":"MIT"`, `"Stale":true`, `"Archived":true`, `"LastActivityAt":"` + activity + `"`} {
 		if !strings.Contains(data, want) {
 			t.Errorf("missing %s: %s", want, data)
 		}
@@ -97,7 +97,7 @@ func TestExecuteOSSRefreshFetchFailureKeepsRegistry(t *testing.T) {
 		}
 		return data
 	}
-	for _, tc := range []struct{ name, message string }{{"codeberg.org/team/project", "codeberg.org"}, {"owner/missing", "404"}} {
+	for _, tc := range []struct{ name, message string }{{"git.example.org/team/project", "git.example.org"}, {"owner/missing", "404"}} {
 		run(0, "add", tc.name)
 		before := read()
 		if msg := run(1, "refresh", tc.name, "--fetch"); !strings.Contains(msg, tc.message) || !bytes.Equal(before, read()) {

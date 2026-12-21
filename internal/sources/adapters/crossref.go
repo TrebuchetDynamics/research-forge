@@ -161,19 +161,32 @@ func crossrefAuthors(contributors []crossrefAuthor) []library.Author {
 	return authors
 }
 
-// crossrefMarkupTagRe matches element tags only, so a bare "<" in a title such
-// as "p < 0.05" survives.
-var crossrefMarkupTagRe = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9:-]*(\s[^<>]*)?/?>`)
+// A tag counts as markup only when its name is a known HTML, JATS, Crossref
+// face-markup or MathML element and any attributes have values. A bare "<" as
+// in "p < 0.05" and most literal text such as "Vec<T>" therefore survive; a
+// literal single letter that is also a tag name ("<b>", "<i>") does not.
+const crossrefTagAttrs = `(?:\s+[A-Za-z_:][\w:.-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))*\s*/?>`
+
+// Block elements separate words; inline elements sit inside them (CO<sub>2</sub>).
+// Block tags are removed first, so the namespaced inline pattern sees only the
+// JATS and MathML elements that are left.
+var (
+	crossrefBlockTagRe  = regexp.MustCompile(`(?i)</?(?:jats:)?(?:p|br|div|title|subtitle|sec|h[1-6]|li|ul|ol|list|list-item|tr|td|th)` + crossrefTagAttrs)
+	crossrefInlineTagRe = regexp.MustCompile(`(?i)</?(?:(?:mml|jats):[a-z][a-z0-9-]*|(?:i|b|u|s|em|strong|sub|sup|inf|ovl|strike|sc|scp|span|font|tt|small|a|italic|bold|underline|overline|monospace|inline-formula|tex-math|named-content|styled-content|math|mi|mn|mo|mrow|msub|msup|msubsup|munder|mover|munderover|mtext|mfrac|msqrt|mroot|mstyle|mspace|mfenced|mtable|mtr|mtd|mmultiscripts|mprescripts|mphantom|mpadded|menclose|semantics|annotation|annotation-xml|ext-link|xref|uri|fn))` + crossrefTagAttrs)
+)
+
+func stripCrossrefMarkup(value string) string {
+	return crossrefInlineTagRe.ReplaceAllString(crossrefBlockTagRe.ReplaceAllString(value, " "), "")
+}
 
 // crossrefTitle removes face markup from a deposited title. Some depositors
 // entity-escape the markup itself ("&lt;p&gt;Title&lt;/p&gt;"), so tags are
 // removed both before and after unescaping.
 func crossrefTitle(value string) string {
 	for range 2 {
-		value = crossrefMarkupTagRe.ReplaceAllString(value, " ")
-		value = html.UnescapeString(value)
+		value = html.UnescapeString(stripCrossrefMarkup(value))
 	}
-	return fields.CompactSpace(crossrefMarkupTagRe.ReplaceAllString(value, " "))
+	return fields.CompactSpace(stripCrossrefMarkup(value))
 }
 
 type crossrefReference struct {

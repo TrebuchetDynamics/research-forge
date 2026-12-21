@@ -98,3 +98,23 @@ func TestPaperRecordRequiresTitleAndIdentifier(t *testing.T) {
 		t.Fatalf("NewPaperRecord returned nil error for missing identifier")
 	}
 }
+
+// An arXiv DOI names the same work as the arXiv ID inside it. A source that
+// reports only the DOI must not leave the record without its arXiv ID.
+func TestPaperRecordDerivesArXivIDFromArXivDOI(t *testing.T) {
+	for _, tc := range []struct{ doi, arxiv, want string }{
+		{"https://doi.org/10.48550/arXiv.2305.14627", "", "2305.14627"},
+		{"10.48550/arxiv.hep-th/9901001", "", "hep-th/9901001"},
+		{"10.48550/arXiv.2305.14627", "arXiv:2401.00001", "2401.00001"},
+		{"10.1000/arxiv.2305.14627", "", ""},
+		{"10.48550/arxiv.", "", ""},
+	} {
+		paper, err := NewPaperRecord(PaperRecordInput{Title: "A paper", Identifiers: Identifiers{DOI: tc.doi, ArXivID: tc.arxiv}})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.doi, err)
+		}
+		if paper.Identifiers.ArXivID != tc.want {
+			t.Errorf("DOI %q, arXiv %q: ArXivID = %q, want %q", tc.doi, tc.arxiv, paper.Identifiers.ArXivID, tc.want)
+		}
+	}
+}

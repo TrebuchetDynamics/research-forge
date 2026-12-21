@@ -44,6 +44,12 @@ type forgeClient struct {
 type githubForge struct{ forgeClient }
 type gitlabForge struct{ forgeClient }
 
+// forgejoForge speaks the Forgejo and Gitea API that Codeberg serves.
+type forgejoForge struct{ forgeClient }
+
+// forgeHosts maps a public forge host to its source name.
+var forgeHosts = map[string]string{"github.com": "github", "gitlab.com": "gitlab", "codeberg.org": "codeberg"}
+
 // Keep credentials out of records and diagnostics even if an endpoint echoes a header.
 func (c forgeClient) get(ctx context.Context, path string, params map[string]string) ([]byte, error) {
 	data, err := c.client.Get(ctx, path, params)
@@ -90,6 +96,13 @@ func NewForge(source string) Forge {
 			base = "https://gitlab.com"
 		}
 		headers["PRIVATE-TOKEN"] = token
+	case "codeberg":
+		if base == "" {
+			base = "https://codeberg.org"
+		}
+		if token != "" {
+			headers["Authorization"] = "token " + token
+		}
 	default:
 		return nil
 	}
@@ -98,8 +111,11 @@ func NewForge(source string) Forge {
 		// Never forward forge credentials to a redirect target.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	})}
-	if source == "github" {
+	switch source {
+	case "github":
 		return githubForge{client}
+	case "codeberg":
+		return forgejoForge{client}
 	}
 	return gitlabForge{client}
 }
@@ -197,7 +213,7 @@ type gitlabProject struct {
 
 func (r gitlabProject) repository() Repository {
 	return Repository{
-		FullName: r.FullName, URL: r.URL, Description: r.Description, License: r.License.Key,
+		FullName: r.FullName, URL: r.URL, Description: r.Description, License: spdxFromLicenseKey(r.License.Key),
 		Stars: r.Stars, Forks: r.Forks, LastActivity: r.Activity, Archived: r.Archived,
 		Language: r.Language, Topics: r.Topics, DefaultBranch: r.DefaultBranch,
 	}
@@ -226,6 +242,80 @@ func (g gitlabForge) Search(ctx context.Context, query string, limit int) ([]Rep
 	}
 	rows := make([]Repository, 0, len(projects))
 	for _, r := range projects {
+		rows = append(rows, g.redact(r.repository()))
+	}
+	return rows, nil
+}
+
+// GitLab names a licence by a lowercase key. Report the SPDX identifier that
+// the other forges use; keep a key this table does not know.
+var spdxByLicenseKey = map[string]string{
+	"mit": "MIT", "apache-2.0": "Apache-2.0", "gpl-2.0": "GPL-2.0", "gpl-3.0": "GPL-3.0",
+	"lgpl-2.1": "LGPL-2.1", "lgpl-3.0": "LGPL-3.0", "agpl-3.0": "AGPL-3.0",
+	"bsd-2-clause": "BSD-2-Clause", "bsd-3-clause": "BSD-3-Clause", "mpl-2.0": "MPL-2.0",
+	"isc": "ISC", "unlicense": "Unlicense", "cc0-1.0": "CC0-1.0", "cc-by-4.0": "CC-BY-4.0",
+	"cc-by-sa-4.0": "CC-BY-SA-4.0", "epl-2.0": "EPL-2.0", "bsl-1.0": "BSL-1.0", "0bsd": "0BSD",
+	"eupl-1.2": "EUPL-1.2", "wtfpl": "WTFPL", "zlib": "Zlib",
+}
+
+func spdxFromLicenseKey(key string) string {
+	if spdx, ok := spdxByLicenseKey[strings.ToLower(key)]; ok {
+		return spdx
+	}
+	return key
+}
+
+type forgejoRepo struct {
+	FullName      string   `json:"full_name"`
+	URL           string   `json:"html_url"`
+	Description   string   `json:"description"`
+	Stars         *int     `json:"stars_count"`
+	Forks         *int     `json:"forks_count"`
+	Updated       string   `json:"updated_at"`
+	Archived      *bool    `json:"archived"`
+	Language      string   `json:"language"`
+	Topics        []string `json:"topics"`
+	DefaultBranch string   `json:"default_branch"`
+	Licenses      []string `json:"licenses"`
+}
+
+func (r forgejoRepo) repository() Repository {
+	license := ""
+	if len(r.Licenses) > 0 {
+		license = r.Licenses[0]
+	}
+	return Repository{
+		FullName: r.FullName, URL: r.URL, Description: r.Description, License: license,
+		Stars: r.Stars, Forks: r.Forks, LastActivity: r.Updated, Archived: r.Archived,
+		Language: r.Language, Topics: r.Topics, DefaultBranch: r.DefaultBranch,
+	}
+}
+
+func (g forgejoForge) Fetch(ctx context.Context, path string) (Repository, error) {
+	data, err := g.get(ctx, "/api/v1/repos/"+path, nil)
+	if err != nil {
+		return Repository{}, err
+	}
+	var r *forgejoRepo
+	if json.Unmarshal(data, &r) != nil || r == nil {
+		return Repository{}, fmt.Errorf("invalid codeberg repository response")
+	}
+	return g.redact(r.repository()), nil
+}
+
+func (g forgejoForge) Search(ctx context.Context, query string, limit int) ([]Repository, error) {
+	data, err := g.get(ctx, "/api/v1/repos/search", map[string]string{"q": query, "limit": strconv.Itoa(limit)})
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data []forgejoRepo `json:"data"`
+	}
+	if json.Unmarshal(data, &response) != nil || response.Data == nil {
+		return nil, fmt.Errorf("invalid repository search response")
+	}
+	rows := make([]Repository, 0, len(response.Data))
+	for _, r := range response.Data {
 		rows = append(rows, g.redact(r.repository()))
 	}
 	return rows, nil

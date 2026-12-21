@@ -303,7 +303,7 @@ Search GitHub and GitLab for candidates without registering or cloning them:
 rforge oss search --query "<project/functionality to find>" --sources github,gitlab --limit 25 --out <dir>
 ```
 
-Review `repositories.md` alongside the ranked `repositories.jsonl` records and the `oss.search` receipt. Report coverage gaps from `failures.jsonl` even on exit 0. Stars are not evidence of quality.
+Review `repositories.md` alongside the ranked `repositories.jsonl` records and the `oss.search` receipt. Report coverage gaps from `failures.jsonl` even on exit 0. Stars are not evidence of quality. Add `codeberg` to `--sources` to include Codeberg; it can refuse search requests under load, which is reported as a source failure.
 
 Use the plan to search multiple open-source ecosystems rather than GitHub alone:
 
@@ -328,7 +328,9 @@ rforge oss inventory-policy <manifest.json> [--stale-after 18mo]
 rforge oss inventory-roadmap <manifest.json> --todo CHECKLIST.md
 ```
 
-For github.com and gitlab.com, use `--fetch` to check the reported license, archive status and last activity before cloning. Compare `LastActivityAt` with `MetadataRefreshedAt`: `Stale` flags activity older than 18 months by default. Without `--fetch`, refresh is manual and offline.
+For github.com, gitlab.com and codeberg.org, use `--fetch` to check the reported license, archive status and last activity before cloning. Compare `LastActivityAt` with `MetadataRefreshedAt`: `Stale` flags activity older than 18 months by default. Without `--fetch`, refresh is manual and offline. To refresh every study in one run, use `rforge --project <path> oss refresh --all --fetch`; add `--due` to read only the studies whose `--interval` has passed. ResearchForge runs no scheduler: a host schedule can call this one command.
+
+`oss scan` needs a clone. It records which files have lines that contain every term of the topic (substring match), with match counts and line numbers, and never the text of the studied project. Open the listed files in the clone to read them.
 
 Use `oss report` without `--area` to compare all studies grouped by area. Check the license, last activity, archived and stale flags, cloned commit and disposition. Missing values are `unknown`. With `--json`, read `data.rows` alongside the Markdown in `data.report`.
 
