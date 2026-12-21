@@ -1,6 +1,6 @@
 {
   "name": "research-forge",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Retrieval-first research methodology with rforge provenance and human review gates.",
   "license": "MIT",
   "mcpServers": {
